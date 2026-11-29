@@ -41,7 +41,7 @@ public partial class PlanetsProbe
         var withUi = await GrabFrame(clean: false);
         var cleanRef = await GrabFrame(clean: true);
         var strip = hud.HintRect;
-        var files = await CaptureByKey(_shotFolder);
+        var files = await CaptureByKey(CurrentShotFolder);
         Check(files.Count == 1 && hud.HintVisible, $"F12 with the quick controls shown: a picture ({files.Count}); the strip is back after it ({hud.HintVisible})");
         if (files.Count == 1) CheckClean("F12 with the quick controls", files[0], withUi, cleanRef, ("quick controls strip", strip));
 
@@ -120,13 +120,13 @@ public partial class PlanetsProbe
         await Shot("screenshot-grove-label-with-interface");
         var withLabel = await GrabFrame(clean: true);
         var withoutLabel = await GrabFrame(clean: true, noInfoText: true);
-        var files = await CaptureByKey(_shotFolder);
+        var files = await CaptureByKey(CurrentShotFolder);
         Check(files.Count == 1 && App.ScreenshotInfoTextHidden, $"F12 beside a grove: a picture ({files.Count}), read with the info text layer culled (infoTextHidden {App.ScreenshotInfoTextHidden})");
         Check(IsInstanceValid(cam) && (cam.CullMask & Visual.CaptureLayers.InfoText) != 0, "the camera draws the labels again after the capture");
         if (files.Count == 1)
         {
             Log($"grove label capture: {files[0]}");
-            CheckClean("F12 beside a grove", files[0], withLabel, withoutLabel, ("grove name label", best!.Value));
+            CheckClean("F12 beside a grove", files[0], withLabel, withoutLabel, ShotDifferentLabelRegion, ("grove name label", best!.Value));
         }
     }
 
@@ -140,7 +140,7 @@ public partial class PlanetsProbe
     private async Task CloseDuringBurst()
     {
         var l = App.ScreenshotLedger;
-        var before = ShotFiles(_shotFolder).Count;
+        var before = ShotFiles(CurrentShotFolder).Count;
         var (accepted0, saved0) = (l.Accepted, l.Saved);
         var quits = new List<int>();
         App.ProbeQuitInstead = quits.Add;
@@ -152,15 +152,22 @@ public partial class PlanetsProbe
         var overlay = App.Hud.ClosingVisible ? App.Hud.ClosingText : "";
         await Until(() => quits.Count > 0, 20);
         await Frames(3);
-        var files = ShotFiles(_shotFolder).Count - before;
+        var files = ShotFiles(CurrentShotFolder).Count - before;
         Log($"close during a burst: {taken} taken, {pendingAtClose} still in the worker at the close, waited {waited} (“{overlay}”), quit asked {quits.Count}× with {string.Join(",", quits)}");
         Check(taken == CaptureLedger.MaxOutstandingCaptures && l.Accepted - accepted0 == taken, $"four requests in one frame, all accepted ({taken})");
         Check(pendingAtClose == 0 || (waited && overlay.StartsWith("Saving ", StringComparison.Ordinal)),
             $"with {pendingAtClose} capture(s) still being saved, the close waited with the overlay up (“{overlay}”)");
         Check(quits.SequenceEqual([0]) && App.ExitReported && !App.ClosingWaitActive, $"then it quit once, exit code 0, the exit reported ({string.Join(",", quits)}; reported {App.ExitReported})");
-        Check(files == taken && l.Saved - saved0 == taken && !System.IO.Directory.GetFiles(_shotFolder).Any(f => f.EndsWith(".partial", StringComparison.Ordinal)),
+        Check(files == taken && l.Saved - saved0 == taken && !System.IO.Directory.GetFiles(CurrentShotFolder).Any(f => f.EndsWith(".partial", StringComparison.Ordinal)),
             $"every accepted capture was saved before the quit ({files} files, {l.Saved - saved0} saved of {taken}), no partial file");
     }
+
+    /// <summary>
+    /// Where captures go now: after CaptureFailures' Use default that is the run's own folder, no longer the chosen
+    /// <see cref="_shotFolder"/> (instrument: the polish steps counted files in the chosen folder and saw none, A4 review
+    /// 2026-11-29).
+    /// </summary>
+    private string CurrentShotFolder => Norm(App.ScreenshotDestination.Folder);
 
     /// <summary>
     /// A billboarded label's rectangle on screen (viewport units), from its text box in the camera's plane, padded for the

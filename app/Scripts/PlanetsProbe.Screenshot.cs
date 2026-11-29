@@ -61,6 +61,14 @@ public partial class PlanetsProbe
     private const double ShotSameRegion = 6, ShotDifferentRegion = 12;
 
     /// <summary>
+    /// The "different" bound for a floating text label's box (A3): the text is thin strokes over a mostly unchanged
+    /// background, so its box differs by single figures, not tens (a grove's name at 5 m: 9.2, while the capture matched
+    /// the label-free frame at 0.0; planets-screenshot, 2026-11-29). Still above <see cref="ShotSameRegion"/>, so one
+    /// region cannot count as both.
+    /// </summary>
+    private const double ShotDifferentLabelRegion = 8;
+
+    /// <summary>
     /// Wall-clock milliseconds from one burst press to the next: a fast person's tapping (about ten presses a second). At 140
 /// ms a save and copy (127–138 ms on 2026-11-29) could finish before the next press, so each press got its own feedback
 /// and no summary was due; the summary check below follows the ledger's rule whatever the overlap.
@@ -190,7 +198,11 @@ public partial class PlanetsProbe
     /// Checks one capture's picture against the interface: <paramref name="regions"/> (UI rectangles shown in
     /// <paramref name="withUi"/>) must match the clean reference and differ from the frame with the interface.
     /// </summary>
-    private void CheckClean(string what, string file, Image withUi, Image cleanRef, params (string Name, Rect2 Ui)[] regions)
+    private void CheckClean(string what, string file, Image withUi, Image cleanRef, params (string Name, Rect2 Ui)[] regions) =>
+        CheckClean(what, file, withUi, cleanRef, ShotDifferentRegion, regions);
+
+    /// <summary><see cref="CheckClean(string, string, Image, Image, ValueTuple{string, Rect2}[])"/> with its own "different" bound (a text label's box: <see cref="ShotDifferentLabelRegion"/>).</summary>
+    private void CheckClean(string what, string file, Image withUi, Image cleanRef, double differentAbove, params (string Name, Rect2 Ui)[] regions)
     {
         var img = DecodePng(file);
         if (!Check(img != null, $"{what}: the PNG decodes ({System.IO.Path.GetFileName(file)})")) return;
@@ -203,7 +215,7 @@ public partial class PlanetsProbe
             var uiVsClean = RegionDiff(withUi, cleanRef, r);
             var toClean = RegionDiff(img, cleanRef, r);
             var toUi = RegionDiff(img, withUi, r);
-            Check(r.Size.X > 0 && uiVsClean > ShotDifferentRegion && toClean < ShotSameRegion && toUi > ShotDifferentRegion,
+            Check(r.Size.X > 0 && uiVsClean > differentAbove && toClean < ShotSameRegion && toUi > differentAbove,
                 F($"{what}: no {name} in the picture (region {r.Position.X},{r.Position.Y} {r.Size.X}×{r.Size.Y} px: to the clean frame {toClean:0.0}, to the frame with the interface {toUi:0.0}; the interface itself differs by {uiVsClean:0.0})"));
         }
     }
