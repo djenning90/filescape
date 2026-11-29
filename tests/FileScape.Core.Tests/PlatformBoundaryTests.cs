@@ -7,10 +7,12 @@ namespace FileScape.Core.Tests;
 
 /// <summary>
 /// The platform boundary (Milestone C, docs/porting.md): operating-system interop — P/Invoke (<c>DllImport</c>,
-/// <c>LibraryImport</c>), COM interop (<c>ComImport</c>) and the Windows registry — lives in the Windows adapter project,
-/// not in FileScape.Core or the app's scripts. Two checks, so neither a source spelling nor a compiled form slips through:
-/// a scan of the C# sources of Core and <c>app/Scripts</c>, and a reflection pass over the Core assembly for P/Invoke
-/// methods and COM interface types.
+/// <c>LibraryImport</c>), COM interop (<c>ComImport</c>, <c>Type.GetTypeFromCLSID/ProgID</c>), native libraries
+/// (<c>NativeLibrary</c>, <c>delegate* unmanaged</c>) and the Windows registry — lives in the Windows adapter project,
+/// not in FileScape.Core or the app's scripts; Windows executables that Core or the app start by name are listed too.
+/// Two checks: a scan of the C# sources of Core and <c>app/Scripts</c> (an attribute anywhere in an attribute list), and
+/// a reflection pass over the Core assembly for P/Invoke methods and COM types (interfaces and classes). The app's
+/// assembly is Godot's and is not loaded by these tests, so for <c>app/Scripts</c> the source scan is the only check.
 /// <para>
 /// What a change must preserve: the known violations are listed explicitly with the reason each is still there, and the
 /// lists only shrink. A listed file or type that no longer has interop fails the test too, so the list is kept exact
@@ -37,10 +39,34 @@ public class PlatformBoundaryTests
         ["FileScape.Core.Capture.WindowsImageClipboard"] = "Milestone A owns Capture; moves in Milestone C phase 2",
     };
 
-    /// <summary>Interop spellings in source: the attributes and the registry API (SafeHandles is portable and allowed).</summary>
+    /// <summary>
+    /// Interop spellings in source: the attributes in any position of an attribute list (<c>[Guid(…), ComImport]</c>),
+    /// native-library and unmanaged function-pointer use, COM activation by CLSID/ProgID, and the registry API
+    /// (SafeHandles is portable and allowed).
+    /// </summary>
     private static readonly Regex InteropSpelling = new(
-        @"\[\s*(?:System\.Runtime\.InteropServices\.)?(?:DllImport|LibraryImport|ComImport)\b|\bMicrosoft\.Win32\b(?!\.SafeHandles)|\bRegistry\.(?:CurrentUser|LocalMachine|ClassesRoot|Users|CurrentConfig)\b|\bRegistryKey\b",
+        @"[\[,]\s*(?:global::)?(?:System\.Runtime\.InteropServices\.)?(?:DllImport|LibraryImport|ComImport)(?:Attribute)?\s*[\](,]"
+        + @"|\bNativeLibrary\.|\bdelegate\s*\*\s*unmanaged\b|\bGetTypeFromCLSID\b|\bGetTypeFromProgID\b"
+        + @"|\bMicrosoft\.Win32\b(?!\.SafeHandles)|\bRegistry\.(?:CurrentUser|LocalMachine|ClassesRoot|Users|CurrentConfig)\b|\bRegistryKey\b",
         RegexOptions.Compiled);
+
+    /// <summary>
+    /// Sources that name a Windows executable in a string (started by name, or matched against one), and why. These are
+    /// portable code that is only reached on Windows, or knowledge of a Windows program; a new one is a porting decision
+    /// (docs/porting.md, "External programs"), so it is listed here, and the list stays exact.
+    /// </summary>
+    private static readonly Dictionary<string, string> KnownWindowsExecutables = new(StringComparer.Ordinal)
+    {
+        ["src/FileScape.Core/Samples/SampleSky.cs"] = "cmd.exe for mklink when building the sample's Windows links; only reached on Windows",
+        ["src/FileScape.Core/Shell/DeveloperActions.cs"] = "the terminal policy names wsl.exe and powershell.exe (Windows' terminals); a POSIX terminal adapter is a port's job",
+        ["app/Scripts/Planets/PlanetWorld.RootMark.cs"] = "names the terminal for its label (wt.exe: Windows Terminal)",
+        ["app/Scripts/PlanetsProbe.Landmarks.cs"] = "the landmark probe's expected recorded commands (wsl.exe), a Windows journey",
+    };
+
+    /// <summary>A Windows executable's name inside a string literal.</summary>
+    private static readonly Regex WindowsExecutable = new(
+        @"""[^""]*\b(?:cmd|wt|powershell|pwsh|explorer|wsl|wslpath|rundll32|conhost|notepad|reg|code)\.(?:exe|cmd)\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>The repository root: the nearest directory above the test assembly that holds FileScape.sln.</summary>
     internal static string RepoRoot()
@@ -54,14 +80,17 @@ public class PlatformBoundaryTests
     }
 
     /// <summary>Repository-relative paths of the C# sources under <paramref name="dir"/> that spell interop (comments ignored).</summary>
-    private static IEnumerable<string> FilesWithInterop(string root, string dir)
+    private static IEnumerable<string> FilesWithInterop(string root, string dir) => FilesMatching(root, dir, InteropSpelling);
+
+    /// <summary>Repository-relative paths of the C# sources under <paramref name="dir"/> with a line matching <paramref name="pattern"/> (comments ignored).</summary>
+    private static IEnumerable<string> FilesMatching(string root, string dir, Regex pattern)
     {
         foreach (var f in Directory.EnumerateFiles(Path.Combine(root, dir), "*.cs", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(root, f).Replace('\\', '/');
             if (rel.Split('/').Any(p => p.StartsWith("obj", StringComparison.Ordinal) || p.StartsWith("bin", StringComparison.Ordinal))) continue;
             var code = File.ReadLines(f).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal));
-            if (code.Any(l => InteropSpelling.IsMatch(l))) yield return rel;
+            if (code.Any(l => pattern.IsMatch(l))) yield return rel;
         }
     }
 
@@ -76,6 +105,28 @@ public class PlatformBoundaryTests
     }
 
     [Fact]
+    public void Only_the_listed_core_and_app_sources_name_windows_executables()
+    {
+        var root = RepoRoot();
+        var found = FilesMatching(root, "src/FileScape.Core", WindowsExecutable).Concat(FilesMatching(root, "app/Scripts", WindowsExecutable)).ToHashSet(StringComparer.Ordinal);
+        found.Except(KnownWindowsExecutables.Keys).Should().BeEmpty("starting a Windows program by name is a platform decision: put it behind an adapter or list it with its reason (docs/porting.md)");
+        KnownWindowsExecutables.Keys.Except(found).Should().BeEmpty("a listed file no longer names a Windows executable: remove it from the list");
+    }
+
+    [Theory]
+    [InlineData("[DllImport(\"user32.dll\")]", true)]
+    [InlineData("[StructLayout(LayoutKind.Sequential), DllImport(\"x\")]", true)]
+    [InlineData("[Guid(\"0000\"), ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]", true)]
+    [InlineData("[System.Runtime.InteropServices.LibraryImportAttribute(\"x\")]", true)]
+    [InlineData("var h = NativeLibrary.Load(\"libc\");", true)]
+    [InlineData("delegate* unmanaged<int, void> f;", true)]
+    [InlineData("var t = Type.GetTypeFromCLSID(id);", true)]
+    [InlineData("using var k = Registry.CurrentUser.OpenSubKey(\"x\");", true)]
+    [InlineData("using Microsoft.Win32.SafeHandles;", false)]
+    [InlineData("var comImportant = list[0], x = 1;", false)]
+    public void The_interop_pattern_catches_each_spelling(string line, bool interop) => InteropSpelling.IsMatch(line).Should().Be(interop, line);
+
+    [Fact]
     public void Only_the_listed_core_types_declare_pinvoke_or_com()
     {
         var found = new HashSet<string>(StringComparer.Ordinal);
@@ -83,7 +134,7 @@ public class PlatformBoundaryTests
         {
             var top = t;
             while (top.DeclaringType != null) top = top.DeclaringType;
-            var com = t.IsInterface && t.IsDefined(typeof(ComImportAttribute), false);
+            var com = t.IsDefined(typeof(ComImportAttribute), false); // interfaces and coclasses
             var pinvoke = t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Any(m => (m.Attributes & MethodAttributes.PinvokeImpl) != 0);
             if (com || pinvoke) found.Add(top.FullName!);
