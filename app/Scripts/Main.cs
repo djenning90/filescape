@@ -1333,6 +1333,7 @@ public partial class Main : Node3D
     /// </summary>
     public override void _UnhandledInput(InputEvent @event)
     {
+        if (_closing) return; // SHUT-01: no shortcut acts once closing has begun (the closing wait keeps drawing, A4)
         if (_experimentOnly) return;
         if (PanelOwnsKey(@event)) return; // AD-68 (Main.KeyboardOwner): a trip's Esc, then an open panel owns the keyboard
         if (_experience == Experience.Planets)
