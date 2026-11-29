@@ -57,7 +57,7 @@ public class PlayCommandsTests
             PlayCommands.Answer(PlayContext.Telescope, c).Should().Be(CommandAnswer.StepBackThenAct, $"{c}: you leave the eyepiece for it");
         }
 
-        foreach (var c in new[] { GameCommand.Help, GameCommand.Settings, GameCommand.Legend, GameCommand.Quality, GameCommand.Stats, GameCommand.HiddenToggle, GameCommand.Pin })
+        foreach (var c in new[] { GameCommand.Help, GameCommand.Settings, GameCommand.Legend, GameCommand.Quality, GameCommand.Stats, GameCommand.HiddenToggle, GameCommand.Pin, GameCommand.Screenshot })
         {
             PlayCommands.Answer(PlayContext.Telescope, c).Should().Be(CommandAnswer.Act, $"{c}: opens over the view, which stays");
         }

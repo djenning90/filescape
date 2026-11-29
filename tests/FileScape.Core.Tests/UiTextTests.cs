@@ -84,7 +84,7 @@ public class UiTextTests
         tags.Where(t => !OwnTags.Contains(t)).Should().BeEmpty();
         shown.Should().Contain("✦ Planets").And.Contain("Legacy views").And.EndWith("Build: abc [b]123", "the build line is literal");
         shown.Should().NotContain("{").And.NotContain("}").And.NotContain("~", "every mark is used, none is shown").And.NotContain("[lb]");
-        UiText.Keys(HelpSheet.Markup).Should().Contain(["W A S D", "Space", "E", "Enter", "Backspace", "T", "Esc", "F1", "[", "]"]);
+        UiText.Keys(HelpSheet.Markup).Should().Contain(["W A S D", "Space", "E", "Enter", "Backspace", "T", "Esc", "F1", "F12", "[", "]"]);
         HelpSheet.Markup.Split('\n').Count(l => l.StartsWith("# ", StringComparison.Ordinal)).Should().Be(2, "Planets and the legacy views");
     }
 }

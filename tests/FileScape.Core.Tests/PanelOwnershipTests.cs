@@ -73,6 +73,28 @@ public class PanelOwnershipTests
         PanelOwnership.Route(PanelId.Confirm, new PanelKey(PanelKeyKind.FunctionKey)).Should().Be(KeyRoute.Consume, "a choice is waiting");
     }
 
+    /// <summary>SHOT-01: F12 (screenshot) is a function key like F1: it reaches the game from the panels that pass the
+    /// shortcuts (a picture with Settings or a list open), and the modals refuse it (the viewer, a confirmation, the
+    /// welcome card). A text field passes it too: F12 types nothing, so typing never takes a screenshot.</summary>
+    [Fact]
+    public void F12_takes_a_screenshot_over_the_panels_that_pass_shortcuts_and_never_over_a_modal()
+    {
+        var f12 = new PanelKey(PanelKeyKind.FunctionKey);
+        foreach (var p in new[] { PanelId.Reader, PanelId.Settings, PanelId.Locations, PanelId.Destinations, PanelId.LocationActions, PanelId.TextField })
+        {
+            PanelOwnership.Route(p, f12).Should().Be(KeyRoute.Pass, $"{p}: a screenshot with it open");
+        }
+
+        foreach (var p in new[] { PanelId.Viewer, PanelId.Confirm, PanelId.Welcome })
+        {
+            PanelOwnership.Route(p, f12).Should().Be(KeyRoute.Consume, $"{p}: refused");
+        }
+
+        PanelOwnership.Route(PanelId.Settings, f12 with { Echo = true }).Should().Be(KeyRoute.Consume, "a held F12 does not repeat");
+        PanelOwnership.Route(PanelId.Settings, f12 with { Modified = true }).Should().Be(KeyRoute.Consume, "Ctrl+F12 is not the shortcut");
+        PanelOwnership.Route(PanelId.None, f12).Should().Be(KeyRoute.Pass);
+    }
+
     /// <summary>AD-92: the legacy Places drawer's filter has no panel row, so the keys the field does not use (PgUp, the arrows
     /// with an empty list; found by reading the code) reached the game. A focused field anywhere now owns them; a registered
     /// panel's field stays that panel's.</summary>
