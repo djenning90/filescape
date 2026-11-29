@@ -18,3 +18,4 @@ text: UiText LiteralText PanelFit LessonText Markdown HelpSheet IntegrationFix
 clock: JourneyClock
 stalls: NeighbourhoodScheduling PlanetComposer
 screenshot: Screenshot
+platform: PlatformBoundary
