@@ -132,10 +132,22 @@
   Space does nothing, a click on the backdrop returns to the preview where you stood, Esc walks again; Ctrl + Right held
   1.8 s steps sideways with the view kept across the motion (planets.gallery.camToMotion), Right alone still turns.
 
-  .\tools\os-planets-probe.ps1 -Exe "...\FileScape.exe" -Out C:\dir [-ReproOnly | -Route | -Tutorial | -Hazard [-Recovery] | -Play | -Audio | -Landmarks | -Dialogs | -OverviewEnter | -Depart | -Gallery [-GalleryRoot <dir>] | -Look [-LookPrefs default|usual|reversed] | -Discovery -DiscoveryRoot <dir> | -InputFocus [-ReaderRoot \\wsl.localhost\…] [-RealOpen]]
+  -Screenshot (SHOT-01..13, AD-100/101, 2026-11-29) checks screenshot capture with real input and the real clipboard (no
+  --test-shell=record): the run's preferences choose a folder with a Unicode name under -Out. The person's clipboard text
+  is kept first (never logged) and put back at the end if a probe picture is still there; a clipboard holding anything
+  but text is never overwritten: the run then records the clipboard and the clipboard checks are a logged SKIP. Real F12
+  in Planets: saved and copied, the clipboard's "PNG" bytes equal the file's and its image (CF_DIB) has the file's exact
+  pixels; paste into Paint (SKIP if Paint is already running: it may be the person's; only the PIDs it started are
+  closed) with a window shot as evidence; a real click on the camera button after hovering it (no tooltip in the file);
+  five real F12 presses about 120 ms apart while the feedback shows (5 files, the clipboard holds the newest, no feedback
+  pixels in any file); the clipboard held open by the probe (saved, "not copied: the clipboard is busy", then copying
+  again); the folder kept after a normal close and relaunch; three F12 then an immediate close (exits by itself, code 0,
+  every PNG decodes).
+
+  .\tools\os-planets-probe.ps1 -Exe "...\FileScape.exe" -Out C:\dir [-ReproOnly | -Route | -Tutorial | -Hazard [-Recovery] | -Play | -Audio | -Landmarks | -Dialogs | -OverviewEnter | -Depart | -Gallery [-GalleryRoot <dir>] | -Screenshot | -Look [-LookPrefs default|usual|reversed] | -Discovery -DiscoveryRoot <dir> | -InputFocus [-ReaderRoot \\wsl.localhost\…] [-RealOpen]]
 #>
 param([string]$Exe, [string]$Out, [switch]$ReproOnly, [switch]$Route, [switch]$Tutorial, [switch]$Hazard, [switch]$Recovery, [switch]$Play, [switch]$Audio, [switch]$Landmarks, [string]$HearthWorld = 'Constellations', [string]$AudioRoot = 'sample', [string]$AudioWindow = '1600x900',
-  [switch]$InputFocus, [string]$ReaderRoot = '', [switch]$RealOpen, [switch]$Discovery, [string]$DiscoveryRoot = '', [switch]$Look, [ValidateSet('default', 'usual', 'reversed')][string]$LookPrefs = 'default', [switch]$Dialogs, [switch]$OverviewEnter, [switch]$Depart, [switch]$Gallery, [string]$GalleryRoot = '', [switch]$AirIntent, [switch]$Steps, [int]$StateIntervalMs = -1)
+  [switch]$InputFocus, [string]$ReaderRoot = '', [switch]$RealOpen, [switch]$Discovery, [string]$DiscoveryRoot = '', [switch]$Look, [ValidateSet('default', 'usual', 'reversed')][string]$LookPrefs = 'default', [switch]$Dialogs, [switch]$OverviewEnter, [switch]$Depart, [switch]$Gallery, [string]$GalleryRoot = '', [switch]$AirIntent, [switch]$Screenshot, [switch]$Steps, [int]$StateIntervalMs = -1)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'os-input-probe.ps1')
 Add-Type -TypeDefinition @"
@@ -199,11 +211,69 @@ if ($Look -and $LookPrefs -ne 'default') {
   $rev = if ($LookPrefs -eq 'reversed') { 'true' } else { 'false' }
   "{ `"version`": 1, `"reverseLookHorizontal`": $rev, `"reverseLookVertical`": $rev, `"levelViewOnRelease`": false, `"showWelcome`": false }" | Set-Content -Encoding ascii $prefs
 }
+# -Screenshot (SHOT-05..13, 2026-11-29): pixels, hashes and the clipboard, for the checks below. The probe's own code: the
+# clipboard is opened only from a window of this process (the "clipboard busy" step) and closed in a finally.
+if ($Screenshot) {
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Security.Cryptography;
+public static class FsShot {
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool OpenClipboard(IntPtr h);
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool CloseClipboard();
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  // The image's RGB bytes, row by row (alpha left out: the clipboard's CF_DIB and a PNG differ only there).
+  static byte[] Rgb(Bitmap b) {
+    var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+    try {
+      var buf = new byte[d.Stride * b.Height]; Marshal.Copy(d.Scan0, buf, 0, buf.Length);
+      var rgb = new byte[b.Width * b.Height * 3]; int k = 0;
+      for (int y = 0; y < b.Height; y++) for (int x = 0; x < b.Width; x++) { int o = y * d.Stride + x * 4; rgb[k++] = buf[o + 2]; rgb[k++] = buf[o + 1]; rgb[k++] = buf[o]; }
+      return rgb;
+    } finally { b.UnlockBits(d); }
+  }
+  public static string BytesHash(byte[] a) { using (var s = SHA256.Create()) return BitConverter.ToString(s.ComputeHash(a)).Replace("-", "").Substring(0, 16); }
+  public static string RgbHash(Bitmap b) { return BytesHash(Rgb(b)); }
+  // Mean absolute RGB difference per channel (0..255) over a region both images have.
+  public static double RegionDiff(Bitmap a, Bitmap b, int x, int y, int w, int h) {
+    x = Math.Max(0, x); y = Math.Max(0, y); w = Math.Min(w, Math.Min(a.Width, b.Width) - x); h = Math.Min(h, Math.Min(a.Height, b.Height) - y);
+    if (w <= 0 || h <= 0) return -1;
+    var ra = Rgb(a); var rb = Rgb(b); long sum = 0;
+    for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) { int oa = (j * a.Width + i) * 3, ob = (j * b.Width + i) * 3; for (int c = 0; c < 3; c++) sum += Math.Abs(ra[oa + c] - rb[ob + c]); }
+    return sum / (3.0 * w * h);
+  }
+  // What the screen shows in the window's client area (the interface included): the reference with the feedback or tooltip.
+  public static Bitmap ClientShot(IntPtr h) {
+    RECT r; GetClientRect(h, out r); var p = new POINT(); ClientToScreen(h, ref p);
+    var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb);
+    using (var g = Graphics.FromImage(b)) g.CopyFromScreen(p.X, p.Y, 0, 0, b.Size);
+    return b;
+  }
+}
+"@
+  # The Unicode folder (built from code points: Windows PowerShell reads this file as ANSI). Fresh each run, made by the app.
+  $script:ShotDir = Join-Path $Out ('Bilder ' + [char]0x00FC + ' ' + [char]0x5199 + [char]0x771F)
+  if (Test-Path -LiteralPath $script:ShotDir) { Remove-Item -LiteralPath $script:ShotDir -Recurse -Force }
+  [IO.File]::WriteAllText($prefs, ('{ "version": 1, "showWelcome": false, "screenshotFolder": ' + (ConvertTo-Json $script:ShotDir) + ' }'), (New-Object Text.UTF8Encoding $false))
+  # The person's clipboard: text is kept (never logged) for the end; anything else is never overwritten, so the run then
+  # records the clipboard (--test-shell=record) and every real-clipboard check is a logged SKIP.
+  $script:ShotClip = 'real'; $script:ShotClipText = $null; $script:ShotClipHadText = $false
+  try {
+    $d = [System.Windows.Forms.Clipboard]::GetDataObject()
+    $fmts = @(if ($d) { $d.GetFormats() })
+    $other = @($fmts | Where-Object { $_ -notmatch '^(System\.String|UnicodeText|Text|OEMText|Locale)$' })
+    if ($other.Count -gt 0) { $script:ShotClip = 'skip'; Log "SKIP OS clipboard checks: the clipboard holds non-text data ($($other.Count) format(s)); it is left untouched and this run records the clipboard instead" }
+    else { $script:ShotClipHadText = [System.Windows.Forms.Clipboard]::ContainsText(); if ($script:ShotClipHadText) { $script:ShotClipText = [System.Windows.Forms.Clipboard]::GetText() }; Log "clipboard: $(if ($script:ShotClipHadText) { 'the person''s text is kept (never logged)' } else { 'empty' }); put back at the end if a probe picture is still there" }
+  } catch { $script:ShotClip = 'skip'; Log "SKIP OS clipboard checks: the clipboard could not be read ($($_.Exception.GetType().Name)); this run records the clipboard instead" }
+}
 function Launch {
   # A person's launch for -Tutorial (no folder, no view); the sample world in Planets otherwise.
   $root = if ($script:LaunchRoot) { $script:LaunchRoot } elseif ($Audio) { $AudioRoot } else { 'sample' }
   $a = if ($Tutorial) { @('--', '--window=1600x900', '--ui-scale=1', "`"--state-file=$state`"", "`"--prefs=$prefs`"") } else { @('--', "`"--root=$root`"", '--vis=planets', "--window=$(if ($Audio) { $AudioWindow } else { '1600x900' })", '--ui-scale=1', "`"--state-file=$state`"", "`"--prefs=$prefs`"") }
   if ($Play -or $Landmarks -or $Discovery -or $Dialogs -or $OverviewEnter -or $Depart -or $Gallery -or ($InputFocus -and -not $script:RealShell)) { $a += '--test-shell=record' }
+  if ($Screenshot -and $script:ShotClip -ne 'real') { $a += '--test-shell=record' } # SHOT-13: a non-text clipboard is never overwritten
   if ($Discovery) { $a += '--test-broad' } # PLANET-76: only discovery lists the fixture (as on a drive root)
   if ($script:RootLook) { $a += "--test-root-look=$($script:RootLook)" } # PLANET-119: a fixture with a root's look, never a real root
   # Stream 2 (2026-11-19): presses timed from the state file need it fresh (every frame for -Hazard and -Look).
@@ -285,6 +355,218 @@ try {
   Start-Sleep -Seconds 3 # the establishing shot
   $s = State
   Check ($s.planets -and $s.planets.phase -eq 'Walking') "arrives on the Starter Sky on foot (phase=$($s.planets.phase))"
+
+  if ($Screenshot) {
+    # SHOT-01..13 (2026-11-29) with real keys, the real mouse and the real clipboard; see the header. Every key and click
+    # goes through Guard / Guard-Pointer (os-input-probe.ps1); Paint gets input only while it is the foreground window.
+    $script:Vk['F12'] = 0x7B; $script:Vk['Ctrl'] = 0x11
+    $null = $p.Handle # keeps the exit code readable after the process ends
+    $real = ($script:ShotClip -eq 'real')
+    function SState { for ($i = 0; $i -lt 20; $i++) { try { $o = Get-Content -LiteralPath $state -Raw -Encoding UTF8 | ConvertFrom-Json; if ($o -and $o.screenshot) { return $o } } catch { }; Start-Sleep -Milliseconds 50 }; return $null }
+    function Cap { $o = SState; if ($o) { return $o.screenshot } }
+    # Until every accepted capture (at least $accepted) has finished and its feedback is shown (wall clock: real work).
+    function Wait-Shots([int]$accepted, [int]$ms = 15000) {
+      $sw = [Diagnostics.Stopwatch]::StartNew()
+      do { $c = Cap; if ($c -and [int]$c.accepted -ge $accepted -and [int]$c.outstanding -eq 0 -and [int]$c.queued -eq 0 -and [int]$c.acquiring -eq 0 -and $c.feedbackVisible) { return $c }; Start-Sleep -Milliseconds 100 } while ($sw.ElapsedMilliseconds -lt $ms)
+      return (Cap)
+    }
+    function Pngs { @(Get-ChildItem -LiteralPath $script:ShotDir -Filter *.png -File -ErrorAction SilentlyContinue | Sort-Object Name) }
+    function Load-Bmp($path) { $fs = [IO.File]::OpenRead($path); try { $b0 = New-Object System.Drawing.Bitmap $fs; try { return (New-Object System.Drawing.Bitmap $b0) } finally { $b0.Dispose() } } finally { $fs.Dispose() } }
+    function File-Info($path) { $b = Load-Bmp $path; try { return @{ W = $b.Width; H = $b.Height; Hash = [FsShot]::RgbHash($b); Bytes = [FsShot]::BytesHash([IO.File]::ReadAllBytes($path)) } } finally { $b.Dispose() } }
+    function Clip-Read {
+      $r = @{ HasPng = $false; PngHash = ''; ImgHash = ''; W = 0; H = 0 }
+      $r.HasPng = [System.Windows.Forms.Clipboard]::ContainsData('PNG')
+      if ($r.HasPng) { $ms = [System.Windows.Forms.Clipboard]::GetData('PNG'); if ($ms -is [IO.MemoryStream]) { $r.PngHash = [FsShot]::BytesHash($ms.ToArray()) } }
+      $img = [System.Windows.Forms.Clipboard]::GetImage()
+      if ($img) { $bb = New-Object System.Drawing.Bitmap $img; $r.W = $bb.Width; $r.H = $bb.Height; $r.ImgHash = [FsShot]::RgbHash($bb); $bb.Dispose(); $img.Dispose() }
+      return $r
+    }
+    # The clipboard holds this file: its "PNG" bytes and its image's pixels (exact), or a SKIP on a recording run.
+    function Clip-Is($path, $what) {
+      if (-not $real) { Log "SKIP OS $what (the clipboard is recorded on this run)"; return }
+      $f = File-Info $path; $c = Clip-Read
+      Check ($c.HasPng -and $c.PngHash -eq $f.Bytes) "$what`: the clipboard's PNG format is the file's bytes (sha256 $($c.PngHash) vs $($f.Bytes))"
+      Check ($c.W -eq $f.W -and $c.H -eq $f.H -and $c.ImgHash -eq $f.Hash) "$what`: the clipboard image is $($c.W)x$($c.H) with the file's exact pixels (RGB sha256 $($c.ImgHash) vs $($f.Hash), file $($f.W)x$($f.H))"
+    }
+    function Keep($path, $name) { if ($path -and (Test-Path -LiteralPath $path)) { Copy-Item -LiteralPath $path (Join-Path $Out $name) -Force } }
+    function Press-F12 { Hold-Key 'F12' 40 }
+    function Region-Diff($pa, $pb, $rect) { $a = Load-Bmp $pa; $b = if ($pb -is [System.Drawing.Bitmap]) { $pb } else { Load-Bmp $pb }; try { return [Math]::Round([FsShot]::RegionDiff($a, $b, [int]$rect[0], [int]$rect[1], [int]$rect[2], [int]$rect[3]), 1) } finally { $a.Dispose(); if (-not ($pb -is [System.Drawing.Bitmap])) { $b.Dispose() } } }
+    # I (also on a stop): the person's text back if the clipboard still holds a picture of this run.
+    function Restore-Shot-Clipboard {
+      if (-not $real) { return }
+      try {
+        $c = Clip-Read
+        $ours = @(Pngs | ForEach-Object { [FsShot]::BytesHash([IO.File]::ReadAllBytes($_.FullName)) })
+        if ($c.HasPng -and $ours -contains $c.PngHash) {
+          if ($script:ShotClipHadText) { [System.Windows.Forms.Clipboard]::SetText($script:ShotClipText) } else { [System.Windows.Forms.Clipboard]::Clear() }
+          Log "I: clipboard restored (the person's $(if ($script:ShotClipHadText) { 'text' } else { 'empty clipboard' }); it held a probe picture)"
+        } else { Log "I: clipboard left as it is (it does not hold a picture of this run)" }
+      } catch { $script:fails++; Log "FAIL OS I: the clipboard could not be restored ($($_.Exception.GetType().Name))" }
+      $script:ShotClipText = $null
+    }
+    try {
+      $c0 = Cap
+      Check ($c0 -and $c0.destination.TrimEnd('\') -eq $script:ShotDir -and $c0.source -eq 'Configured') "setup: the destination is the chosen Unicode folder (source=$($c0.source))"
+      Check (-not (Test-Path -LiteralPath $script:ShotDir)) "setup: the folder does not exist before the first capture (made lazily)"
+      $win = $c0.windowSize
+
+      # B. Real F12 in Planets.
+      $acc = [int]$c0.accepted
+      Press-F12
+      $c = Wait-Shots ($acc + 1)
+      $fileB = $c.lastPath
+      Check ([int]$c.accepted -eq $acc + 1 -and [int]$c.saved -eq 1 -and ([int]$c.copied -eq 1 -or -not $real) -and $c.feedbackText -like 'Screenshot saved and copied*') "B: real F12 saved and copied one picture (accepted $($c.accepted), saved $($c.saved), copied $($c.copied); feedback '$($c.feedbackText)')"
+      Check ($fileB -and (Test-Path -LiteralPath $fileB) -and (Split-Path $fileB -Parent) -eq $script:ShotDir -and (Pngs).Count -eq 1) "B: the file is in the Unicode folder ($((Pngs).Count) PNG there)"
+      $fb = File-Info $fileB
+      Check ("$($fb.W)x$($fb.H)" -eq $win -and $c.lastSize -eq $win) "B: the PNG is $($fb.W)x$($fb.H), the window's client size ($win); cull mask at the read $($c.cullMaskAtAcquire), frozen $($c.lastFreezeMs) ms"
+      Clip-Is $fileB 'B'
+      Keep $fileB 'B-single-F12.png'
+      $feedbackRect = $c.feedbackRect
+      $refB = [FsShot]::ClientShot($script:w); $refB.Save((Join-Path $Out 'ref-B-with-feedback.png'), [System.Drawing.Imaging.ImageFormat]::Png); $refB.Dispose()
+
+      # C. Paste into Paint (an image-capable app the probe starts itself).
+      if (-not $real) { Log "SKIP OS C: paste into Paint (the clipboard is recorded on this run)" }
+      elseif (Get-Process mspaint -ErrorAction SilentlyContinue) { Log "SKIP OS C: Paint is already running (it may be the person's): not touched" }
+      else {
+        $fsw = $script:w; $started = @()
+        try {
+          Start-Process mspaint | Out-Null
+          $pw = [IntPtr]::Zero
+          for ($i = 0; $i -lt 60 -and $pw -eq [IntPtr]::Zero; $i++) {
+            Start-Sleep -Milliseconds 250
+            $started = @(Get-Process mspaint -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+            $pp = @(Get-Process mspaint -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })
+            if ($pp.Count -eq 1) { $pw = $pp[0].MainWindowHandle }
+          }
+          if ($pw -eq [IntPtr]::Zero) { $script:fails++; Log "FAIL OS C: Paint showed no window" }
+          else {
+            Start-Sleep -Milliseconds 2500 # Paint finishes opening
+            $script:w = $pw
+            if (-not (Focus-Window $pw)) { $script:fails++; Log "FAIL OS C: Paint could not be brought to the front: no input sent" }
+            else {
+              # A first start of Windows 11 Paint shows a "what's new" dialog over the canvas (2026-11-29, the first run's
+              # paste went nowhere): Esc closes it, and does nothing to an empty canvas.
+              Hold-Key 'Escape' 40; Start-Sleep -Milliseconds 800
+              Key-Down 'Ctrl'; try { Hold-Key 'V' 40 } finally { Key-Up 'Ctrl' }
+              Start-Sleep -Milliseconds 2500
+              # The client area only: a window rectangle's invisible borders would show whatever lies behind Paint.
+              $pshot = [FsShot]::ClientShot($pw); $pshot.Save((Join-Path $Out 'paint-paste.png'), [System.Drawing.Imaging.ImageFormat]::Png); $pshot.Dispose()
+              Log "C: Ctrl+V into Paint (pids $($started -join ',')): window shot paint-paste.png (inspect: the scene without interface)"
+            }
+          }
+        } finally {
+          foreach ($id in $started) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
+          $script:w = $fsw
+        }
+        Start-Sleep -Milliseconds 800
+        if (-not (Focus-Window $script:w)) { throw "could not bring FileScape back to the front after Paint: stopping" }
+        Start-Sleep -Milliseconds 600
+        Clip-Is $fileB 'C (after the paste, the clipboard unchanged)'
+      }
+
+      # D. The camera button with the real mouse, after hovering it long enough for its tooltip.
+      $c = Cap; $acc = [int]$c.accepted; $bx = [int]$c.button[0]; $by = [int]$c.button[1]
+      Check ($c.buttonVisible) "D: the camera button is shown at ($bx, $by)"
+      Client-Pos $script:w $bx $by; Start-Sleep -Milliseconds 1600
+      $hover = [FsShot]::ClientShot($script:w); $hover.Save((Join-Path $Out 'ref-D-hover.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+      Left-Down; Start-Sleep -Milliseconds 60; Left-Up
+      $c = Wait-Shots ($acc + 1)
+      $fileD = $c.lastPath
+      Check ([int]$c.accepted -eq $acc + 1 -and $fileD -ne $fileB -and (Test-Path -LiteralPath $fileD)) "D: a real click on the camera button saved a picture ($(Split-Path $fileD -Leaf); feedback '$($c.feedbackText)')"
+      Check ([int]$c.embeddedAtAcquire -eq 0 -and [int]$c.cullMaskAtAcquire -eq 0) "D: no tooltip or popup open at the read (embedded windows $($c.embeddedAtAcquire) '$($c.embeddedNames)', cull mask $($c.cullMaskAtAcquire))"
+      $tipRect = @(($bx - 300), [Math]::Max(0, $by - 25), 650, 150)
+      $dClean = Region-Diff $fileD $fileB $tipRect; $dHover = Region-Diff $fileD $hover $tipRect; $hover.Dispose()
+      Check ($dHover -gt 8 -and $dClean -lt $dHover / 4) "D: the button and tooltip region of the file matches the clean picture ($dClean from B) and not the screen while hovering ($dHover)"
+      Clip-Is $fileD 'D'
+      Keep $fileD 'D-button-click.png'
+
+      # E. Five real F12 about 120 ms apart while D's feedback shows.
+      Client-Pos $script:w ([int]($win.Split('x')[0]) / 2) ([int]($win.Split('x')[1]) - 200) # the pointer off the toolbar
+      Start-Sleep -Milliseconds 400
+      $c = Cap; $acc = [int]$c.accepted; $ref0 = [int]$c.refused; $saved0 = [int]$c.saved; $copied0 = [int]$c.copied
+      Check ($c.feedbackVisible) "E: the feedback is visible before the burst ('$($c.feedbackText)')"
+      $fr = $c.feedbackRect
+      $refE = [FsShot]::ClientShot($script:w); $refE.Save((Join-Path $Out 'ref-E-with-feedback.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+      $before = @(Pngs | ForEach-Object { $_.Name })
+      $sw = [Diagnostics.Stopwatch]::StartNew(); $at = @()
+      for ($i = 0; $i -lt 5; $i++) { while ($sw.ElapsedMilliseconds -lt $i * 120) { Start-Sleep -Milliseconds 5 }; $at += $sw.ElapsedMilliseconds; Press-F12 }
+      $c = Wait-Shots ($acc + 5) 20000
+      $new = @(Pngs | Where-Object { $before -notcontains $_.Name })
+      Log "E: presses at $($at -join ', ') ms"
+      Check ([int]$c.accepted - $acc -eq 5 -and [int]$c.refused -eq $ref0 -and [int]$c.saved - $saved0 -eq 5 -and $new.Count -eq 5) "E: five presses gave 5 accepted, 0 refused, 5 saved, $($new.Count) new files (copied +$([int]$c.copied - $copied0)); feedback '$($c.feedbackText)'"
+      Check ($c.feedbackText -like '5 screenshots saved ? the latest is on the clipboard') "E: one summary for the burst (the middle dot matched as one character: this file is read as ANSI)"
+      $hashes = @($new | ForEach-Object { (File-Info $_.FullName).Hash }); Log "E: $(@($hashes | Select-Object -Unique).Count) distinct pictures among the 5 files"
+      $newest = $c.lastPath
+      Check ($newest -eq $new[-1].FullName) "E: the last saved is the newest name ($(Split-Path $newest -Leaf))"
+      Clip-Is $newest 'E (the newest of the burst)'
+      $worst = 0.0; $minWith = 1e9; $k = 0
+      foreach ($f in $new) {
+        $k++; $dc = Region-Diff $f.FullName $fileD $fr; $dw = Region-Diff $f.FullName $refE $fr
+        Log "E: burst $k feedback region: $dc from the clean picture D, $dw from the screen with the feedback"
+        $worst = [Math]::Max($worst, $dc); $minWith = [Math]::Min($minWith, $dw)
+        Keep $f.FullName "E-burst-$k.png"
+      }
+      $refE.Dispose()
+      Check ($minWith -gt 8 -and $worst -lt $minWith / 4) "E: no burst picture shows the feedback (region [$($fr -join ',')]: at most $worst from clean, at least $minWith from the screen with it)"
+
+      # F. The clipboard held open by the probe: saved, not copied (busy); then copying again.
+      if (-not $real) { Log "SKIP OS F: clipboard busy (the clipboard is recorded on this run)" }
+      else {
+        $c = Cap; $acc = [int]$c.accepted; $saved0 = [int]$c.saved; $copied0 = [int]$c.copied
+        $holder = New-Object System.Windows.Forms.Form # never shown: only its window handle owns the open clipboard
+        $opened = [FsShot]::OpenClipboard($holder.Handle)
+        Check $opened "F: the probe holds the clipboard open (its own window)"
+        try { Press-F12; Start-Sleep -Milliseconds 1500 } finally { if ($opened) { [void][FsShot]::CloseClipboard() }; $holder.Dispose() }
+        $c = Wait-Shots ($acc + 1)
+        $fileF = $c.lastPath
+        Check ([int]$c.saved -eq $saved0 + 1 -and [int]$c.copied -eq $copied0 -and (Test-Path -LiteralPath $fileF) -and $c.feedbackText -like 'Screenshot saved ? not copied: the clipboard is busy*') "F: with the clipboard busy the picture is saved, not copied (feedback '$($c.feedbackText)')"
+        Clip-Is $newest 'F (busy: the clipboard still holds the previous picture)'
+        Keep $fileF 'F-busy-saved.png'
+        $acc = [int]$c.accepted; $copied0 = [int]$c.copied
+        Press-F12
+        $c = Wait-Shots ($acc + 1)
+        Check ([int]$c.copied -eq $copied0 + 1 -and $c.feedbackText -like 'Screenshot saved and copied*') "F: the next capture copies again (feedback '$($c.feedbackText)')"
+        Clip-Is $c.lastPath 'F (after the busy one)'
+      }
+
+      # G. The chosen folder after a normal close and a relaunch with the same preferences.
+      $countG = (Pngs).Count
+      [void]$p.CloseMainWindow(); $exited = $p.WaitForExit(10000)
+      Check ($exited -and $p.ExitCode -eq 0) "G: a normal close exits (exit code $(if ($exited) { $p.ExitCode } else { 'still running' }))"
+      if (-not $exited) { throw "FileScape did not exit on a normal close" }
+      $savedPrefs = [IO.File]::ReadAllText($prefs, [Text.Encoding]::UTF8) | ConvertFrom-Json
+      Check ($savedPrefs.screenshotFolder -eq $script:ShotDir) "G: the preferences file still names the Unicode folder"
+      $p = Launch; $null = $p.Handle
+      Await-Window $p
+      for ($i = 0; $i -lt 60; $i++) { $s = State; if ($s.planets -and $s.planets.phase -eq 'Walking') { break }; Start-Sleep -Milliseconds 250 }
+      Start-Sleep -Seconds 3
+      $c = Cap
+      Check ($c -and $c.destination.TrimEnd('\') -eq $script:ShotDir -and $c.source -eq 'Configured') "G: after the relaunch the destination is still the Unicode folder (source $($c.source); Settings line '$($c.destinationLine)')"
+      $acc = [int]$c.accepted
+      Press-F12
+      $c = Wait-Shots ($acc + 1)
+      Check ([int]$c.saved -eq 1 -and (Split-Path $c.lastPath -Parent) -eq $script:ShotDir -and (Pngs).Count -eq $countG + 1) "G: a capture after the relaunch is saved there ($(Split-Path $c.lastPath -Leaf); feedback '$($c.feedbackText)')"
+      Clip-Is $c.lastPath 'G'
+      Keep $c.lastPath 'G-after-relaunch.png'
+
+      # H. Three F12 and an immediate close: exits by itself, no truncated PNG.
+      $countH = (Pngs).Count
+      for ($i = 0; $i -lt 3; $i++) { Press-F12; Start-Sleep -Milliseconds 20 }
+      $sw = [Diagnostics.Stopwatch]::StartNew()
+      [void]$p.CloseMainWindow(); $exited = $p.WaitForExit(5000)
+      Check ($exited -and $p.ExitCode -eq 0) "H: closing right after 3 presses exits by itself in $($sw.ElapsedMilliseconds) ms (exit code $(if ($exited) { $p.ExitCode } else { 'still running' }))"
+      $all = Pngs; $bad = @()
+      foreach ($f in $all) { try { $b = Load-Bmp $f.FullName; if ("$($b.Width)x$($b.Height)" -ne $win) { $bad += $f.Name }; $b.Dispose() } catch { $bad += $f.Name } }
+      $partials = @(Get-ChildItem -LiteralPath $script:ShotDir -Force -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*.partial' })
+      Check ($bad.Count -eq 0) "H: every PNG in the folder decodes at $win ($($all.Count) files, $($all.Count - $countH) from the 3 presses, $($bad.Count) bad)"
+      Log "H: $($partials.Count) .partial file(s) left$(if ($partials.Count) { ': ' + (($partials | ForEach-Object { $_.Name }) -join ', ') })"
+    }
+    finally {
+      Release-All-Held
+      Restore-Shot-Clipboard
+    }
+    exit $fails
+  }
 
   if ($Audio) {
     function Skips { [long](State).planets.audioSkips }
