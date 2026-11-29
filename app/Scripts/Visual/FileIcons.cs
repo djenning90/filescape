@@ -114,14 +114,21 @@ public static class FileIcons
     };
 
     /// <summary>Rasterises one icon at <paramref name="pixels"/> square; a failure is logged and gives a transparent image, never a crash.</summary>
-    private static Image Rasterize(IconKind kind, int pixels)
+    private static Image Rasterize(IconKind kind, int pixels) => RasterizeSvg(Paths[kind], pixels, kind.ToString());
+
+    /// <summary>
+    /// Rasterises SVG <paramref name="body"/> drawn on the 24 × 24 grid at <paramref name="pixels"/> square (Godot's
+    /// built-in SVG loader); a failure is logged under <paramref name="name"/> and gives a transparent image, never a crash.
+    /// Shared with the HUD's interface icons, which are not file types.
+    /// </summary>
+    internal static Image RasterizeSvg(string body, int pixels, string name)
     {
-        var svg = $"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>{Paths[kind]}</svg>";
+        var svg = $"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>{body}</svg>";
         var img = new Image();
         var err = img.LoadSvgFromString(svg, pixels / 24f); // every path is drawn on a 24 × 24 grid: scale it to the requested pixels
         if (err != Error.Ok || img.IsEmpty())
         {
-            GD.PrintErr($"[icons] could not rasterize {kind}: {err}");
+            GD.PrintErr($"[icons] could not rasterize {name}: {err}");
             img = Image.CreateEmpty(pixels, pixels, false, Image.Format.Rgba8);
         }
 
