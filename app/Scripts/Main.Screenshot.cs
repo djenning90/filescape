@@ -7,7 +7,7 @@ using Godot;
 namespace FileScape.App;
 
 /// <summary>
-/// The screenshot capture service (SHOT-01..13, AD-100, AD-101): the one place every view's F12 and 📷 button come to
+/// The screenshot capture service (SHOT-01..13, AD-100, AD-101): the one place every view's F12 and camera button come to
 /// (Planets, the Overview, the telescope, Places and the two maps). It takes a clean, still frame on the main thread and
 /// hands the pixels to Core's <see cref="ScreenshotWorker"/>, which encodes, saves and copies them off the main thread.
 /// <para>
@@ -173,7 +173,7 @@ public partial class Main
 
     /// <summary>
     /// The F12 press, from <see cref="_Input"/> before the GUI (true when it was F12: done with). A press that reaches the GUI
-    /// while a tooltip is up — the 📷 button's own, say — is spent dismissing it (AD-68, as for Esc), so the key is taken here;
+    /// while a tooltip is up — the camera button's own, say — is spent dismissing it (AD-68, as for Esc), so the key is taken here;
     /// the ownership table still decides first (<see cref="PanelOwnsKey"/>: the viewer, a confirmation and the welcome keep
     /// it), exactly as it would in <see cref="_UnhandledInput"/>. A probe's inert shortcuts are left for _UnhandledInput to log.
     /// </summary>
@@ -210,7 +210,7 @@ public partial class Main
     }
 
     /// <summary>
-    /// A capture request (F12, the 📷 button, a probe; main thread). True when accepted. Accepted: earlier feedback is hidden
+    /// A capture request (F12, the camera button, a probe; main thread). True when accepted. Accepted: earlier feedback is hidden
     /// now and, if no capture holds the frame, this one begins at once so the next draw is its clean frame.
     /// </summary>
     public bool RequestScreenshot(string via)

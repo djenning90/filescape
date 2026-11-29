@@ -41,7 +41,7 @@ namespace FileScape.App;
 /// <item><c>Main.Projects.cs</c>: prominence (pins, known folders, projects), README and editor actions.</item>
 /// <item><c>Main.Planets.cs</c>: the planetary world on the shared session (<see cref="IWorldSession"/>).</item>
 /// <item><c>Main.Settings.cs</c>: the user's preferences.</item>
-/// <item><c>Main.Screenshot.cs</c>: the screenshot capture service (F12 and the 📷 button in every view, SHOT-01..13).</item>
+/// <item><c>Main.Screenshot.cs</c>: the screenshot capture service (F12 and the camera button in every view, SHOT-01..13).</item>
 /// </list>
 /// </para>
 /// <para>

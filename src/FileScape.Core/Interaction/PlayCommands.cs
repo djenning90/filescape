@@ -79,7 +79,7 @@ public enum GameCommand
     /// <summary>X: pause the overview's discovery.</summary>
     DiscoveryPause,
 
-    /// <summary>F12 (or the toolbar's 📷): a clean picture of the view, saved and copied (SHOT-01). Acts in every context;
+    /// <summary>F12 (or the toolbar's camera button): a clean picture of the view, saved and copied (SHOT-01). Acts in every context;
     /// the telescope keeps its view for it. The app takes it before the other commands' busy and transition guards.</summary>
     Screenshot,
 }

@@ -26,7 +26,7 @@ public static class HelpSheet
         "- {E} look closer (preview) · {Enter} open with Windows · {Backspace} back · {U} up · {G} fly to the selected world\n" +
         "- *Pictures*: click or {E} to look · double-click, {R} or a click on the preview's picture: view it large ~({←} {→} or the ‹ › edges step, wheel zoom, drag; {Esc} or a click outside comes back)~ · {Enter} or *Open with Windows ↗* opens the original in Windows' app\n" +
         "- {J} this world's list (every folder and file; type to filter; also ☰ and the ▾ beside \"You are in\") · {Ctrl+L} go to a path · {N} sound\n" +
-        "- {F12} screenshot (or the toolbar's 📷): a clean picture of the view without the interface, saved to Pictures › FileScape › Screenshots (Settings can change it) and copied, ready to paste\n" +
+        "- {F12} screenshot (or the toolbar's camera button): a clean picture of the view without the interface, saved to Pictures › FileScape › Screenshots (Settings can change it) and copied, ready to paste\n" +
         "- Every journey leaves from a launcher: you hop to the pad that leads there (toward a deeper folder, or the way back for somewhere else; with no pad, a ring of light at your feet), then take off · {Esc} before take-off stays\n" +
         "\n" +
         "## The overview ({T})\n" +

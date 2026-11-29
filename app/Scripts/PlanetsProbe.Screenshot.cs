@@ -16,7 +16,7 @@ namespace FileScape.App;
 /// probe's own preferences file), at the window's size; decoded, its toolbar region matches a clean frame the probe
 /// draws itself (canvas cull mask 0) and not the frame with the interface; the cull mask at acquisition was 0; the
 /// feedback was hidden while the capture was frozen and outstanding, then says saved and copied; the recorded clipboard
-/// holds the same size and PNG hash as the file. Then the 📷 button.</item>
+/// holds the same size and PNG hash as the file. Then the camera button.</item>
 /// <item>Walking with W held: the feet, camera heading and camera position at the clean frame equal those at the request
 /// (the freeze), the held W walks on after it, music keeps rendering (the synth's frame counter advances) with no new
 /// skips and the same piece.</item>
@@ -35,7 +35,7 @@ namespace FileScape.App;
 /// walks (and, in Places, is held); the overview's selection ring (a 3D marker) is hidden for the read, shown again after,
 /// and absent from the picture (judged on the ring's own pixels); Show in folder on the feedback and Show folder in
 /// Settings reach the recording shell with the file and the folder; Use default is the real Settings button; Classic from
-/// the Legacy views menu; the top bar with 📷 measured at 1600×900 UI 1.0 and 1.25 (Planets and Places) and at 1280×720
+/// the Legacy views menu; the top bar with the camera button measured at 1600×900 UI 1.0 and 1.25 (Planets and Places) and at 1280×720
 /// UI 1.5; and the picture viewer, reached on the picture meadow, keeps F12 while open.</item>
 /// </list>
 /// Why: the capture freezes play, hides all 2D and the 3D markers for one draw and puts everything back; only the
@@ -256,7 +256,7 @@ public partial class PlanetsProbe
         Check(App.ScreenshotRestoreFailures == 0, $"every restore step ran without failing ({App.ScreenshotRestoreFailures} failed)");
     }
 
-    /// <summary>Check 1: one F12 in Planets, then the 📷 button.</summary>
+    /// <summary>Check 1: one F12 in Planets, then the camera button.</summary>
     private async Task SingleCapture()
     {
         var l = App.ScreenshotLedger;
@@ -283,16 +283,16 @@ public partial class PlanetsProbe
         Check(System.IO.Path.GetFileName(file).StartsWith("FileScape ", StringComparison.Ordinal) && !System.IO.Directory.GetFiles(_shotFolder).Any(f => f.EndsWith(".partial", StringComparison.Ordinal)),
             "the file is named “FileScape <date> <time>.png” and no partial file is left");
 
-        // The 📷 button: a click (pointer moved there first, as a person's would).
-        Check(App.Hud.ScreenshotButtonVisible && App.Hud.ScreenshotButtonTooltip.Contains("F12", StringComparison.Ordinal), $"the 📷 button is shown and its tooltip names F12 (“{App.Hud.ScreenshotButtonTooltip}”)");
+        // The camera button: a click (pointer moved there first, as a person's would).
+        Check(App.Hud.ScreenshotButtonVisible && App.Hud.ScreenshotButtonTooltip.Contains("F12", StringComparison.Ordinal), $"the camera button is shown and its tooltip names F12 (“{App.Hud.ScreenshotButtonTooltip}”)");
         var withUi2 = await GrabFrame(clean: false);
         var clean2 = await GrabFrame(clean: true);
         var byButton = await CaptureByKey(_shotFolder, () => Click(App.Hud.ScreenshotButtonRect.GetCenter()));
-        Check(byButton.Count == 1, $"📷: one new picture ({byButton.Count}); {App.ScreenshotEmbeddedAtAcquire} embedded windows were open at the read");
+        Check(byButton.Count == 1, $"the camera button: one new picture ({byButton.Count}); {App.ScreenshotEmbeddedAtAcquire} embedded windows were open at the read");
         if (byButton.Count == 1)
         {
-            CheckClean("📷 in Planets", byButton[0], withUi2, clean2, ("toolbar", App.Hud.TopBarRect));
-            CheckClipboardHas("📷 in Planets", byButton[0]);
+            CheckClean("the camera button in Planets", byButton[0], withUi2, clean2, ("toolbar", App.Hud.TopBarRect));
+            CheckClipboardHas("the camera button in Planets", byButton[0]);
 
             // Show in folder on the feedback: a real click; the recording shell is asked to show this file (SHOT-09).
             var shell = App.ScreenshotShellLog.Count;
@@ -806,8 +806,8 @@ public partial class PlanetsProbe
     private static readonly (int W, int H, float Scale, bool KnownGap)[] ToolbarFitCases = [(1600, 900, 1.0f, false), (1600, 900, 1.25f, false), (1280, 720, 1.5f, true)];
 
     /// <summary>
-    /// The top bar with 📷 (SHOT-01): its minimum width against the room the window gives it, at each case, with the width
-    /// it would need without 📷. 📷 must never make it overflow where it fitted without; at the usual sizes it must fit.
+    /// The top bar with the camera button (SHOT-01): its minimum width against the room the window gives it, at each case, with the width
+    /// it would need without it. The button must never make it overflow where it fitted without; at the usual sizes it must fit.
     /// </summary>
     private async Task ToolbarFit(string where)
     {
@@ -828,8 +828,8 @@ public partial class PlanetsProbe
                 var without = need - camera;
                 var bar = App.Hud.TopBarRect;
                 string Verdict(float over) => over <= 0.5f ? F($"fits, {-over * scale:0} px spare") : F($"overflows by {over * scale:0} px");
-                var line = F($"{where} at {window.Size.X}×{window.Size.Y} UI {scale:0.00}: the top bar needs {need * scale:0} px of {room * scale:0} ({Verdict(need - room)}); 📷 adds {camera * scale:0} px, without it {without * scale:0} px ({Verdict(without - room)}); drawn to x {bar.End.X * scale:0} of {view * scale:0}");
-                Check(!(without <= room + 0.5f && need > room + 0.5f), "📷 does not make the top bar overflow where it fitted without it — " + line);
+                var line = F($"{where} at {window.Size.X}×{window.Size.Y} UI {scale:0.00}: the top bar needs {need * scale:0} px of {room * scale:0} ({Verdict(need - room)}); the camera button adds {camera * scale:0} px, without it {without * scale:0} px ({Verdict(without - room)}); drawn to x {bar.End.X * scale:0} of {view * scale:0}");
+                Check(!(without <= room + 0.5f && need > room + 0.5f), "the camera button does not make the top bar overflow where it fitted without it — " + line);
                 if (knownGap) Log("known gap (not a pass): " + line);
                 else Check(need <= room + 0.5f && bar.End.X <= view + 0.5f, "the top bar fits — " + line);
                 await Shot(F($"screenshot-toolbar-{where}-{w}x{h}-{scale:0.00}"));

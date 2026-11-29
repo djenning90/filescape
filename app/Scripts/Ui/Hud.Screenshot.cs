@@ -4,7 +4,7 @@ using Godot;
 namespace FileScape.App.Ui;
 
 /// <summary>
-/// The screenshot's interface (SHOT-01, SHOT-07, SHOT-09): the toolbar's 📷 button, the short capture feedback with its
+/// The screenshot's interface (SHOT-01, SHOT-07, SHOT-09): the toolbar's camera button, the short capture feedback with its
 /// Show in folder button, and the Settings section that shows where pictures go (Choose folder…, Use default, Show folder).
 /// The HUD only reports intents (<see cref="ScreenshotRequested"/>, <see cref="CaptureRevealRequested"/>,
 /// <see cref="ScreenshotFolderChooseRequested"/>, <see cref="ScreenshotFolderShowRequested"/>); Main's capture service
@@ -21,7 +21,7 @@ namespace FileScape.App.Ui;
 /// </summary>
 public partial class Hud
 {
-    /// <summary>The 📷 button was clicked: Main takes a screenshot (the same as F12).</summary>
+    /// <summary>The camera button was clicked: Main takes a screenshot (the same as F12).</summary>
     public event Action? ScreenshotRequested;
 
     /// <summary>Show in folder on the capture feedback: Main opens Explorer with this saved picture selected.</summary>
@@ -39,7 +39,7 @@ public partial class Hud
     /// <summary>A partial or failed capture's feedback stays this long, seconds (its reason is a sentence; like a refused shell action's toast).</summary>
     public const double CaptureProblemSeconds = 10;
 
-    /// <summary>The 📷 button's tooltip (probes check it names the key).</summary>
+    /// <summary>The camera button's tooltip (probes check it names the key).</summary>
     public const string ScreenshotTooltip = "Screenshot (F12): a clean picture of the view, without the interface, saved to your Screenshots folder and copied to the clipboard.";
 
     private Button _screenshotButton = null!;
@@ -82,10 +82,10 @@ public partial class Hud
     public Rect2 ScreenshotShowFolderRect => _screenshotShowFolder.GetGlobalRect();
     public bool ScreenshotUseDefaultEnabled => !_screenshotUseDefault.Disabled;
 
-    /// <summary>The 📷 button's minimum width, viewport units (probes: what it adds to the top bar, with the row's separation).</summary>
+    /// <summary>The camera button's minimum width, viewport units (probes: what it adds to the top bar, with the row's separation).</summary>
     public float ScreenshotButtonMinimumWidth => _screenshotButton.GetCombinedMinimumSize().X;
 
-    /// <summary>Adds the 📷 button to the top bar (after the sound button) and builds the hidden feedback panel.</summary>
+    /// <summary>Adds the camera button to the top bar (after the sound button) and builds the hidden feedback panel.</summary>
     private void BuildScreenshot(HBoxContainer topRow)
     {
         // An icon alone: the top bar is already full at 125 % UI scale (the sound button's note), and a camera reads at a glance.
@@ -199,7 +199,7 @@ public partial class Hud
     /// <summary>Adds the Screenshots section to Settings (after Music): the folder line and its three buttons.</summary>
     private void BuildScreenshotSettings(VBoxContainer v, Func<string, Label> section)
     {
-        section("Screenshots (F12 or 📷: a clean picture of the view, saved and copied)");
+        section("Screenshots (F12 or the camera button: a clean picture of the view, saved and copied)");
         // A plain Label: it shows a path, which must render literally (markup would eat a backslash or a brace).
         _screenshotFolderLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _screenshotFolderLabel.AddThemeFontSizeOverride("font_size", NoteStyle.BodyPixels);

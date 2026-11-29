@@ -28,7 +28,7 @@ namespace FileScape.App;
 /// planets-route-hub (PLANET-27..30, world characters), planets-landmarks (PLANET-45, the root landmarks' terminal,
 /// path and places panel; <c>PlanetsProbe.Landmarks.cs</c>), planets-lookouts (PLANET-55/56, PLANET-73..75: the telescope from its approach, scenery that answers, the
 /// bell tower and the lighthouse; <c>PlanetsProbe.Lookouts.cs</c>), planets-music (AD-79, AD-85: which music plays where — the overlook, the telescope and its departure, the overview — and its playback;
-/// <c>PlanetsProbe.Music.cs</c>), planets-screenshot (SHOT-01..13: F12 and 📷 in every view, a clean and still frame,
+/// <c>PlanetsProbe.Music.cs</c>), planets-screenshot (SHOT-01..13: F12 and the camera button in every view, a clean and still frame,
 /// the file and the recorded clipboard, bursts and the bound, panels open, a failing folder; <c>PlanetsProbe.Screenshot.cs</c>), planets-reel (a short recording) and planets-camera-trace (a
 /// frame-by-frame trace of the overview camera for comparing a refactor). Timing: waits use <see cref="ProbeBase"/>'s
 /// clock, which is simulated time while a movie is written, so the same thresholds hold for a recording; frame times

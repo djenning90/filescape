@@ -66,7 +66,7 @@ public class ScreenshotRestoreTests
     public void Screenshot_is_a_game_command_that_acts_everywhere_and_keeps_the_telescope_view()
     {
         foreach (var context in Enum.GetValues<PlayContext>()) PlayCommands.Answer(context, GameCommand.Screenshot).Should().Be(CommandAnswer.Act, context.ToString());
-        HelpSheet.Planets.Should().Contain("{F12} screenshot").And.Contain("📷");
+        HelpSheet.Planets.Should().Contain("{F12} screenshot").And.Contain("camera button").And.NotContain("📷", "the toolbar shows a drawn camera icon, not the emoji (A1)");
         HelpSheet.Legacy.Should().Contain("{F12} screenshot");
         UiText.Keys(HelpSheet.Markup).Should().Contain("F12");
     }
