@@ -9,9 +9,9 @@ no credentials, no sibling checkout and no prebuilt binaries. **Do not edit thes
 | | |
 |---|---|
 | Upstream | https://github.com/djenning90/filescape-synth |
-| Commit | `dcab1a3ceb67355d5119c7c15d4203238107685d` |
-| Commit date | 2026-11-29T14:52:11-08:00 |
-| Version | 0.1.0 |
+| Commit | `f78e458620037f93538f0cf6b549c0a4bc97def6` |
+| Commit date | 2026-11-29T15:41:56-08:00 |
+| Version | 0.2.0 |
 | Fetched from | a local clone of the upstream (SYNTH_UPSTREAM), at the same commit |
 | Paths | `LICENSE` `CREDITS.md` `Directory.Build.props` `src/FileScape.Synth` `godot/SynthPlayer.cs` |
 | Licence | MIT (`LICENSE`), Copyright (c) 2026 David Jennings |

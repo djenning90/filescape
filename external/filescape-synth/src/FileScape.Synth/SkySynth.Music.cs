@@ -168,6 +168,18 @@ public sealed partial class SkySynth
     /// where in its music it starts (a remembered position, or later cycles for a developed world) and its random stream.
     /// Everything is a function of the seed, the world and the number of switches so far, so a session replays exactly.
     /// </summary>
+    /// <summary>
+    /// Sets a deck's clock from its style and <see cref="TempoScale"/>: its tempo, the pulse's sixteenth (the effects' grid)
+    /// and the score's, which is twice the pulse's in a half-time arrangement (AD-52). TempoScale is 1 unless a host asks
+    /// (the playground): Bpm × 1f is Bpm exactly, so the default changes no sample.
+    /// </summary>
+    private void ApplyTempo(Deck d)
+    {
+        d.Bpm = d.Style.Bpm * _tempoScale;
+        d.GridFramesPerSixteenth = _rate * 60.0 / (d.Bpm * 4.0); // frames per minute ÷ sixteenths per minute (4 per beat); fractional, and each step's frame is computed from the origin, so the clock never drifts
+        d.FramesPerSixteenth = d.Style.HalfTime ? d.GridFramesPerSixteenth * 2 : d.GridFramesPerSixteenth;
+    }
+
     private void Configure(Deck d, MusicPlace place, MusicIdentity id, int visits, long origin, bool quickHop)
     {
         var palette = place.Palette;
@@ -196,8 +208,7 @@ public sealed partial class SkySynth
         d.Origin = origin;
         // The pulse's sixteenth (the effects' grid) and the score's: the same, except in a half-time arrangement, whose
         // score steps are eighths of the pulse (AD-52).
-        d.GridFramesPerSixteenth = _rate * 60.0 / (d.Style.Bpm * 4.0); // frames per minute ÷ sixteenths per minute (4 per beat); fractional, and each step's frame is computed from the origin, so the clock never drifts
-        d.FramesPerSixteenth = d.Style.HalfTime ? d.GridFramesPerSixteenth * 2 : d.GridFramesPerSixteenth;
+        ApplyTempo(d);
         d.StepsPerBeat = d.Style.HalfTime ? 2 : 4;
         d.Level = hubPiece != null ? StarterThemes.LevelOf(_hubTheme) : d.Style.Level;
         d.PumpDepth = d.Style.PumpDepth;
@@ -1834,6 +1845,9 @@ public sealed partial class SkySynth
         /// (the effects' grid), which is half of it in a half-time arrangement; and its steps per beat of the pulse (4, or 2).
         /// </summary>
         public long Origin;
+
+        /// <summary>The deck's tempo, beats per minute: its style's, times the <see cref="TempoScale"/> in force when it was configured.</summary>
+        public float Bpm = 120f;
         public double FramesPerSixteenth = 1;
         public double GridFramesPerSixteenth = 1;
         public int StepsPerBeat = 4;

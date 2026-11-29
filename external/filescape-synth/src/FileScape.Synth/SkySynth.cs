@@ -408,8 +408,53 @@ public sealed partial class SkySynth
     /// <summary>The current world's key (that of <see cref="Palette"/> and the world's score).</summary>
     public MusicalKey Key => ToKey(_decks[_current].Profile);
 
-    /// <summary>The tempo of the music playing at the render cursor, beats (quarter notes) per minute.</summary>
-    public float TempoBeatsPerMinute => ClockAt(_frame).Style.Bpm;
+    /// <summary>The tempo of the music playing at the render cursor, beats (quarter notes) per minute (its score's, times <see cref="TempoScale"/>).</summary>
+    public float TempoBeatsPerMinute => ClockAt(_frame).Bpm;
+
+    /// <summary>The slowest <see cref="TempoScale"/>: half the written tempo.</summary>
+    public const float MinTempoScale = 0.5f;
+
+    /// <summary>The fastest <see cref="TempoScale"/>: twice the written tempo.</summary>
+    public const float MaxTempoScale = 2f;
+
+    private float _tempoScale = 1f;
+
+    /// <summary>The most <see cref="ReverbLevel"/> allows: twice the hall's usual return.</summary>
+    public const float MaxReverbLevel = 2f;
+
+    private float _reverbLevel = 1f;
+
+    /// <summary>
+    /// A creative control (the playground, 2026-11-29): the reverb's return level, linear, 0 (dry) … <see cref="MaxReverbLevel"/>;
+    /// 1, the default, is the mix as written and gives exactly the samples it always did (FileScape never sets it). The
+    /// sends into the hall are unchanged, so it acts at once and its tail follows. Set it between renders (an adapter's lock).
+    /// </summary>
+    public float ReverbLevel
+    {
+        get => _reverbLevel;
+        set => _reverbLevel = float.IsFinite(value) ? Math.Clamp(value, 0f, MaxReverbLevel) : 1f;
+    }
+
+    /// <summary>
+    /// A creative control (the playground's tempo slider, 2026-11-29): every procedural score plays at its written tempo
+    /// times this, clamped to <see cref="MinTempoScale"/>…<see cref="MaxTempoScale"/>. 1, the default, is the written tempo
+    /// and gives exactly the samples it always did (FileScape never sets it). It takes effect when a score next starts (an
+    /// arrival at another music, an experience), and on the opening score while nothing has been rendered yet: a score
+    /// already playing keeps its clock, so nothing jumps. The effects' grid follows the score playing; effect lengths stay in
+    /// seconds.
+    /// </summary>
+    public float TempoScale
+    {
+        get => _tempoScale;
+        set
+        {
+            var scale = float.IsFinite(value) ? Math.Clamp(value, MinTempoScale, MaxTempoScale) : 1f;
+            if (scale == _tempoScale) return;
+            _tempoScale = scale;
+            if (_frame != 0) return;
+            foreach (var d in _decks) ApplyTempo(d); // before the first frame no step has been scheduled on these clocks
+        }
+    }
 
     /// <summary>Voices sounding now (for diagnostics).</summary>
     public int ActiveVoices
@@ -1165,6 +1210,15 @@ public sealed partial class SkySynth
         }
 
         _reverb.Process(mixS, _wetL, _wetR, n);
+        if (_reverbLevel != 1f)
+        {
+            // The playground's reverb control; at the default (1) the wet signal is left exactly as it was.
+            for (var i = 0; i < n; i++)
+            {
+                _wetL[i] *= _reverbLevel;
+                _wetR[i] *= _reverbLevel;
+            }
+        }
 
         var masterTarget = _muted ? 0f : _masterVolume;
         var masterGain = _masterGain;
