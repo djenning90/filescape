@@ -292,7 +292,7 @@ public partial class Automation : Node
             {
                 _main.Select(file.Id, fly: true);
                 await Settle();
-                var r = new WindowsShellActions().Open(tree.FullPath(file.Id));
+                var r = OperatingSystem.IsWindows() ? new FileScape.Platform.Windows.WindowsShellActions().Open(tree.FullPath(file.Id)) : new ShellResult(false, false, "Opening files requires Windows.");
                 Check(r.Succeeded && !r.WasMock, $"ShellExecuteEx reported: {r.Message}");
                 await Shot("live-04-after-open");
             }

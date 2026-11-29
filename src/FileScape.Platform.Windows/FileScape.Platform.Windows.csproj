@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Windows platform adapter (Milestone C, docs/porting.md): every P/Invoke, COM and registry call FileScape makes on
+       Windows, behind the small interfaces in FileScape.Core (IShellActions, ILocationProvider, IStandardFolders,
+       IThumbnailProvider, the reparse-tag reader). Cross-platform TFM on purpose: it builds on Linux too, and its types
+       carry [SupportedOSPlatform("windows")], so the platform analyzer (CA1416) makes every caller guard the call.
+       FileScape.Core must never reference it (PlatformBoundaryTests). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>FileScape.Platform.Windows</RootNamespace>
+    <!-- A release must not carry the build machine's paths (2026-11-15 publication review). -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/src/FileScape.Platform.Windows/</PathMap>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FileScape.Core\FileScape.Core.csproj" />
+  </ItemGroup>
+</Project>

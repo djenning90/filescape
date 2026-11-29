@@ -55,7 +55,7 @@ public sealed class WorldExplorer : IScanSource, IDisposable
     /// </summary>
     public sealed record Options
     {
-        /// <summary>Location roots for the hub; null discovers drives and WSL distributions.</summary>
+        /// <summary>Location roots for the hub; null asks <see cref="LocationProvider"/>.</summary>
         public IReadOnlyList<LocationSeed>? Locations { get; init; }
 
         /// <summary>Traverse the arrival folder's subtree in the background (off for broad places, LOC-02).</summary>
@@ -75,6 +75,20 @@ public sealed class WorldExplorer : IScanSource, IDisposable
         /// per visited place, one at a time and only when nothing the user is waiting for is queued.
         /// </summary>
         public int ContextLimit { get; init; } = 48;
+
+        /// <summary>
+        /// The platform's location discovery (drives and WSL distributions on Windows), asked on the coordinator thread
+        /// when <see cref="Locations"/> is null. Null: <see cref="PosixLocations"/> (the root "/" only).
+        /// </summary>
+        public ILocationProvider? LocationProvider { get; init; }
+
+        /// <summary>
+        /// Reads a reparse entry's tag (LINK-01, AD-18), called on listing workers for reparse entries only. Null: no tag
+        /// is known, so every reparse entry is a POSIX symbolic link (<see cref="Reparse.Classify"/>); on Windows the app
+        /// passes <c>FileScape.Platform.Windows.WindowsReparse.ReadTag</c>, so junctions, cloud files and WSL links are
+        /// told apart. Must be thread-safe.
+        /// </summary>
+        public Func<string, uint?>? ReadReparseTag { get; init; }
 
         /// <summary>The WSL distribution that bare Linux paths (/home/…) map to; see <see cref="Locations.Normalize"/>.</summary>
         public string? DefaultDistribution { get; init; }
@@ -302,7 +316,7 @@ public sealed class WorldExplorer : IScanSource, IDisposable
     public void Run(ScanContext context, CancellationToken ct)
     {
         _ctx = context;
-        var seeds = _o.Locations ?? Locations.Discover();
+        var seeds = _o.Locations ?? (_o.LocationProvider ?? PosixLocations.Instance).Discover();
         var hub = NewNode(-1, HubName, NodeKind.Directory, 0, 0, null, null, null, 0, DirScanState.Complete, null, "", LocationKind.Hub);
         _dirs[hub] = new Dir { Id = hub, Path = "", CaseSensitive = false, State = DirState.Listed, Children = new(StringComparer.OrdinalIgnoreCase) };
         foreach (var seed in seeds)
@@ -568,7 +582,8 @@ public sealed class WorldExplorer : IScanSource, IDisposable
             var path = d.Path;
             var hook = _o.BeforeEnumerate;
             var id = d.Id;
-            var task = Task.Run(() => List(id, path, hook, cap));
+            var readTag = _o.ReadReparseTag;
+            var task = Task.Run(() => List(id, path, hook, cap, readTag));
             task.ContinueWith(_ => _wake.Release(), TaskScheduler.Default);
             _inflight.Add(new Inflight { Task = task, Dir = d, Start = Stopwatch.GetTimestamp() });
         }
@@ -721,7 +736,7 @@ public sealed class WorldExplorer : IScanSource, IDisposable
     /// <paramref name="cap"/> entries (plus one, to know the folder is larger), so a huge folder is never buffered
     /// beyond the node budget. A truncated listing keeps the first entries in the OS's enumeration order.
     /// </summary>
-    private static ListResult List(int id, string path, Action<string>? hook, int cap)
+    private static ListResult List(int id, string path, Action<string>? hook, int cap, Func<string, uint?>? readTag)
     {
         var entries = new List<Entry>();
         var truncated = false;
@@ -736,7 +751,7 @@ public sealed class WorldExplorer : IScanSource, IDisposable
                     break;
                 }
 
-                entries.Add(Classify(path, e));
+                entries.Add(Classify(path, e, readTag));
             }
         }
         catch (UnauthorizedAccessException ex)
@@ -795,12 +810,12 @@ public sealed class WorldExplorer : IScanSource, IDisposable
     private static DateTime? Time(DateTimeOffset t) => t.UtcDateTime.Year <= 1601 ? null : t.UtcDateTime;
 
     /// <summary>Reparse entries become what their tag says (LINK-01); others are unchanged.</summary>
-    private static Entry Classify(string dir, Entry e)
+    private static Entry Classify(string dir, Entry e, Func<string, uint?>? readTag)
     {
         if ((e.Attributes & FileAttributes.ReparsePoint) == 0) return e;
         var full = Path.Join(dir, e.Name);
         var isDir = e.Kind == NodeKind.Directory;
-        var c = Reparse.Classify(isDir, Reparse.ReadTag(full), () => Reparse.ReadTarget(full, isDir));
+        var c = Reparse.Classify(isDir, readTag?.Invoke(full), () => Reparse.ReadTarget(full, isDir));
         var flags = (e.Flags & ~NodeFlags.CloudNotTraversed) | c.ExtraFlags;
         if (c.Kind == NodeKind.Directory && !DirectoryScanner.ShouldEnumerateDirectory(e.Attributes)) flags |= NodeFlags.CloudNotTraversed;
         return e with { Kind = c.Kind, Flags = flags, Size = c.Kind == NodeKind.File ? e.Size : 0, Link = c.Link };
@@ -922,7 +937,8 @@ public sealed class WorldExplorer : IScanSource, IDisposable
             // Unknown child: probe for it (a stub is created without listing the parent).
             var parentPath = dir.Path;
             var caseSensitive = dir.CaseSensitive;
-            job.Probe = Task.Run(() => ProbeChild(parentPath, name, caseSensitive));
+            var readTag = _o.ReadReparseTag;
+            job.Probe = Task.Run(() => ProbeChild(parentPath, name, caseSensitive, readTag));
             job.Probe.ContinueWith(_ => _wake.Release(), TaskScheduler.Default);
             return false;
         }
@@ -983,7 +999,7 @@ public sealed class WorldExplorer : IScanSource, IDisposable
     }
 
     /// <summary>Worker: finds one entry in a folder without emitting the rest (real name casing, attributes, kind).</summary>
-    private static ProbeResult ProbeChild(string parent, string name, bool caseSensitive)
+    private static ProbeResult ProbeChild(string parent, string name, bool caseSensitive, Func<string, uint?>? readTag)
     {
         var cmp = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         try
@@ -992,13 +1008,13 @@ public sealed class WorldExplorer : IScanSource, IDisposable
             {
                 ShouldIncludePredicate = (ref FileSystemEntry e) => e.FileName.Equals(name, cmp),
             };
-            foreach (var e in en) return new ProbeResult(Classify(parent, e), null, 0);
+            foreach (var e in en) return new ProbeResult(Classify(parent, e, readTag), null, 0);
             return new ProbeResult(null, "not found", NodeFlags.Vanished);
         }
         catch (UnauthorizedAccessException)
         {
             // The folder cannot be listed but may still be traversable: fall back to the name as given.
-            return StatFallback(parent, name);
+            return StatFallback(parent, name, readTag);
         }
         catch (DirectoryNotFoundException ex)
         {
@@ -1011,7 +1027,7 @@ public sealed class WorldExplorer : IScanSource, IDisposable
     }
 
     /// <summary>When the parent cannot be listed (access denied), reads the named entry directly: a traverse-only folder still lets you through.</summary>
-    private static ProbeResult StatFallback(string parent, string name)
+    private static ProbeResult StatFallback(string parent, string name, Func<string, uint?>? readTag)
     {
         var full = Path.Join(parent, name);
         try
@@ -1022,11 +1038,11 @@ public sealed class WorldExplorer : IScanSource, IDisposable
                 var file = new FileInfo(full);
                 if (!file.Exists) return new ProbeResult(null, "access denied", NodeFlags.AccessDenied);
                 var fe = new Entry(name, NodeKind.File, DirectoryScanner.FlagsFor(file.Attributes), file.Attributes, file.Length, file.CreationTimeUtc, file.LastWriteTimeUtc, file.LastAccessTimeUtc, null);
-                return new ProbeResult(Classify(parent, fe), null, 0);
+                return new ProbeResult(Classify(parent, fe, readTag), null, 0);
             }
 
             var de = new Entry(name, NodeKind.Directory, DirectoryScanner.FlagsFor(info.Attributes), info.Attributes, 0, info.CreationTimeUtc, info.LastWriteTimeUtc, info.LastAccessTimeUtc, null);
-            return new ProbeResult(Classify(parent, de), null, 0);
+            return new ProbeResult(Classify(parent, de, readTag), null, 0);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

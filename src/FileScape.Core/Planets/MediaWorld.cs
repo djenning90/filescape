@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using FileScape.Core.Interaction;
 using FileScape.Core.Model;
 using FileScape.Core.Places;
@@ -49,8 +48,8 @@ public sealed record MediaVerdict(MediaCharacter Character, MediaReason Reason, 
 /// The folders this PC uses for pictures (PLANET-130): the Pictures known folder wherever it is redirected (on DJ's PC,
 /// into OneDrive), the Camera Roll, Screenshots and Saved Pictures known folders, and OneDrive's own Pictures. A folder
 /// at or under one of them is "in a picture library". Paths match whole folders: case-insensitively for Windows paths,
-/// exactly for POSIX ones, with or without a trailing separator. <see cref="FromSystem"/> asks Windows; tests and other
-/// hosts pass paths. Preserve: no folder is listed or read here (path strings only).
+/// exactly for POSIX ones, with or without a trailing separator. The platform's standard folders supply this PC's
+/// libraries (<c>IStandardFolders.PictureLibraries</c>; on Windows the known folders); tests pass paths. Preserve: no folder is listed or read here (path strings only).
 /// </summary>
 public sealed class PictureLibraries
 {
@@ -80,48 +79,6 @@ public sealed class PictureLibraries
 
         return false;
     }
-
-    /// <summary>
-    /// This PC's picture folders: the Pictures, Camera Roll, Screenshots and Saved Pictures known folders (resolved by
-    /// Windows, so a redirection into OneDrive is followed) and <c>%OneDrive%\Pictures</c>. Empty on other hosts. Asks
-    /// for paths only, never creating a folder (KF_FLAG_DONT_VERIFY: a missing folder is not checked).
-    /// </summary>
-    public static PictureLibraries FromSystem()
-    {
-        if (!OperatingSystem.IsWindows()) return Empty;
-        var paths = new List<string> { Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
-        foreach (var id in KnownPictureFolders) paths.Add(KnownFolderPath(id) ?? "");
-        if (Environment.GetEnvironmentVariable("OneDrive") is { Length: > 0 } od) paths.Add(Path.Combine(od, "Pictures"));
-        return new PictureLibraries(paths);
-    }
-
-    /// <summary>FOLDERID_CameraRoll, FOLDERID_Screenshots and FOLDERID_SavedPictures (KnownFolders.h; fixed by Windows).</summary>
-    private static readonly Guid[] KnownPictureFolders =
-    [
-        new("AB5FB87B-7CE2-4F83-915D-550846C9537B"),
-        new("B7BEDE81-DF94-4682-A7D8-57A52620B86F"),
-        new("3B193882-D3AD-4EAB-965A-69829D1FB59F"),
-    ];
-
-    /// <summary>KF_FLAG_DONT_VERIFY: return the path without checking (or creating) the folder.</summary>
-    private const uint KnownFolderDontVerify = 0x00004000;
-
-    private static string? KnownFolderPath(Guid id)
-    {
-        try
-        {
-            if (SHGetKnownFolderPath(id, KnownFolderDontVerify, IntPtr.Zero, out var p) != 0) return null;
-            try { return Marshal.PtrToStringUni(p); }
-            finally { Marshal.FreeCoTaskMem(p); }
-        }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
-        {
-            return null;
-        }
-    }
-
-    [DllImport("shell32.dll")]
-    private static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid rfid, uint dwFlags, IntPtr hToken, out IntPtr ppszPath);
 }
 
 /// <summary>

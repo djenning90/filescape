@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using FileScape.Core.Model;
 using FileScape.Core.Scanning;
+using FileScape.Platform.Windows;
 
 namespace FileScape.Core.Tests;
 
@@ -8,6 +9,7 @@ namespace FileScape.Core.Tests;
 /// The connected namespace on real NTFS junctions (LINK-01..06) and, when a prepared WSL fixture is named in
 /// FILESCAPE_WSL_FIXTURE, through \\wsl.localhost (LOC-03). Fixtures live in an owned temp directory.
 /// </summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")] // every test is Windows-only; calls the Windows adapter (CA1416)
 public sealed class WindowsWorldTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "filescape-world-" + Guid.NewGuid().ToString("N")[..8]);
@@ -164,7 +166,10 @@ public sealed class WindowsWorldTests : IDisposable
 
     private static (WorldExplorer, ScanSession, FsTree, Dictionary<int, ExplorerReply>) Start(string arrival, WorldExplorer.Options? o = null)
     {
-        var ex = new WorldExplorer(arrival, o ?? new WorldExplorer.Options { Locations = Locations.Discover().Where(l => l.Kind == LocationKind.Drive).ToList() });
+        // As the app composes it on Windows: Windows discovery and the reparse-tag reader (junctions, WSL links).
+        o = (o ?? new WorldExplorer.Options { Locations = new WindowsLocations().Discover().Where(l => l.Kind == LocationKind.Drive).ToList() })
+            with { LocationProvider = new WindowsLocations(), ReadReparseTag = WindowsReparse.ReadTag };
+        var ex = new WorldExplorer(arrival, o);
         var s = new ScanSession(ex);
         var t = new FsTree(s.Source);
         s.Start();

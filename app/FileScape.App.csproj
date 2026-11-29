@@ -13,5 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\FileScape.Core\FileScape.Core.csproj" />
+    <!-- The Windows platform adapter (docs/porting.md); its types are Windows-only and every call is guarded (CA1416). -->
+    <ProjectReference Include="..\src\FileScape.Platform.Windows\FileScape.Platform.Windows.csproj" />
   </ItemGroup>
 </Project>

@@ -2,6 +2,7 @@ using FileScape.App.Places;
 using FileScape.Core.Model;
 using FileScape.Core.Places;
 using FileScape.Core.Scanning;
+using FileScape.Platform.Windows;
 using Godot;
 
 namespace FileScape.App;
@@ -35,13 +36,18 @@ public partial class Main
     public string? LastWorldNote { get; private set; }
     public int PendingRequests => _pendingFollow.Count + _pendingGoTo.Count;
 
+    /// <summary>This host's location discovery (drives and WSL on Windows, "/" elsewhere).</summary>
+    private static ILocationProvider HostLocations => OperatingSystem.IsWindows() ? new WindowsLocations() : PosixLocations.Instance;
+
     /// <summary>Starts exploring the live filesystem with <paramref name="path"/> as the arrival root.</summary>
     public void StartLive(string? path)
     {
         var delay = _testListDelayMs;
         var options = new WorldExplorer.Options
         {
-            DefaultDistribution = Locations.DefaultWslDistribution(),
+            DefaultDistribution = HostLocations.DefaultWslDistribution(),
+            LocationProvider = HostLocations,
+            ReadReparseTag = OperatingSystem.IsWindows() ? WindowsReparse.ReadTag : null,
             Background = _testBroad ? false : null, // --test-broad: as on a drive root, only visits and discovery list
             // SHUT-01 instrument only: an uncancellable stall before each listing, like an unresponsive share.
             // PLANET-39 instrument: --test-list-delay-match limits the stall to matching paths ("still listing" in a probe).
@@ -57,7 +63,7 @@ public partial class Main
     /// </summary>
     public void StartBoundedTree(string path, bool confirmBroad = true)
     {
-        var normalized = Locations.Normalize(path, Locations.DefaultWslDistribution(), OperatingSystem.IsWindows()) ?? path;
+        var normalized = Locations.Normalize(path, HostLocations.DefaultWslDistribution(), OperatingSystem.IsWindows()) ?? path;
         if (confirmBroad && Locations.IsBroad(normalized))
         {
             Confirm($"“{normalized}” is a broad place (a drive, a profile, a distribution root or a cloud folder).\n\nA bounded tree scan lists everything below it (metadata only, up to {ScanSession.DefaultMaxNodes:N0} entries), which can take a long time.\nThe connected world lists only what you visit.\n\nScan it as a bounded tree anyway?",
@@ -352,7 +358,7 @@ public partial class Main
         if (_explorer == null)
         {
             // From sample data: start exploring the live filesystem at that path.
-            var normalized = Locations.Normalize(text, Locations.DefaultWslDistribution(), OperatingSystem.IsWindows());
+            var normalized = Locations.Normalize(text, HostLocations.DefaultWslDistribution(), OperatingSystem.IsWindows());
             if (normalized == null)
             {
                 _hud.Toast($"“{text}” is not a full path FileScape understands.");

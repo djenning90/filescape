@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using FileScape.Core.Scanning;
 using FileScape.Core.Shell;
+using FileScape.Platform.Windows;
 using FluentAssertions;
 using Xunit;
 
@@ -10,7 +11,7 @@ namespace FileScape.Core.Tests;
 /// <summary>
 /// PLANET-45 (AD-58): what the root landmark's panel offers — the terminal command for a folder, the forms of its path,
 /// the useful places — and, on Windows, the directory each terminal command really starts in. The Windows tests start the
-/// same argument lists the app would (joined by <see cref="WindowsShellActions.CommandLine"/>), with a command that prints
+/// same argument lists the app would (joined by <see cref="WindowsCommandLine.Join"/>), with a command that prints
 /// the directory and exits instead of an interactive shell: no window opens. Fixture folders with spaces and an
 /// apostrophe live under %TEMP%\FileScape-fixtures and /tmp/filescape-wsl-fixtures and are left there (empty folders,
 /// reused by the planets-landmarks probe).
@@ -27,7 +28,7 @@ public class DeveloperActionsTests
         t.Args.Should().Equal("-d", "Ubuntu-24.04", "--cd", "/tmp/filescape-wsl-fixtures/dir with spaces");
         t.StartsIn.Should().Be("/tmp/filescape-wsl-fixtures/dir with spaces");
         TerminalLaunch.For(@"\\wsl$\Debian", null)!.Args.Should().Equal("-d", "Debian", "--cd", "/");
-        WindowsShellActions.CommandLine(t.Args).Should().Be("-d Ubuntu-24.04 --cd \"/tmp/filescape-wsl-fixtures/dir with spaces\"");
+        WindowsCommandLine.Join(t.Args).Should().Be("-d Ubuntu-24.04 --cd \"/tmp/filescape-wsl-fixtures/dir with spaces\"");
     }
 
     [Fact]
@@ -112,19 +113,20 @@ public class DeveloperActionsTests
         // app passes, split the way Windows splits it for the program (CommandLineToArgvW).
         var dir = Path.Combine(Path.GetTempPath(), "FileScape-fixtures", name);
         var t = TerminalLaunch.For(dir, @"C:\wt.exe")!;
-        Split("wt.exe " + WindowsShellActions.CommandLine(t.Args)).Should().Equal("wt.exe", "-d", dir);
+        Split("wt.exe " + WindowsCommandLine.Join(t.Args)).Should().Equal("wt.exe", "-d", dir);
     }
 
     [WslFixtureTheory]
     [MemberData(nameof(FixtureNames))]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")] // the Windows adapter (CA1416); skipped elsewhere by its attribute
     public void Wsl_starts_in_the_linux_folder(string name)
     {
         // The distribution the fixture lives in, as the app knows distributions (Locations, from the registry).
         var fixtureDistro = EditorLaunch.Distribution(Environment.GetEnvironmentVariable("FILESCAPE_WSL_FIXTURE")!);
-        var distro = Locations.WslDistributions().Single(d => d.Equals(fixtureDistro, StringComparison.OrdinalIgnoreCase));
+        var distro = new WindowsLocations().WslDistributions().Single(d => d.Equals(fixtureDistro, StringComparison.OrdinalIgnoreCase));
         var unc = Locations.WslPrefix + distro + @"\tmp\filescape-wsl-fixtures\" + name;
         Directory.CreateDirectory(unc);
-        var t = TerminalLaunch.For(unc, TerminalLaunch.FindWindowsTerminal())!;
+        var t = TerminalLaunch.For(unc, WindowsDeveloperTools.FindWindowsTerminal())!;
         t.Program.Should().Be(TerminalLaunch.WslExe);
         // The very arguments the app starts, with `pwd` as the command to run there instead of the login shell.
         Run(t.Program, [.. t.Args, "pwd"]).Should().Be("/tmp/filescape-wsl-fixtures/" + name);
@@ -133,7 +135,7 @@ public class DeveloperActionsTests
     /// <summary>Runs a program with the app's command line (no window, output captured), waits up to 60 s, returns its trimmed output.</summary>
     private static string Run(string program, IReadOnlyList<string> args)
     {
-        var psi = new ProcessStartInfo(program, WindowsShellActions.CommandLine(args))
+        var psi = new ProcessStartInfo(program, WindowsCommandLine.Join(args))
         {
             UseShellExecute = false,
             CreateNoWindow = true,

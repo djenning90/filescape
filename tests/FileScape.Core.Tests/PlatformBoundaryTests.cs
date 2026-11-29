@@ -26,27 +26,14 @@ public class PlatformBoundaryTests
     /// </summary>
     private static readonly Dictionary<string, string> KnownSourceViolations = new(StringComparer.Ordinal)
     {
-        ["src/FileScape.Core/Scanning/Reparse.cs"] = "ReadTag (FindFirstFileExW): moves to FileScape.Platform.Windows",
-        ["src/FileScape.Core/Scanning/Locations.cs"] = "WSL discovery (registry): moves to FileScape.Platform.Windows",
-        ["src/FileScape.Core/Shell/ShellActions.cs"] = "WindowsShellActions (shell32/user32/ole32): moves to FileScape.Platform.Windows",
-        ["src/FileScape.Core/Shell/DesktopShell.cs"] = "Explorer COM (PLANET-89): moves to FileScape.Platform.Windows",
-        ["src/FileScape.Core/Shell/ShellThumbnails.cs"] = "IShellItemImageFactory and gdi32: moves to FileScape.Platform.Windows",
-        ["src/FileScape.Core/Shell/DeveloperActions.cs"] = "WslHome.DefaultUid (registry): moves to FileScape.Platform.Windows",
-        ["src/FileScape.Core/Planets/MediaWorld.cs"] = "PictureLibraries.FromSystem (SHGetKnownFolderPath): moves to FileScape.Platform.Windows",
-        ["src/FileScape.Core/Capture/WindowsImageClipboard.cs"] = "Milestone A owns Capture; moves in Milestone C phase 2",
-        ["app/Scripts/Main.Projects.cs"] = "Downloads known folder (SHGetKnownFolderPath): moves to FileScape.Platform.Windows",
-        ["app/Scripts/ConsoleLaunch.cs"] = "console/job detection at start-up; called from Main.cs, moves in Milestone C phase 2",
-        ["app/Scripts/Planets/SkyAudio.cs"] = "MMCSS audio thread priority (avrt/winmm); Milestone B owns SkyAudio",
+        ["src/FileScape.Core/Capture/WindowsImageClipboard.cs"] = "Milestone A owns Capture; moves to FileScape.Platform.Windows in Milestone C phase 2",
+        ["app/Scripts/ConsoleLaunch.cs"] = "console/job detection at start-up, called from Main.cs (Milestone A's while phase 1 runs); moves in phase 2",
+        ["app/Scripts/Planets/SkyAudio.cs"] = "MMCSS audio thread priority (avrt/winmm); Milestone B owns SkyAudio (documented in docs/porting.md)",
     };
 
     /// <summary>Core types (top-level, full name) still allowed to declare P/Invoke methods or COM interfaces, and why.</summary>
     private static readonly Dictionary<string, string> KnownCoreInteropTypes = new(StringComparer.Ordinal)
     {
-        ["FileScape.Core.Scanning.Reparse"] = "ReadTag: moves to FileScape.Platform.Windows",
-        ["FileScape.Core.Shell.WindowsShellActions"] = "moves to FileScape.Platform.Windows",
-        ["FileScape.Core.Shell.DesktopShell"] = "moves to FileScape.Platform.Windows",
-        ["FileScape.Core.Shell.ShellThumbnails"] = "moves to FileScape.Platform.Windows",
-        ["FileScape.Core.Planets.PictureLibraries"] = "FromSystem: moves to FileScape.Platform.Windows",
         ["FileScape.Core.Capture.WindowsImageClipboard"] = "Milestone A owns Capture; moves in Milestone C phase 2",
     };
 
@@ -104,5 +91,42 @@ public class PlatformBoundaryTests
 
         found.Except(KnownCoreInteropTypes.Keys).Should().BeEmpty("FileScape.Core declares no P/Invoke or COM interop outside the known list (docs/porting.md)");
         KnownCoreInteropTypes.Keys.Except(found).Should().BeEmpty("a listed type no longer declares interop: remove it from the known list");
+    }
+
+    /// <summary>A top-level type declaration in a C# source line (the doc-coverage tool's pattern, simplified).</summary>
+    private static readonly Regex TypeDeclaration = new(
+        @"^(?:public|internal)\s+(?:(?:static|sealed|abstract|partial|readonly)\s+)*(?:class|record struct|record|struct|enum|interface)\s+(\w+)",
+        RegexOptions.Compiled);
+
+    [Fact]
+    public void Every_windows_adapter_type_is_marked_windows_only()
+    {
+        // From the sources, not by reflection: loading FileScape.Platform.Windows on Linux is what PlatformChoiceTests forbid.
+        var dir = Path.Combine(RepoRoot(), "src", "FileScape.Platform.Windows");
+        var unmarked = new List<string>();
+        var count = 0;
+        foreach (var f in Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
+        {
+            if (Path.GetRelativePath(dir, f).Split(Path.DirectorySeparatorChar).Any(p => p.StartsWith("obj", StringComparison.Ordinal) || p.StartsWith("bin", StringComparison.Ordinal))) continue;
+            var lines = File.ReadAllLines(f);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (TypeDeclaration.Match(lines[i]) is not { Success: true } m) continue; // top level only: column 0
+                count++;
+                var j = i - 1;
+                while (j >= 0 && lines[j].TrimStart().StartsWith('[') && !lines[j].Contains("SupportedOSPlatform(\"windows\")", StringComparison.Ordinal)) j--;
+                if (j < 0 || !lines[j].Contains("[SupportedOSPlatform(\"windows\")]", StringComparison.Ordinal)) unmarked.Add($"{Path.GetFileName(f)}: {m.Groups[1].Value}");
+            }
+        }
+
+        count.Should().BeGreaterThan(5, "the adapter's types were found");
+        unmarked.Should().BeEmpty("every type in the Windows adapter carries [SupportedOSPlatform(\"windows\")], so CA1416 makes each caller guard it");
+    }
+
+    [Fact]
+    public void Core_does_not_reference_the_windows_adapter()
+    {
+        typeof(Locations).Assembly.GetReferencedAssemblies().Select(a => a.Name)
+            .Should().NotContain(n => n!.StartsWith("FileScape.Platform", StringComparison.Ordinal), "Core holds the interfaces; adapters depend on Core, never the reverse");
     }
 }

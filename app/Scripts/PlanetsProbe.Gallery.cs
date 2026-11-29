@@ -421,6 +421,6 @@ public partial class PlanetsProbe
         await Key(Godot.Key.Escape);
         await Frames(3);
         Log("sources: " + GalleryThumbnails.Summary());
-        Log(F($"Windows thumbnails: {FileScape.Core.Shell.ShellThumbnails.CacheHits} from the cache, {FileScape.Core.Shell.ShellThumbnails.Extracted} extracted, {FileScape.Core.Shell.ShellThumbnails.Misses} none"));
+        if (OperatingSystem.IsWindows()) Log(F($"Windows thumbnails: {FileScape.Platform.Windows.ShellThumbnails.CacheHits} from the cache, {FileScape.Platform.Windows.ShellThumbnails.Extracted} extracted, {FileScape.Platform.Windows.ShellThumbnails.Misses} none"));
     }
 }

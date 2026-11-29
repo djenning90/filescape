@@ -1,8 +1,8 @@
-using System.Runtime.InteropServices;
 using FileScape.App.Places;
 using FileScape.Core.Model;
 using FileScape.Core.Places;
 using FileScape.Core.Shell;
+using FileScape.Platform.Windows;
 using Godot;
 using Environment = System.Environment;
 
@@ -82,32 +82,12 @@ public partial class Main
             Add(Environment.SpecialFolder.MyPictures, "Pictures");
             Add(Environment.SpecialFolder.MyMusic, "Music");
             Add(Environment.SpecialFolder.MyVideos, "Videos");
-            if (DownloadsFolder() is { } downloads) map.TryAdd(downloads.TrimEnd('\\'), "Downloads");
+            if (WindowsKnownFolders.DownloadsFolder() is { } downloads) map.TryAdd(downloads.TrimEnd('\\'), "Downloads");
         }
 
         _knownFolders = map;
         return map;
     }
-
-    /// <summary>Downloads has no <see cref="Environment.SpecialFolder"/>; it is asked of the shell by its known-folder id.</summary>
-    private static string? DownloadsFolder()
-    {
-        var id = new Guid("374DE290-123F-4565-9164-39C4925E467B"); // FOLDERID_Downloads
-        if (SHGetKnownFolderPath(ref id, 0, IntPtr.Zero, out var p) != 0) return null;
-        try
-        {
-            return Marshal.PtrToStringUni(p);
-        }
-        finally
-        {
-            Marshal.FreeCoTaskMem(p);
-        }
-    }
-
-#pragma warning disable SYSLIB1054
-    [DllImport("shell32.dll")]
-    private static extern int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
-#pragma warning restore SYSLIB1054
 
     // ------------------------------------------------------------------ the card
 
@@ -145,17 +125,7 @@ public partial class Main
     }
 
     /// <summary>VS Code's executable if it is installed for this user or machine (looked up, never installed).</summary>
-    private static string? VsCode()
-    {
-        if (!OperatingSystem.IsWindows()) return null;
-        foreach (var dir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + @"\Programs\Microsoft VS Code", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + @"\Microsoft VS Code" })
-        {
-            var exe = System.IO.Path.Combine(dir, "Code.exe");
-            if (System.IO.File.Exists(exe)) return exe;
-        }
-
-        return null;
-    }
+    private static string? VsCode() => OperatingSystem.IsWindows() ? WindowsDeveloperTools.FindVsCode() : null;
 
     /// <summary>P: pin or unpin the project target (live folders only); saved in the preferences, shown at once.</summary>
     private void TogglePin()

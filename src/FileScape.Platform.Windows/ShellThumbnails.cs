@@ -1,11 +1,10 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using FileScape.Core.Shell;
 
-namespace FileScape.Core.Shell;
-
-/// <summary>A thumbnail from Windows: RGBA8 pixels, top row first, alpha straight (opaque for photos).</summary>
-public sealed record ShellThumbnail(byte[] Rgba, int Width, int Height, bool FromCache, double Milliseconds);
+namespace FileScape.Platform.Windows;
 
 /// <summary>
 /// Picture thumbnails from Windows' own thumbnail machinery (PLANET-131, AD-86): <c>IShellItemImageFactory::GetImage</c>,
@@ -23,6 +22,7 @@ public sealed record ShellThumbnail(byte[] Rgba, int Width, int Height, bool Fro
 /// Preserve: read-only — nothing here changes a file, its attributes or its pin state; a result is null (never an
 /// exception) when Windows has no thumbnail; the HBITMAP is always freed; Windows only (null elsewhere).
 /// </summary>
+[SupportedOSPlatform("windows")]
 public static class ShellThumbnails
 {
     /// <summary>Worker threads (STA). Two: Explorer's own thumbnail extraction is parallel, but more would compete with

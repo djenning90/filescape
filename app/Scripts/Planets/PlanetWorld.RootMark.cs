@@ -393,7 +393,7 @@ public partial class PlanetWorld
     private void TravelToPlace(RootPlace place, string from)
     {
         if (_s is not IDeveloperSession dev) return;
-        var target = place.Path == RootPlaces.WslHomeMarker && Distro(from) is { } distro ? WslHome.Resolve(distro) : place.Path;
+        var target = place.Path == RootPlaces.WslHomeMarker && Distro(from) is { } distro ? WslHome.Resolve(distro, OperatingSystem.IsWindows() ? new FileScape.Platform.Windows.WindowsLocations() : FileScape.Core.Scanning.PosixLocations.Instance) : place.Path;
         CloseRootMarkPanel();
         dev.GoToPath(target);
     }

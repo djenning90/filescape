@@ -8,7 +8,7 @@ namespace FileScape.App.Planets;
 /// <summary>
 /// Where the gallery's pictures come from (PLANET-131, AD-86): one service for the easels, the preview and the viewer.
 /// A request goes, in order, to the session's cache of decoded thumbnails (<see cref="Cache"/>, bounded by
-/// <see cref="CacheBytes"/>), to Windows' thumbnail cache and handlers (<see cref="ShellThumbnails"/>: the same
+/// <see cref="CacheBytes"/>), to Windows' thumbnail cache and handlers (<see cref="FileScape.Platform.Windows.ShellThumbnails"/>: the same
 /// thumbnails Explorer shows, and for a cloud-only photo the provider's thumbnail without downloading the file), and only
 /// then to FileScape's own bounded decoder (<see cref="Thumbnails"/>) for a picture it decodes and may read
 /// (<see cref="GalleryRules.Verdict"/>). Each answer says where it came from and how long it took, for the state file
@@ -57,7 +57,7 @@ public static class GalleryThumbnails
         return Task.Run(async () =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            if (await ShellThumbnails.GetAsync(path, pixels).ConfigureAwait(false) is { } shell)
+            if (OperatingSystem.IsWindows() && await FileScape.Platform.Windows.ShellThumbnails.GetAsync(path, pixels).ConfigureAwait(false) is { } shell)
             {
                 var img = Image.CreateFromData(shell.Width, shell.Height, false, Image.Format.Rgba8, shell.Rgba);
                 img.GenerateMipmaps();

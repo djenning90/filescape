@@ -23,6 +23,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FileScape.Core\FileScape.Core.csproj" />
     <ProjectReference Include="..\..\src\FileScape.Fixtures\FileScape.Fixtures.csproj" />
+    <!-- The Windows adapter's own tests run on Windows only; on Linux nothing may load it (PlatformChoiceTests). -->
+    <ProjectReference Include="..\..\src\FileScape.Platform.Windows\FileScape.Platform.Windows.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The area sets for tools/fs.sh test-area (TEST-13); TestAreaTests reads it beside the assembly. -->
