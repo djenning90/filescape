@@ -101,6 +101,14 @@ public partial class Main
     /// <summary>A capture holds the frame still now (Main._Process skips the world; input is buffered).</summary>
     public bool ScreenshotFrozen => _shotFrozen;
 
+    /// <summary>Input held for the replay now (probes, SHOT-03: read at the clean frame, while still frozen).</summary>
+    public int ScreenshotBufferedInputs => _shotBuffered.Count;
+
+    /// <summary>The last replayed batch, described in order ("key W down", "mouse Right up"; probes, SHOT-03).</summary>
+    public IReadOnlyList<string> ScreenshotLastReplay => _shotLastReplay;
+
+    private readonly List<string> _shotLastReplay = [];
+
     /// <summary>What the last acquisition saw (probes, SHOT-02): the root viewport's canvas cull mask when its frame was
     /// read (0: no 2D drawn; <see cref="uint.MaxValue"/> before the first), the 3D markers it hid, and the embedded windows open.</summary>
     public uint ScreenshotCullMaskAtAcquire => _shotCullMaskAtAcquire;
@@ -462,13 +470,22 @@ public partial class Main
     {
         var batch = _shotReplay.ToArray();
         _shotReplay.Clear();
+        _shotLastReplay.Clear();
         var vp = GetViewport();
         foreach (var e in batch)
         {
             if (_closing) break;
             vp.PushInput(e, inLocalCoords: true); // the events were already in the root viewport's coordinates
             ScreenshotReplayedInputs++;
+            _shotLastReplay.Add(Describe(e));
         }
+
+        static string Describe(InputEvent e) => e switch
+        {
+            InputEventKey k => $"key {k.Keycode} {(k.Pressed ? "down" : "up")}",
+            InputEventMouseButton b => $"mouse {b.ButtonIndex} {(b.Pressed ? "down" : "up")}",
+            _ => e.GetType().Name,
+        };
     }
 
     /// <summary>
@@ -586,6 +603,6 @@ public partial class Main
             $"\"lastPath\":\"{JsonEscape(LastScreenshotPath ?? "")}\",\"lastFreezeMs\":{LastScreenshotFreezeMs:0.0},\"lastSize\":\"{LastScreenshotSize.X}x{LastScreenshotSize.Y}\",\"windowSize\":\"{win.X}x{win.Y}\",\"viewportSize\":\"{vp.X * scale:0}x{vp.Y * scale:0}\",\"lastError\":\"{JsonEscape(_shotLastAcquireError ?? "")}\",") + FormattableString.Invariant(
             $"\"cullMaskAtAcquire\":{(_shotCullMaskAtAcquire == uint.MaxValue ? -1 : _shotCullMaskAtAcquire)},\"markersHidden\":{_shotMarkersHidden},\"embeddedAtAcquire\":{_shotEmbeddedVisible},\"embeddedNames\":\"{JsonEscape(_shotEmbeddedNames)}\",\"restoreFailures\":{_shotRestoreFailures},\"droppedInputs\":{ScreenshotDroppedInputs},\"replayedInputs\":{ScreenshotReplayedInputs},") + FormattableString.Invariant(
             $"\"feedbackVisible\":{B(_hud.CaptureFeedbackVisible)},\"feedbackText\":\"{JsonEscape(_hud.CaptureFeedbackText)}\",\"feedbackRect\":[{_hud.CaptureFeedbackRect.Position.X * scale:0},{_hud.CaptureFeedbackRect.Position.Y * scale:0},{_hud.CaptureFeedbackRect.Size.X * scale:0},{_hud.CaptureFeedbackRect.Size.Y * scale:0}],\"reveal\":{Px(_hud.CaptureRevealRect.GetCenter())},\"button\":{Px(_hud.ScreenshotButtonRect.GetCenter())},\"buttonVisible\":{B(_hud.ScreenshotButtonVisible)},") + FormattableString.Invariant(
-            $"\"destination\":\"{JsonEscape(d.Folder)}\",\"source\":\"{d.Source}{(d.ForTestRun ? "/test" : "")}\",\"destinationLine\":\"{JsonEscape(_hud.ScreenshotFolderText)}\",\"chooserOpen\":{B(_shotChooserOpen || _shotDialog?.Visible == true)},\"clipboardLog\":\"{JsonEscape(ScreenshotClipboardRecord?.Describe() ?? "")}\",\"shellLog\":{ScreenshotShellLog.Count}}},");
+            $"\"destination\":\"{JsonEscape(d.Folder)}\",\"source\":\"{d.Source}{(d.ForTestRun ? "/test" : "")}\",\"destinationLine\":\"{JsonEscape(_hud.ScreenshotFolderText)}\",\"chooserOpen\":{B(_shotChooserOpen || _shotDialog?.Visible == true)},\"settingsOpen\":{B(_hud.SettingsVisible)},\"chooseButton\":{Px(_hud.ScreenshotChooseRect.GetCenter())},\"clipboardLog\":\"{JsonEscape(ScreenshotClipboardRecord?.Describe() ?? "")}\",\"shellLog\":{ScreenshotShellLog.Count}}},");
     }
 }

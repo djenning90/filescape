@@ -719,7 +719,7 @@ public partial class PlanetWorld
         if (_uniSelectRing != null)
         {
             var sel = _uniIndex.TryGetValue(_uniSelected, out var si) ? _uniBodies[si] : default;
-            _uniSelectRing.Visible = si >= 0 && _uniSelected >= 0;
+            _uniSelectRing.Visible = si >= 0 && _uniSelected >= 0 && !ProbeHideUniverseRing;
             if (_uniSelectRing.Visible)
             {
                 var toCam = (_camera.GlobalPosition - sel.At).Normalized();

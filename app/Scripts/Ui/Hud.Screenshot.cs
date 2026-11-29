@@ -50,7 +50,7 @@ public partial class Hud
     private double _captureFeedbackUntil;
 
     private Label _screenshotFolderLabel = null!;
-    private Button _screenshotUseDefault = null!;
+    private Button _screenshotChoose = null!, _screenshotUseDefault = null!, _screenshotShowFolder = null!;
 
     /// <summary>The feedback's colours: a calm green when everything worked, the HUD's amber for a partial result, red for a failure.</summary>
     private static readonly Color CaptureSuccessColor = new(0.6f, 1f, 0.7f), CapturePartialColor = new(1f, 0.8f, 0.5f), CaptureFailureColor = new(1f, 0.5f, 0.45f);
@@ -75,6 +75,15 @@ public partial class Hud
 
     /// <summary>The Settings line naming the screenshot folder, as shown (probes).</summary>
     public string ScreenshotFolderText => _screenshotFolderLabel.Text;
+
+    /// <summary>Settings → Screenshots' three buttons (viewport units; probes click them) and whether Use default is offered.</summary>
+    public Rect2 ScreenshotChooseRect => _screenshotChoose.GetGlobalRect();
+    public Rect2 ScreenshotUseDefaultRect => _screenshotUseDefault.GetGlobalRect();
+    public Rect2 ScreenshotShowFolderRect => _screenshotShowFolder.GetGlobalRect();
+    public bool ScreenshotUseDefaultEnabled => !_screenshotUseDefault.Disabled;
+
+    /// <summary>The 📷 button's minimum width, viewport units (probes: what it adds to the top bar, with the row's separation).</summary>
+    public float ScreenshotButtonMinimumWidth => _screenshotButton.GetCombinedMinimumSize().X;
 
     /// <summary>Adds the 📷 button to the top bar (after the sound button) and builds the hidden feedback panel.</summary>
     private void BuildScreenshot(HBoxContainer topRow)
@@ -198,10 +207,12 @@ public partial class Hud
         v.AddChild(_screenshotFolderLabel);
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 10);
-        row.AddChild(MakeButton("Choose folder…", () => ScreenshotFolderChooseRequested?.Invoke(), "Pick the folder screenshots are saved in. Saved for next time."));
+        _screenshotChoose = MakeButton("Choose folder…", () => ScreenshotFolderChooseRequested?.Invoke(), "Pick the folder screenshots are saved in. Saved for next time.");
+        row.AddChild(_screenshotChoose);
         _screenshotUseDefault = MakeButton("Use default", () => PreferencesChanged?.Invoke(_shownPrefs with { ScreenshotFolder = null }), "Save screenshots in Pictures › FileScape › Screenshots again.");
         row.AddChild(_screenshotUseDefault);
-        row.AddChild(MakeButton("Show folder", () => ScreenshotFolderShowRequested?.Invoke(), "Open the screenshot folder in File Explorer."));
+        _screenshotShowFolder = MakeButton("Show folder", () => ScreenshotFolderShowRequested?.Invoke(), "Open the screenshot folder in File Explorer.");
+        row.AddChild(_screenshotShowFolder);
         foreach (var b in row.GetChildren().OfType<Button>()) b.FocusMode = Control.FocusModeEnum.All; // Tab reaches them (AD-83)
         v.AddChild(row);
     }

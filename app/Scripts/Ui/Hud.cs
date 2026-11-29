@@ -208,7 +208,7 @@ public partial class Hud : CanvasLayer
         _topBar.OffsetLeft = 10; _topBar.OffsetRight = -10; _topBar.OffsetTop = 10;
         _root.AddChild(_topBar);
         var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 8);
+        row.AddThemeConstantOverride("separation", TopRowSeparation);
         _topBar.AddChild(row);
 
         var title = new Label { Text = "FileScape", VerticalAlignment = VerticalAlignment.Center };

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using FileScape.Core.Capture;
 using FileScape.Core.Interaction;
+using FileScape.Core.Model;
 using FileScape.Core.Planets;
 using Godot;
 using NVector3 = System.Numerics.Vector3;
@@ -28,8 +29,14 @@ namespace FileScape.App;
 /// menu, then back with V.</item>
 /// <item>A chosen folder that is a file: copied but not saved, the choice kept; Use default (null): the test run's
 /// <c>&lt;out&gt;\screenshots</c>.</item>
-/// <item>A confirmation open: F12 takes nothing. (The picture viewer is not reached here: on the sample it needs a flight
-/// to the picture meadow; Core's <c>PanelOwnershipTests</c> pin that it keeps F12.)</item>
+/// <item>A confirmation open: F12 takes nothing.</item>
+/// <item>Gaps closed after the audit (2026-11-29): input arriving inside the frozen frame (W, a right press and release,
+/// put through the engine's real input path at that moment) is buffered, replayed in order after the restore, and W then
+/// walks (and, in Places, is held); the overview's selection ring (a 3D marker) is hidden for the read, shown again after,
+/// and absent from the picture (judged on the ring's own pixels); Show in folder on the feedback and Show folder in
+/// Settings reach the recording shell with the file and the folder; Use default is the real Settings button; Classic from
+/// the Legacy views menu; the top bar with 📷 measured at 1600×900 UI 1.0 and 1.25 (Planets and Places) and at 1280×720
+/// UI 1.5; and the picture viewer, reached on the picture meadow, keeps F12 while open.</item>
 /// </list>
 /// Why: the capture freezes play, hides all 2D and the 3D markers for one draw and puts everything back; only the
 /// running app shows that the pixels are clean and that nothing is left changed. Pictures are compared by region with a
@@ -62,15 +69,25 @@ public partial class PlanetsProbe
     private readonly List<ShotPhase> _shotPhases = [];
     private int _shotFeedbackEarly;
 
-    /// <summary>The world at one of a capture's two moments (Main.ScreenshotProbePhase).</summary>
-    private sealed record ShotPhase(long Seq, bool Acquired, NVector3 Feet, float Heading, Vector3 Camera, long AudioFrames, bool FeedbackVisible, uint CullMask, ulong Frame);
+    /// <summary>Input to put through the engine inside the next capture's frozen frame (input replay, SHOT-03), then cleared.</summary>
+    private Action? _shotDuringFreeze;
+
+    /// <summary>The world at one of a capture's two moments (Main.ScreenshotProbePhase); Buffered: input held for the replay then.</summary>
+    private sealed record ShotPhase(long Seq, bool Acquired, NVector3 Feet, float Heading, Vector3 Camera, long AudioFrames, bool FeedbackVisible, uint CullMask, ulong Frame, int Buffered);
 
     private void OnShotPhase(long seq, bool acquired)
     {
         var planets = App.Experience == Experience.Planets;
         _shotPhases.Add(new ShotPhase(seq, acquired,
             planets ? P.Walker.Feet : default, planets ? P.CameraHeadingDegrees() : 0, planets ? P.Camera.GlobalPosition : default,
-            P.Audio.Synth.FramesRendered, App.ScreenshotFeedbackVisible, App.GetViewport().CanvasCullMask, Engine.GetProcessFrames()));
+            P.Audio.Synth.FramesRendered, App.ScreenshotFeedbackVisible, App.GetViewport().CanvasCullMask, Engine.GetProcessFrames(), App.ScreenshotBufferedInputs));
+        // The freeze began (this may be inside the engine's own input dispatch): the probe's input goes in after it, still in
+        // this frame (a deferred call runs in this frame's process step, before the draw that ends the freeze).
+        if (!acquired && _shotDuringFreeze is { } act)
+        {
+            _shotDuringFreeze = null;
+            Callable.From(act).CallDeferred();
+        }
     }
 
     private ShotPhase? PhaseOf(long seq, bool acquired) => _shotPhases.LastOrDefault(p => p.Seq == seq && p.Acquired == acquired);
@@ -226,11 +243,13 @@ public partial class PlanetsProbe
 
         await SingleCapture();
         await FrozenWhileWalking();
+        await InputReplay();
         await BurstCapture();
         await CaptureWithPanels();
         await CaptureInViews();
         await CaptureFailures();
         await CaptureRefusedByModal();
+        await CaptureRefusedByViewer();
         Check(_shotFeedbackEarly == 0, $"the feedback never showed while a capture was frozen or unfinished ({_shotFeedbackEarly} frames did)");
         Check(App.ScreenshotRestoreFailures == 0, $"every restore step ran without failing ({App.ScreenshotRestoreFailures} failed)");
     }
@@ -272,6 +291,16 @@ public partial class PlanetsProbe
         {
             CheckClean("📷 in Planets", byButton[0], withUi2, clean2, ("toolbar", App.Hud.TopBarRect));
             CheckClipboardHas("📷 in Planets", byButton[0]);
+
+            // Show in folder on the feedback: a real click; the recording shell is asked to show this file (SHOT-09).
+            var shell = App.ScreenshotShellLog.Count;
+            if (Check(App.Hud.CaptureRevealVisible, $"the feedback offers Show in folder (“{App.ScreenshotFeedbackText}”)"))
+            {
+                await Click(App.Hud.CaptureRevealRect.GetCenter());
+                var asked = App.ScreenshotShellLog.Skip(shell).ToList();
+                Check(asked.Count == 1 && asked[0].StartsWith("reveal ", StringComparison.Ordinal) && Norm(asked[0]["reveal ".Length..]) == Norm(byButton[0]),
+                    $"Show in folder: the shell is asked to show the saved file in Explorer ({string.Join(" | ", asked)}; file {byButton[0]})");
+            }
         }
     }
 
@@ -396,6 +425,13 @@ public partial class PlanetsProbe
                 CheckClean("F12 with Settings open", files[0], withUi, cleanRef, ("Settings panel", rect));
             }
 
+            // Show folder: a real click; the recording shell is asked to open the chosen folder (SHOT-07).
+            var shell = App.ScreenshotShellLog.Count;
+            await Click(App.Hud.ScreenshotShowFolderRect.GetCenter());
+            var asked = App.ScreenshotShellLog.Skip(shell).ToList();
+            Check(asked.Count == 1 && asked[0].StartsWith("open ", StringComparison.Ordinal) && Norm(asked[0]["open ".Length..]) == _shotFolder && App.Hud.SettingsVisible,
+                $"Settings › Show folder: the shell is asked to open the screenshot folder ({string.Join(" | ", asked)}); Settings stays open ({App.Hud.SettingsVisible})");
+
             await Key(Godot.Key.Escape);
             await Until(() => !App.Hud.SettingsVisible, 2);
         }
@@ -428,6 +464,8 @@ public partial class PlanetsProbe
     /// <summary>Check 5: the overview, the telescope and Places (a retained legacy view, from the menu).</summary>
     private async Task CaptureInViews()
     {
+        await ToolbarFit("Planets");
+
         // ---- the overview.
         await Key(Godot.Key.T);
         await Until(() => P.UniverseOpen && !P.Busy, 10);
@@ -444,7 +482,13 @@ public partial class PlanetsProbe
                 CheckClean("F12 in the overview", files[0], withUi, cleanRef, ("toolbar", App.Hud.TopBarRect));
             }
 
-            await Key(Godot.Key.Escape);
+            await MarkerCapture();
+            for (var i = 0; i < 3 && P.UniverseOpen; i++) // a selection's Esc may clear it first; the next leaves
+            {
+                await Key(Godot.Key.Escape);
+                await Until(() => !P.UniverseOpen && !P.Busy, 5);
+            }
+
             await Until(() => !P.UniverseOpen && !P.Busy, 15);
             await Seconds(0.5);
         }
@@ -469,12 +513,39 @@ public partial class PlanetsProbe
                 CheckClean("F12 in Places", files[0], withUi, cleanRef, ("toolbar", App.Hud.TopBarRect));
             }
 
+            await ToolbarFit("Places");
+            await PlacesHeldKeyReplay();
             await Key(Godot.Key.V);
             await Until(() => App.Experience == Experience.Planets && P.Composition != null, 10);
         }
 
         await WaitSettled();
         Check(App.Experience == Experience.Planets, "back in Planets");
+
+        // ---- Classic, the second legacy view, from the menu; back with V.
+        await Until(() => !P.Busy && !P.UniverseOpen, 10);
+        await OpenLegacyView(1);
+        await Until(() => App.Experience == Experience.Classic, 5);
+        await Seconds(1.5);
+        if (Check(App.Experience == Experience.Classic, $"the Legacy views menu opens Classic ({App.Experience})"))
+        {
+            var withUi = await GrabFrame(clean: false);
+            var cleanRef = await GrabFrame(clean: true);
+            await Shot("screenshot-classic-with-interface");
+            var files = await CaptureByKey(_shotFolder);
+            Check(files.Count == 1 && App.Experience == Experience.Classic, $"F12 in Classic: a picture ({files.Count}), still in Classic; {App.ScreenshotMarkersHidden} markers hidden, cull mask {App.ScreenshotCullMaskAtAcquire} at the read");
+            if (files.Count == 1)
+            {
+                Log($"classic capture: {files[0]}");
+                CheckClean("F12 in Classic", files[0], withUi, cleanRef, ("toolbar", App.Hud.TopBarRect));
+            }
+
+            await Key(Godot.Key.V);
+            await Until(() => App.Experience == Experience.Planets && P.Composition != null, 10);
+        }
+
+        await WaitSettled();
+        Check(App.Experience == Experience.Planets, "back in Planets from Classic");
     }
 
     private async Task TelescopeCapture()
@@ -536,7 +607,19 @@ public partial class PlanetsProbe
             $"the choice is kept, not redirected ({d.Describe()})");
         Check(System.IO.File.Exists(notAFolder) && !System.IO.Directory.Exists(notAFolder), "the file is left as it was");
 
-        App.SetScreenshotFolderForProbe(null); // [direct] as Use default
+        // Use default: the real Settings button (a click), offered because a folder is chosen.
+        await Key(Godot.Key.F4);
+        await Until(() => App.Hud.SettingsVisible, 2);
+        await Frames(5);
+        Check(App.Hud.SettingsVisible && App.Hud.ScreenshotUseDefaultEnabled, $"Settings is open and offers Use default for the chosen folder (enabled {App.Hud.ScreenshotUseDefaultEnabled})");
+        await Click(App.Hud.ScreenshotUseDefaultRect.GetCenter());
+        await Frames(3);
+        Check(!App.Hud.ScreenshotUseDefaultEnabled && !App.Hud.ScreenshotFolderText.Contains("not-a-folder", StringComparison.Ordinal), $"after the click Use default is no longer offered and Settings says: “{App.Hud.ScreenshotFolderText}”");
+        await Key(Godot.Key.Escape);
+        await Until(() => !App.Hud.SettingsVisible, 2);
+        var prefsPath = App.PreferencesPath;
+        var savedPrefs = prefsPath != null && System.IO.File.Exists(prefsPath) ? Preferences.Load(prefsPath, out _) : null;
+        Check(savedPrefs != null && savedPrefs.ScreenshotFolder == null, $"and the preferences file no longer names a folder ({prefsPath}: {savedPrefs?.ScreenshotFolder ?? "none"})");
         d = App.ScreenshotDestination;
         var runFolder = Norm(System.IO.Path.Combine(Out, "screenshots"));
         Check(d.Source == DestinationSource.Default && d.ForTestRun && Norm(d.Folder).Equals(runFolder, StringComparison.OrdinalIgnoreCase) && App.Preferences.ScreenshotFolder == null,
@@ -557,6 +640,229 @@ public partial class PlanetsProbe
         Check(App.ConfirmShowing && l.Accepted == acc && !App.ScreenshotFrozen, $"F12 with a confirmation open takes no picture ({l.Accepted - acc} accepted); the question stays");
         App.ProbeCancelConfirm();
         await Frames(3);
-        Log("not reached: the picture viewer (on the sample it needs a flight to the picture meadow; PanelOwnershipTests pin that it keeps F12)");
+    }
+    /// <summary>
+    /// The probe's input the engine would deliver next frame is dispatched now, through the real path (Input's state, the
+    /// window, Main._Input), so it lands inside the frozen frame as a person's input arriving then would.
+    /// </summary>
+    private static void FlushInputNow() => Input.FlushBufferedEvents();
+
+    /// <summary>The replay's key and button events, in order (motion from the real pointer, if any, is left out).</summary>
+    private List<string> ReplayedPresses() => [.. App.ScreenshotLastReplay.Where(e => e.StartsWith("key ", StringComparison.Ordinal) || e.StartsWith("mouse ", StringComparison.Ordinal))];
+
+    /// <summary>
+    /// SHOT-03 replay in Planets: W pressed and a right button pressed and released inside the frozen frame are buffered
+    /// (not acted on while frozen), replayed after the restore in their order, and the W then walks.
+    /// </summary>
+    private async Task InputReplay()
+    {
+        var l = App.ScreenshotLedger;
+        await Until(() => !P.Busy && P.CameraSettled, 10);
+        await Frames(10);
+        var replayed0 = App.ScreenshotReplayedInputs;
+        var centre = ToWindow(App.GetViewport().GetVisibleRect().Size / 2);
+        var feet0 = P.Walker.Feet;
+        bool? injectedFrozen = null;
+        var feetAtInject = feet0;
+        _shotDuringFreeze = () =>
+        {
+            injectedFrozen = App.ScreenshotFrozen;
+            feetAtInject = P.Walker.Feet;
+            Key1(Godot.Key.W, true);
+            Mouse(MouseButton.Right, true, centre);
+            Mouse(MouseButton.Right, false, centre);
+            FlushInputNow();
+        };
+        var files = await CaptureByKey(_shotFolder);
+        _shotDuringFreeze = null;
+        var seq = l.LatestAccepted;
+        var read = PhaseOf(seq, true);
+        var replay = ReplayedPresses();
+        string[] expected = ["key W down", "mouse Right down", "mouse Right up"];
+        Log($"input replay: injected while frozen {injectedFrozen?.ToString() ?? "never"}; buffered at the read {read?.Buffered.ToString() ?? "-"}; replayed {App.ScreenshotReplayedInputs - replayed0}: {string.Join(", ", App.ScreenshotLastReplay)}");
+        Check(files.Count == 1 && injectedFrozen == true, $"input replay: a picture ({files.Count}); W and a right press and release were put in while the frame was frozen ({injectedFrozen?.ToString() ?? "never"})");
+        Check(read is { Buffered: >= 3 } && read.Feet == feetAtInject, F($"they were held, not acted on, while frozen: {read?.Buffered ?? -1} buffered at the read; the feet did not move ({(read != null ? (read.Feet - feetAtInject).Length() : -1):0.0000} m)"));
+        Check(App.ScreenshotReplayedInputs - replayed0 >= 3 && replay.SequenceEqual(expected), $"after the restore they were replayed in order ({App.ScreenshotReplayedInputs - replayed0} replayed: {string.Join(", ", replay)})");
+        var at = P.Walker.Feet;
+        await Seconds(0.5);
+        var walked = (P.Walker.Feet - at).Length();
+        Check(walked > 0.3f && P.PhaseName == "Walking" && (at - feet0).Length() > 0f, F($"and the replayed W walks ({walked:0.00} m in 0.5 s after, {(at - feet0).Length():0.00} m since the press; {P.PhaseName})"));
+        HoldKey(Godot.Key.W, false);
+        await Frames(3);
+        await Until(() => P.PhaseName != "Walking", 3);
+        Check(P.PhaseName != "Walking", $"W released: the traveller stops ({P.PhaseName})");
+    }
+
+    /// <summary>SHOT-03 in a legacy view (Places): W pressed inside the frozen frame is replayed and then held; its release ends it.</summary>
+    private async Task PlacesHeldKeyReplay()
+    {
+        var replayed0 = App.ScreenshotReplayedInputs;
+        bool? injectedFrozen = null;
+        _shotDuringFreeze = () =>
+        {
+            injectedFrozen = App.ScreenshotFrozen;
+            Key1(Godot.Key.W, true);
+            FlushInputNow();
+        };
+        var files = await CaptureByKey(_shotFolder);
+        _shotDuringFreeze = null;
+        var held = App.HeldActionNames.ToList();
+        var replay = ReplayedPresses();
+        Check(files.Count == 1 && injectedFrozen == true && replay.SequenceEqual(["key W down"]) && held.Contains(InputBindings.Forward),
+            $"Places: W pressed inside the frozen frame ({injectedFrozen?.ToString() ?? "never"}) is replayed ({App.ScreenshotReplayedInputs - replayed0}: {string.Join(", ", replay)}) and held after it ({string.Join(", ", held)})");
+        HoldKey(Godot.Key.W, false);
+        await Frames(3);
+        Check(!App.HeldActionNames.Any(), $"Places: W released, nothing held ({string.Join(", ", App.HeldActionNames)})");
+    }
+
+    /// <summary>A pixel counts as the ring's when the frames with and without it differ by more than this (mean of R, G, B; 0–255).</summary>
+    private const double RingPixelDifference = 40;
+
+    /// <summary>
+    /// SHOT-02 3D markers: the overview's selection ring (a world selected [direct], as a click on it would) is hidden for
+    /// the read (markersHidden), shown again after, and absent from the picture. Judged on the ring's own pixels: those
+    /// where the clean scene with the ring and the clean scene without it (the overview's own rule leaving it out,
+    /// <see cref="PlanetWorld.ProbeHideUniverseRing"/>) differ; there the picture must match the scene without it.
+    /// </summary>
+    private async Task MarkerCapture()
+    {
+        var garden = Child(App.Navigator.Current, "Garden Photos");
+        if (!Check(garden >= 0 && P.UniverseKnows(garden), "the overview shows Garden Photos (a world to select)")) return;
+        P.SelectInUniverse(garden); // [direct] as a click on the world
+        await Seconds(3.0); // the view glides to the selection
+        await Until(() => P.UniverseSelectRingVisible, 3);
+        if (!Check(P.UniverseSelectRingVisible, $"a world selected in the overview shows its selection ring (selected {P.UniverseSelected})")) return;
+        var withRing = await GrabFrame(clean: true);
+        P.ProbeHideUniverseRing = true;
+        await Frames(2);
+        var noRing = await GrabFrame(clean: true);
+        P.ProbeHideUniverseRing = false;
+        await Frames(2);
+        await Shot("screenshot-overview-ring-with-interface");
+        var files = await CaptureByKey(_shotFolder);
+        var hidden = App.ScreenshotMarkersHidden;
+        await Frames(2);
+        Check(files.Count == 1 && hidden >= 1, $"F12 with the ring showing: a picture ({files.Count}); {hidden} 3D marker(s) hidden at the read");
+        Check(P.UniverseSelectRingVisible, "the ring shows again after the capture");
+        if (files.Count != 1) return;
+        Log($"marker capture: {files[0]}");
+        var img = DecodePng(files[0]);
+        if (img == null || img.GetWidth() != withRing.GetWidth() || img.GetHeight() != withRing.GetHeight())
+        {
+            Check(false, "the ring picture decodes at the frame's size");
+            return;
+        }
+
+        var (pixels, toNoRing, toRing, box) = RingDiff(withRing, noRing, img);
+        Check(pixels >= 50 && toRing > ShotDifferentRegion && toNoRing < toRing / 4,
+            F($"the ring is not in the picture: over its {pixels} pixels (within {box}) the picture is {toNoRing:0.0} from the scene without it and {toRing:0.0} from the scene with it"));
+    }
+
+    /// <summary>Mean absolute RGB difference of <paramref name="shot"/> to each reference over the pixels where they differ (the ring's).</summary>
+    private static (int Pixels, double ToWithout, double ToWith, string Box) RingDiff(Image with, Image without, Image shot)
+    {
+        var a = with.GetData();
+        var b = without.GetData();
+        var c = shot.GetData();
+        long n = 0, sumWithout = 0, sumWith = 0;
+        int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;
+        var w = with.GetWidth();
+        for (var i = 0; i + 2 < a.Length; i += 3)
+        {
+            var d = (Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2])) / 3.0;
+            if (d <= RingPixelDifference) continue;
+            n++;
+            sumWithout += Math.Abs(c[i] - b[i]) + Math.Abs(c[i + 1] - b[i + 1]) + Math.Abs(c[i + 2] - b[i + 2]);
+            sumWith += Math.Abs(c[i] - a[i]) + Math.Abs(c[i + 1] - a[i + 1]) + Math.Abs(c[i + 2] - a[i + 2]);
+            var p = i / 3;
+            x0 = Math.Min(x0, p % w); x1 = Math.Max(x1, p % w); y0 = Math.Min(y0, p / w); y1 = Math.Max(y1, p / w);
+        }
+
+        return n == 0 ? (0, double.NaN, double.NaN, "-") : ((int)n, sumWithout / (3.0 * n), sumWith / (3.0 * n), $"{x0},{y0}–{x1},{y1} px");
+    }
+
+    /// <summary>The window sizes and UI scales the top bar is measured at: the usual two, and the small window at 150 % (a known gap).</summary>
+    private static readonly (int W, int H, float Scale, bool KnownGap)[] ToolbarFitCases = [(1600, 900, 1.0f, false), (1600, 900, 1.25f, false), (1280, 720, 1.5f, true)];
+
+    /// <summary>
+    /// The top bar with 📷 (SHOT-01): its minimum width against the room the window gives it, at each case, with the width
+    /// it would need without 📷. 📷 must never make it overflow where it fitted without; at the usual sizes it must fit.
+    /// </summary>
+    private async Task ToolbarFit(string where)
+    {
+        var window = GetWindow();
+        var size0 = window.Size;
+        var scale0 = window.ContentScaleFactor;
+        try
+        {
+            foreach (var (w, h, scale, knownGap) in ToolbarFitCases)
+            {
+                window.Size = new Vector2I(w, h);
+                window.ContentScaleFactor = scale;
+                await Frames(8);
+                var view = App.GetViewport().GetVisibleRect().Size.X;
+                var room = view - Ui.Hud.TopBarSideMargins;
+                var need = App.Hud.TopBarMinimumWidth;
+                var camera = App.Hud.ScreenshotButtonVisible ? App.Hud.ScreenshotButtonMinimumWidth + Ui.Hud.TopRowSeparation : 0;
+                var without = need - camera;
+                var bar = App.Hud.TopBarRect;
+                string Verdict(float over) => over <= 0.5f ? F($"fits, {-over * scale:0} px spare") : F($"overflows by {over * scale:0} px");
+                var line = F($"{where} at {window.Size.X}×{window.Size.Y} UI {scale:0.00}: the top bar needs {need * scale:0} px of {room * scale:0} ({Verdict(need - room)}); 📷 adds {camera * scale:0} px, without it {without * scale:0} px ({Verdict(without - room)}); drawn to x {bar.End.X * scale:0} of {view * scale:0}");
+                Check(!(without <= room + 0.5f && need > room + 0.5f), "📷 does not make the top bar overflow where it fitted without it — " + line);
+                if (knownGap) Log("known gap (not a pass): " + line);
+                else Check(need <= room + 0.5f && bar.End.X <= view + 0.5f, "the top bar fits — " + line);
+                await Shot(F($"screenshot-toolbar-{where}-{w}x{h}-{scale:0.00}"));
+            }
+        }
+        finally
+        {
+            window.ContentScaleFactor = scale0;
+            window.Size = size0;
+            await Frames(8);
+        }
+    }
+
+    /// <summary>
+    /// SHOT-01: the picture viewer keeps F12 while open (no request, no picture, still open), and after it is closed F12
+    /// takes one. Reached on the sample's picture meadow (Go to path, the preview by the list's hop [direct], R).
+    /// </summary>
+    private async Task CaptureRefusedByViewer()
+    {
+        var l = App.ScreenshotLedger;
+        var folder = App.ScreenshotDestination.Folder;
+        await Until(() => !P.Busy && App.Experience == Experience.Planets, 10);
+        var garden = Child(App.Navigator.Current, "Garden Photos");
+        if (!Check(garden >= 0, "Garden Photos is a child of this world")) return;
+        await GoToPath(Tree.FullPath(garden));
+        await Until(() => App.Navigator.Current == garden && !P.Busy && P.Composition?.FolderId == garden, 15);
+        await Seconds(1.0);
+        var pic = P.Composition?.Items.Where(i => i.Category == FileCategory.Image && i.NodeId >= 0).OrderBy(i => PlanetShape.Angle(i.Direction, P.Walker.Up)).FirstOrDefault();
+        if (!Check(App.Navigator.Current == garden && pic != null, $"on the picture meadow, pictures stand ({(App.Navigator.Current >= 0 ? Tree[App.Navigator.Current].Name : "-")})")) return;
+        P.Approach(pic!.NodeId); // [direct] as a click in the list: hop beside it and look closer
+        await Until(() => P.PreviewOpen && P.PreviewHasImage, 8);
+        await Key(Godot.Key.R);
+        await Until(() => P.ViewerOpen, 3);
+        await Frames(5);
+        if (!Check(P.ViewerOpen && App.KeyboardPanel == Main.KeyPanel.Viewer, $"R: the picture viewer is open on {Tree[pic.NodeId].Name}, owning the keyboard ({App.KeyboardPanel})")) return;
+        var requests = App.ScreenshotRequests;
+        var accepted = l.Accepted;
+        var before = ShotFiles(folder);
+        await Shot("screenshot-viewer-open");
+        await Key(Godot.Key.F12);
+        await Frames(10);
+        Check(App.ScreenshotRequests == requests && l.Accepted == accepted && ShotFiles(folder).Count == before.Count && P.ViewerOpen && !App.ScreenshotFrozen,
+            $"F12 in the picture viewer takes no picture ({App.ScreenshotRequests - requests} requests, {l.Accepted - accepted} accepted, {ShotFiles(folder).Count - before.Count} files); the viewer stays open ({P.ViewerOpen})");
+        await Key(Godot.Key.Escape);
+        await Until(() => !P.ViewerOpen, 3);
+        if (P.PreviewOpen)
+        {
+            await Key(Godot.Key.Escape);
+            await Until(() => !P.PreviewOpen, 3);
+        }
+
+        await Frames(5);
+        var files = await CaptureByKey(folder);
+        Check(!P.ViewerOpen && files.Count == 1, $"the viewer closed, F12 takes a picture again ({files.Count}): “{App.ScreenshotFeedbackText}”");
+        if (files.Count == 1) Log($"after-viewer capture: {files[0]}");
     }
 }

@@ -11,6 +11,15 @@ namespace FileScape.App.Planets;
 /// </summary>
 public partial class PlanetWorld
 {
+    /// <summary>The overview's selection ring is shown now (probes: put back after a capture hid it).</summary>
+    public bool UniverseSelectRingVisible => _uniSelectRing is { Visible: true };
+
+    /// <summary>
+    /// Instrument (planets-screenshot, SHOT-02): the overview leaves its selection ring out of the next frames, by its own
+    /// per-frame visibility rule, so a probe can draw the scene without the ring by a path other than the capture's.
+    /// </summary>
+    public bool ProbeHideUniverseRing { get; set; }
+
     /// <summary>The 3D interface markers that exist now (some are built lazily or only in the overview). Main thread.</summary>
     public IEnumerable<Node3D> CaptureHiddenMarkers()
     {

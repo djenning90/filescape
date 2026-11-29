@@ -40,6 +40,15 @@ public partial class Hud
     /// <summary>The top bar's rectangle (viewport units), for the probes' fit checks.</summary>
     public Rect2 TopBarRect => _topBar.GetGlobalRect();
 
+    /// <summary>The top bar's minimum width, viewport units: wider than the window less its margins means it overflows (probes).</summary>
+    public float TopBarMinimumWidth => _topBar.GetCombinedMinimumSize().X;
+
+    /// <summary>The top bar's margins from the window's left and right edges together, viewport units (BuildTopBar: 10 each).</summary>
+    public const float TopBarSideMargins = 20;
+
+    /// <summary>The gap between the top bar's buttons, viewport units (BuildTopBar).</summary>
+    public const int TopRowSeparation = 8;
+
     /// <summary>Adds the sound button to the top bar (after Help).</summary>
     private void BuildSound(HBoxContainer topRow)
     {
