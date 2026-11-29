@@ -278,22 +278,31 @@ no world in the sky composed on the main thread); `check journeys planets-stalls
 user-data folder (`OS.GetUserDataDir()`, under `%APPDATA%\Godot\app_userdata\…`). A run with `--prefs=<file>` whose JSON has
   `"screenshotFolder"` saves there. The state file's `screenshot` object has the totals, the last path, size and freeze
   time, the cull mask and embedded windows seen at the last acquisition, the feedback and the destination.
-- **Journey (2026-11-29).** `--automate=planets-screenshot --root=sample --vis=planets --test-shell=record
-  --prefs=<out>\prefs.json` (`check journeys planets-screenshot`, full and release tiers): F12 and 📷 in Planets, the
-  overview, the telescope and Places; each picture decoded and its interface regions (toolbar, feedback, Settings, the
-  Destinations list) compared with a clean frame the probe draws itself; frozen while walking (feet, heading and camera
-  equal at request and read), music rendering on; a burst of five and eight requests in one frame (the bound of four);
-  a chosen folder that is a file (copied, not saved, kept); a confirmation refusing F12. The folder is
-  `<out>\Bilder ü 写真`, then `<out>\screenshots`. Not reached: the picture viewer.
-- **Real input (2026-11-29).** `tools/os-planets-probe.ps1 -Screenshot` (ad hoc: copy it and `os-input-probe.ps1` to a
-  Windows folder, then `tools/fs.sh timed os-planets-screenshot --lock -- powershell.exe -NoProfile -ExecutionPolicy
-  Bypass -File <copy> -Exe <staged exe> -Out <dir> -Screenshot`). It uses the **real clipboard**: it keeps the person's
-  text (never logged) and puts it back at the end if a probe picture is still there; a clipboard holding anything else
-  is never overwritten (the run then records the clipboard and the clipboard checks are a SKIP). Steps: real F12 (the
-  clipboard's PNG bytes and CF_DIB pixels against the file), Ctrl+V into a Paint it starts itself (SKIP if Paint is
-  already running; a first start's "what's new" dialog is closed with Esc), a real click on 📷 after its tooltip shows,
-  five F12 120 ms apart while the feedback shows, the clipboard held open by the probe (busy), the Unicode folder after a
-  close and relaunch, three F12 then an immediate close.
+- **Journey (2026-11-29).** `tools/fs.sh check journeys planets-screenshot` (full and release tiers; it launches
+  `--automate=planets-screenshot --root=sample --vis=planets --test-shell=record --prefs=<out>\planets-screenshot\prefs.json
+  --ui-scale=1`): F12 and 📷 in Planets, F12 in the overview, the telescope, Places and Classic; each picture decoded and
+  its interface regions (toolbar, feedback, Settings, the Destinations list) compared with a clean frame the probe
+  draws itself, and the overview's selection ring compared over its own pixels against the scene drawn without it
+  (`PlanetWorld.ProbeHideUniverseRing`); frozen while walking (feet, heading and camera equal at request and read),
+  music rendering on; input put through the engine's input path inside the frozen frame, then replayed in order (and in
+  Places); a burst of five and eight requests in one frame (the bound of four); Show in folder, Settings › Show folder
+  and the Use default button (the recording shell); the top bar's fit with and without 📷 at 1600×900 UI 1.0 and 1.25
+  and 1280×720 UI 1.5 (the last a known overflow, logged, not a pass); a chosen folder that is a file (copied, not
+  saved, kept); a confirmation and the picture viewer refusing F12. The folder is `<out>\Bilder ü 写真`, then
+  `<out>\screenshots`. Last run 2026-11-29: 130 PASS, 0 FAIL.
+- **Real input (2026-11-29).** `tools/os-planets-probe.ps1 -Screenshot [-SkipChooser]` (ad hoc, not in the release
+  loop: copy it and `os-input-probe.ps1` to a Windows folder, then `tools/fs.sh timed os-planets-screenshot --lock --
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File <copy> -Exe <staged exe> -Out <dir> -Screenshot`). It uses
+  the **real clipboard** (the one exception in SHOT-13): it keeps the person's text (never logged) and puts it back at
+  the end if a picture from under `-Out` is still there; a clipboard holding anything else is never overwritten (the run
+  then adds `--test-shell=record` and the real-clipboard checks are logged SKIPs). Steps: B real F12 (the clipboard's
+  PNG bytes and CF_DIB pixels against the file), C Ctrl+V into a Paint it starts itself (SKIP if Paint is already
+  running; a first start's "what's new" dialog is closed with Esc), D a real click on 📷 after its tooltip shows, E five
+  F12 about 120 ms apart while the feedback shows, F the clipboard held open by the probe (busy), J F4 and a real click
+  on Choose folder…, then the native folder chooser (found as a top-level dialog of the launched FileScape; a new
+  Unicode folder typed into its folder box, Enter) and a capture there (`-SkipChooser` leaves J out; the chooser is
+  never screenshotted, as it shows the navigation pane), G a normal close and relaunch on that folder, H three F12 then
+  an immediate close. Last run 2026-11-29: 47 PASS, 0 SKIP.
 
 ## Quirks found and how they are handled
 

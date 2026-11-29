@@ -1,7 +1,8 @@
 # Long-term direction
 
 Established with David Jennings on November 28–29, 2026. This document preserves the direction across agent
-handoffs and context compaction. These are product intentions and a proposed sequence, not completed features.
+handoffs and context compaction. These are product intentions and a proposed sequence, not completed features
+(except §1, now implemented).
 Read it alongside requirements, architecture, decisions, and implementation status.
 
 ## Guiding intent
@@ -16,7 +17,11 @@ outcome. Use focused unit/contract tests where possible and a proportionate set 
 running the full integration suite without a new reason. Keep durable decisions in repository documents and use
 copy-and-paste conversation for routine agent handoffs.
 
-## 1. Integrated screenshot capture — next implementation assignment
+## 1. Integrated screenshot capture — implemented (2026-11-29)
+
+Implemented as SHOT-01..13 (AD-100, AD-101); status and evidence in
+[implementation status](implementation-status.md), "Screenshot capture (2026-11-29)". The intent below is kept as
+agreed.
 
 A button and keyboard shortcut capture the current scene with the interface hidden, including the screenshot button,
 menus, labels drawn as interface, previous success/error notifications, and other screen overlays. Temporarily pause
@@ -103,11 +108,11 @@ clear follow-up validation steps for maintainers with Linux and macOS machines.
 Success: an outside contributor can identify the services to implement and the remaining host-specific work, reuse
 the explorer and world logic, and validate progress without redesigning the application. The audit must drive the
 refactor; do not add speculative interfaces for every class. Scope and scheduling remain open; screenshot capture
-and then the independent synth project remain the immediate priorities.
+is done and the independent synth project is the immediate priority.
 
 ## Sequence and authority
 
-Immediate: screenshot capture. Next: scope and undertake the separate synth project with David. Then develop the
+Done: screenshot capture (2026-11-29). Next: scope and undertake the separate synth project with David. Then develop the
 surface/nature and realistic-world experiments as separately reviewable work. The portability investigation and
 preparation is an additional long-term track, with timing to be agreed. Independent streams can run in parallel
 where ownership and shared interfaces are clear; David welcomes ambitious workloads and substantial autonomy.

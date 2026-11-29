@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-11-21, the seventh pass (PLANET-141..199, TEST-10..17, AD-89..99): faster verification (Core 412 → 51–64 s, `check full` 42.9 → 16.3 min, journeys on a simulated clock three at a time), legacy views by the menu only, keys per context, coherent text, stalls removed, airborne intent and the curved steps, the gallery as one experience, the telescope's travel and the overview's names, every travel route through a launcher, the Starter Sky's new music, .NET 10. Final candidate `e229fa313504` (staged, not installed); see "Seventh pass".
+Last updated: 2026-11-29, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
 
 Publication preparation update (2026-11-25): the normal checkout now tracks the cleaned public GitHub
 history. Candidate `e07392560983` is freshly exported and packaged with MIT, third-party notices, and .NET 10.0.15;
@@ -11,62 +11,154 @@ David passed the final Explorer and terminal shutdown checks and approved public
 
 Direction update (2026-11-29): [long-term roadmap](long-term-direction.md) records screenshot capture first,
 the independent synth project next, and the surface/nature and realism experiments for subsequent scoping.
-The [screenshot brief](briefs/screenshot-capture.md) is implemented (below).
+The [screenshot brief](briefs/screenshot-capture.md) is implemented: see "Screenshot capture (2026-11-29)" below.
 
-Screenshot capture (2026-11-29, SHOT-01..13, AD-100, AD-101; requirements.md "Screenshot capture"): committed.
-Core rules **demonstrated** by the `screenshot` test area (naming, destination, writer, PNG/DIB, worker, ledger,
-restore, input policy, preferences). In the app, **demonstrated** by the journey `planets-screenshot` (90/90 PASS on
-staged build 810528e74f9d, `staging-20261129-204012-447836`; evidence
-`%LOCALAPPDATA%\FileScape\evidence\2026-11-29-screenshot\journey\`): F12 and 📷 in Planets, the overview, the
-telescope and Places; the PNG is the window's size and its interface regions match a clean frame (toolbar, feedback,
-Settings, Destinations: 0.0–1.0 against the clean frame, 79–118 against the frame with the interface); cull mask 0 at
-the read; feet, heading and camera identical at the request and the read while W was held, W walking on after, music
-rendering with no new skips; file and recorded clipboard agree (size, bytes, SHA-256); five presses 140 ms apart give
-five files and one summary, eight requests in one frame give four and "4 not taken"; Settings and Destinations stay
-open and are absent from the picture, a typed letter in the filter takes none; a folder that is a file gives "copied ·
-not saved" and the choice is kept; Use default gives the run's folder; a confirmation refuses F12. One product defect
-found and fixed: the saved-and-copied feedback wrapped the file name onto a second line (column 420 → 520 units).
-`planets-dialog-keys` 139/139 and `planets-destinations-keys` 48/48 pass on the same build. With real input and the
-real clipboard, **demonstrated** by `os-planets-probe.ps1 -Screenshot` (38/38 PASS, 0 SKIP, on staged build 7ffaf9aa171e,
-`staging-20261129-204356-452899`; evidence `%LOCALAPPDATA%\FileScape\evidence\2026-11-29-screenshot\os\`): a real
-F12 saves and copies; the clipboard's "PNG" bytes equal the file's and its CF_DIB image has the file's exact pixels
-(1600×900, RGB SHA-256 equal); Ctrl+V into Paint pastes the 1600×900 scene without interface (`paint-paste.png`); a
-real click on 📷 after its tooltip showed: no tooltip in the file (0.3 from the clean picture, 61.7 from the screen);
-five real F12 120 ms apart while the feedback showed: 5 files, 0 refused, one summary, the clipboard holds the newest,
-no feedback pixels (0.5 vs 172.4); the clipboard held open by the probe: "saved · not copied: the clipboard is busy",
-the clipboard keeps the previous picture, the next capture copies again; the Unicode folder kept in the preferences
-and used after a normal close (exit 0) and relaunch; three F12 then an immediate close: exit 0 in 450 ms, all 13 PNGs
-decode, no `.partial` left. No product defect found. **Unknown**: the picture viewer refusing F12 in the app, and the
-replay of input that arrives during the freeze (the journey's injected events never landed inside the one frozen
-frame: 0 replayed).
-
-Screenshot audit gaps closed (2026-11-29, later the same day; build `637440fcd2a9`, `staging-20261129-211938-479322`):
-`planets-screenshot` **130/130 PASS** (`evidence\checks\journeys-20261129-212130`) and `os-planets-probe.ps1
--Screenshot` **47/47 PASS, 0 SKIP** (`evidence\checks\os-screenshot-20261129-final`); curated copies in
-`evidence\2026-11-29-screenshot\journey\` and `os\`. **Demonstrated:** input arriving inside the frozen frame (W, a
-right press and release, put through the engine's input path at that moment) is held (3 buffered at the read, feet
-unmoved), replayed after the restore in order (`key W down, mouse Right down, mouse Right up`) and the W walks (3.00 m
-in 0.5 s), stopping on release (0.000 m); in Places a W pressed while frozen is replayed and held (`nav_forward`), then
-released. The overview's selection ring: 1 marker hidden at the read, shown again after, absent from the picture (over
-its 7019 pixels: 0.0 from the scene without it, 109.0 from the scene with it). Show in folder on the feedback asks the
-recording shell to reveal the saved file; Settings › Show folder asks it to open the chosen folder; the Use default
-button (a click) clears the choice in the preferences file. Classic from the Legacy views menu: a clean capture (cull
-mask 0, 3 markers hidden), back with V. The picture viewer on the picture meadow keeps F12 (0 requests, 0 files, still
-open); after it closes F12 captures. The top bar with 📷: Planets 1600×900 fits at UI 1.0 (324 px spare) and 1.25 (5 px
-spare), Places 338 / 23 px spare; at 1280×720 UI 1.5 it overflows by 634 px (Planets) / 613 px (Places) with 📷 and
-567 / 546 px without (a known gap the camera does not cause; 📷 adds 45–68 px). Real input: F4, a real click on Choose
-folder…, the native folder chooser (a top-level dialog of the launched FileScape), a new Unicode folder typed into its
-folder box and Enter: the destination becomes it (Configured), FileScape's own preferences file names it, a capture
-lands there, and after a normal close and relaunch without touching the preferences the folder is still used. One
-product defect found and fixed: the chooser's answer was saved as `C:/Users/…` (forward slashes; Settings showed them
-and every saved path mixed separators); `ScreenshotDestination.ChosenFolder` now saves the platform's form (Core test
-first). Incident: one failing OS run (its J check compared the old form) did not recognise the clipboard's picture as
-its own and so did not put back the person's clipboard text; the probe now matches any picture under `-Out`, and the
-leftover probe picture was cleared. **Unknown:** Classic's three hidden markers are not compared pixel by pixel; the
-toolbar at 1280×720 UI 1.5 still overflows (pre-existing).
 Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.
+
+## Screenshot capture (2026-11-29)
+
+SHOT-01..13, AD-100, AD-101; the request is the [brief](briefs/screenshot-capture.md) and DJ's assignment (default folder
+`<OS Pictures>\FileScape\Screenshots`). Per-requirement status with its evidence: requirements.md "Screenshot capture".
+
+Final candidate: (integrator fills in)
+
+**Evidence (the final logs; every number below is from them unless named otherwise):**
+- In-app journey `planets-screenshot`: **130 PASS, 0 FAIL, 0 SKIP** on staged build `637440fcd2a9`
+  (`%LOCALAPPDATA%\FileScape\staging-20261129-211938-479322\FileScape.exe`), log
+  `%LOCALAPPDATA%\FileScape\evidence\checks\journeys-20261129-212130\planets-screenshot\planets-screenshot.log`
+  (sample data, `--test-shell=record`, the run's own `--prefs`, simulated clock, `--sim-render-scale 0.5`).
+- Real input `os-planets-probe.ps1 -Screenshot`: **47 PASS, 0 FAIL, 0 SKIP** on the same build, log
+  `%LOCALAPPDATA%\FileScape\evidence\checks\os-screenshot-20261129-final\os-planets.log` (curated copy
+  `evidence\2026-11-29-screenshot\os\os-planets-chooser.log`, identical). The earlier real-input run on `7ffaf9aa171e`
+  (`evidence\2026-11-29-screenshot\os\os-planets.log`, 38 PASS, 0 SKIP) is the one that started from the person's
+  clipboard text and put it back.
+- Core: `tools/fs.sh test-wsl-area screenshot,text,panels` at `bfae6a8` (WSL, Release): 344 passed, 0 failed, 4 skipped
+  (Windows-only tests, among them the OS Pictures resolution test).
+- Curated pictures: `%LOCALAPPDATA%\FileScape\evidence\2026-11-29-screenshot\journey\` and `os\` (captures and
+  references with the interface showing; `paint-paste.png` shows Paint's account avatar, so it stays local).
+
+### What was built
+
+- **Core** (`src/FileScape.Core/Capture/`): `ScreenshotDestination` (the preference, else `<Pictures>\FileScape\Screenshots`,
+  else a disclosed `<LocalApplicationData>` fallback; a chosen folder is never redirected; `ChosenFolder` puts the
+  chooser's answer in the platform's form), `ScreenshotNaming` and `ScreenshotWriter` (`FileScape <date> <time>.png`,
+  CreateNew `.partial`, move without overwrite, numbered suffix, own stale partials removed after 10 min),
+  `PngEncoder` (RGB, `CompressionLevel.Optimal`), `DibImage`, `WindowsImageClipboard` ("PNG" + CF_DIB, 10 attempts
+  25 ms apart) / `RecordingImageClipboard` / `UnsupportedImageClipboard`, `ScreenshotWorker` (one STA thread, FIFO,
+  `ShutdownDrain` 2 s), `CaptureLedger` (at most 4 unfinished, the feedback text, never a stale one), `CaptureRestore`,
+  `CaptureInputPolicy` (128 buffered events). Preferences `screenshotFolder` (kept by Reset to defaults).
+- **App:** `Main.Screenshot.cs` (the one capture service: request, freeze, cull mask 0, the 3D markers hidden, read on
+  `FramePostDraw`, restore, replay, worker outcomes, feedback; a frame not drawn within 1 s fails the capture), F12 taken
+  in `_Input` before the GUI after the ownership table; `Hud.Screenshot.cs` (📷 in the top bar, its tooltip naming F12,
+  the feedback panel with Show in folder, Settings → Screenshots with Choose folder…, Use default, Show folder);
+  `PlanetWorld.Screenshot.cs` (the planets' interface markers, a pending click forgotten); the native folder chooser;
+  Help and the docs name F12 and 📷.
+- **Instruments:** the journey `PlanetsProbe.Screenshot.cs` (in `tools/verify.sh` next to `planets-dialog-keys`) and its
+  hooks (`Main.ScreenshotProbePhase`, the state file's `screenshot` object, `PlanetWorld.ProbeHideUniverseRing`); the
+  real-input mode `os-planets-probe.ps1 -Screenshot [-SkipChooser]` (ad hoc, not in the release loop).
+
+### The request checklist
+
+DJ's assignment (the brief's required behaviour and its "Implementation and evidence"):
+
+| Item | Implementation | Evidence | Status |
+|---|---|---|---|
+| 1. Discoverable button and a documented shortcut; typing and modals do not trigger it | 📷, F12, the ownership table; Help, README, playtest notes, windows-workflow | journey: a letter typed into the Destinations filter takes no picture; a confirmation and the picture viewer refuse F12; OS B, D | **Demonstrated**; District, the welcome and the chooser refusing: Unknown |
+| 2. The viewport at output resolution, no border; the whole interface hidden; the scene unchanged | cull mask 0, the 3D marker list (AD-100) | every picture 1600×900 = the window; region comparisons (SHOT-02); captures viewed by eye | **Demonstrated**; Classic's markers counted, not compared: Provisional |
+| 3. Motion paused for the capture, restored even on failure; no freeze for encoding or the clipboard; music on | freeze flag, `CaptureRestore`, input replay, the worker | journey freeze and replay (SHOT-03), 0 restore failures, music frames advancing with no new skips | **Demonstrated** (the freeze is one engine iteration; a failing restore step: Core only) |
+| 4. The same image to a unique PNG and to the clipboard as an image, on the right apartment | worker on STA, "PNG" + CF_DIB from one RGBA | OS B, D, E, F, J, G: bytes and pixels equal by SHA-256; OS C: pasted into Paint | **Demonstrated** |
+| 5. OS Pictures default, created lazily; a saved setting with chooser and reset; redirection, Unicode, fallback, no silent redirect | `ScreenshotDestination`, Settings → Screenshots | Unicode folders created at the first capture; a folder that is a file kept, not redirected; OS J chooser, G restart; journey Use default | **Demonstrated**; the real Pictures default, redirection and the fallback in the running app: **Unknown** (Core only) |
+| 6. A short message, saved/copied accurately, a way to open the folder; partial success | `CaptureLedger` texts, feedback panel, Show in folder, Settings › Show folder | journey texts, "copied · not saved", OS F "saved · not copied: the clipboard is busy"; Show in folder and Show folder reach the recording shell | **Demonstrated**; a real Explorer opened: Unknown |
+| 7. Earlier feedback hidden before the next frame; no stale completion; a burst with distinct files, ordered clipboard, no hidden drops; bounded | ledger, bound 4 | journey: hidden at the first accepted press, 5 distinct files, clipboard #5–#9, one summary, 0 frames with feedback while frozen or unfinished, eight in one frame: 4 accepted, 4 refused, reported; OS E | **Demonstrated** |
+| 8. One service across Planets, Overview and the legacy views; no photo mode | `Main.Screenshot.cs` only | journey: Planets, overview, telescope, Places, Classic | **Demonstrated**; District: Unknown |
+| Unit tests: naming, destination, queue/notification, restoration | Screenshot*Tests, PanelOwnershipTests, PlayCommandsTests, UiTextTests | WSL area run 344/0/4 | **Demonstrated** (Windows Core not run in the final step) |
+| Paste into an ordinary image program | OS C | `paint-paste.png` | **Demonstrated** |
+| PNG content and dimensions match | OS sha256 lines; journey clipboard record | B–G, J; journey "#1 1600×900, 755491 bytes" | **Demonstrated** |
+| A burst with a notification already visible | journey burst, OS E | no feedback pixels: journey 0.0 vs 99.2, OS at most 0.5 vs at least 172.4 | **Demonstrated** |
+| Captures with a panel open | journey Settings, Destinations | Settings 0.0 vs 71.3, Destinations 0.0 vs 53.0; both stay open | **Demonstrated** |
+| Planets, Overview, one legacy view | journey | Planets, overview, telescope, Places, Classic | **Demonstrated** |
+| A changed Unicode path kept after restart | OS J then G | chosen in the app's own chooser, written by FileScape, used after a relaunch | **Demonstrated** |
+| File and clipboard failures | journey (a folder that is a file), OS F (busy) | one case each | **Demonstrated** for those; no permission, full disk or a lasting clipboard failure in the app: Unknown |
+| Closing while work is pending exits normally | worker drain 2 s | OS H: 463 ms, exit 0, every PNG decodes, 0 `.partial` | **Demonstrated** |
+| Sample data and owned fixtures only | sample, folders under `-Out` / `--out` | logs | **Demonstrated**; one clipboard incident (below) |
+| Commit and push | local commits `72a8446`..`bfae6a8` and this reconciliation | `git log` | committed; **push: integrator** |
+| Stage and verify a playable build; preserve running instances | `tools/fs.sh stage`; FileScape and Paint checked before every launch | staged `637440fcd2a9` | **Demonstrated**; the final candidate is the integrator's |
+| No release or tag | none made | | **Done** |
+| A checklist for every requirement | this table and requirements.md SHOT-01..13 | | **Done** |
+
+SHOT rows (the detail and numbers are in requirements.md):
+
+| ID | Implementation | Evidence | Status |
+|---|---|---|---|
+| SHOT-01 | `InputBindings` F12, 📷, ownership table, Help | Core; journey; OS B, D; toolbar fit | **Demonstrated**; District, welcome, chooser: Unknown |
+| SHOT-02 | cull mask 0, 3D marker list | journey regions and the overview ring; OS D, E; by eye | **Demonstrated**; Classic/Places markers counted only: Provisional |
+| SHOT-03 | freeze, `CaptureRestore`, `CaptureInputPolicy`, replay | Core; journey freeze, replay, music | **Demonstrated** (one engine iteration) |
+| SHOT-04 | root viewport read | journey, OS B | **Demonstrated** |
+| SHOT-05 | worker, PNG + DIB, Windows clipboard | Core; OS B–G, J, C | **Demonstrated** |
+| SHOT-06 | `ScreenshotDestination` | Core; journey, OS J (Unicode, folder that is a file) | **Demonstrated** (Core, Unicode, no redirect); Pictures, redirection, fallback in the app: **Unknown** |
+| SHOT-07 | Settings → Screenshots, native chooser, preferences | journey (Use default, Show folder); OS J, G | **Demonstrated**; a choice that cannot be saved, small windows: Unknown |
+| SHOT-08 | naming, writer | Core; journey; OS H | **Demonstrated** |
+| SHOT-09 | ledger texts, feedback panel | Core; journey; OS E, F | **Demonstrated**; real Explorer, fallback disclosure in the app: Unknown |
+| SHOT-10 | ledger bound 4, FIFO worker | Core; journey eight-in-a-frame; OS E | **Demonstrated** |
+| SHOT-11 | `Main.Screenshot.cs` only | run totals 28 requests, 24 accepted, 4 refused, 23 saved, 24 copied, 0 failed | **Demonstrated** |
+| SHOT-12 | `ShutdownDrain` 2 s | Core; OS H | **Demonstrated**; a drain reaching 2 s: Unknown |
+| SHOT-13 | recording clipboard and shell under `--test-shell=record` / `--automate`; the OS probe's exception | journey; OS final and 38/0 runs | Journeys **demonstrated**; the probe's exception demonstrated, **failed once** (below) |
+
+### Defects found
+
+- **Product (both fixed):**
+  - The saved-and-copied feedback wrapped the file name onto a second line: the column is now 520 units, not 420
+    (`810528e`); the journey checks one line (1 line, 666×49 units).
+  - Godot's folder chooser answers `C:/Users/…` on Windows, and that was saved as is (Settings showed forward slashes
+    and every saved path mixed separators): `ScreenshotDestination.ChosenFolder` now saves the platform's form, used
+    in `Main.ScreenshotFolderPicked` (Core test first; `6d448ef`).
+- **Instrument (all fixed):**
+  - Journey: burst presses a few simulated frames apart were milliseconds of wall time, so the fifth met the bound;
+    presses are now spaced on the wall clock (the final burst's files are about 100 ms apart) and the bound has its own
+    eight-in-one-frame step. The telescope step pressed E out of range (it now walks to the stones). "Walking" is the
+    on-foot phase, not motion, so the stop after W is judged by the feet. The burst summary is judged by the ledger's
+    own rule (the final run: shown once, covering 5).
+  - OS probe: a helper named `Diff` was shadowed by PowerShell's `diff` alias (renamed `Region-Diff`); Paint's first
+    "what's new" dialog took Ctrl+V (Esc first); Paint's window shot included what lay behind its border (client area
+    only); step J needed the folder box found by its Win32 id (1152; UI Automation did not find it), focus read by
+    `GetGUIThreadInfo`, its text by `WM_GETTEXT`, and a second Enter when the chooser opened the folder; the clipboard
+    restore now recognises any picture under `-Out`.
+- **Safety incident (instrument):** an intermediate OS run (`os-screenshot-20261129-chooser5`) failed its J check
+  against the old path form after the app had already switched folders, so its restore did not recognise the
+  clipboard's picture as its own and did not put the person's clipboard text back; that text is lost (Windows
+  clipboard history, Win+V, may still have it if it is on). The leftover picture was cleared only after its PNG hash
+  matched a file of that run. The final run started from an empty clipboard and restored it to empty.
+
+### Remaining limitations
+
+- Classic's 3 and Places' 1 hidden markers are counted, not compared pixel by pixel; the breadcrumb, key-hint bar and
+  screen-space labels are checked by eye only.
+- The freeze is one engine iteration long; the journey runs at `--sim-render-scale 0.5` (full-resolution 3D only in the
+  OS run).
+- Show in folder and Show folder are checked through the recording shell only; no real Explorer was opened.
+- Not exercised in the running app: the real Pictures default, a redirected Pictures, the fallback to LocalAppData, a
+  choice that cannot be saved, Settings at small windows, District, the welcome and the chooser refusing F12, a
+  permission or disk-full failure, a drain that reaches its 2 s limit.
+- `planets-dialog-keys` and `planets-destinations-keys` passed on the earlier build `810528e`; they were not rerun on
+  `637440fcd2a9`. Windows Core was not run in the final step.
+- `-Screenshot` is ad hoc, not in `verify.sh`'s release loop of real-input probes.
+
+### Decisions for DJ
+
+- **Grove-name billboards** (the grove names, billboarded `Label3D`s) and Places' gate text stay in captures as in-world signage
+  (SHOT-02 allows them); they float in the sky like labels. Keep them, or treat them as interface?
+- **📷 and its tooltip:** the glyph renders as a small box-like icon in the toolbar shots; the tooltip text sits on an
+  almost transparent background (`os\ref-D-hover.png`). Judge readability by eye.
+- **PNG compression and the shutdown drain:** `PngEncoder.Level` is `Optimal`; `Fastest` would likely encode faster and
+  give larger files. With a 4K burst of 4 unfinished captures the 2 s drain may not finish them all (the process then exits
+  and at most a `.partial` is left). Keep Optimal and 2 s?
+- **The toolbar at narrow widths:** at 1280×720 UI 1.5 the top bar overflows by 634 px (Planets) / 613 px (Places) with
+  📷 and 567 / 546 px without (pre-existing; 📷 adds 45 / 56 / 68 px at UI 1.0 / 1.25 / 1.5); Planets at 1600×900 UI
+  1.25 has 5 px to spare.
+- **SHOT-13's exception:** the real-input probe uses the real clipboard on purpose (text saved and put back; non-text
+  never overwritten). Accept it as written in SHOT-13, or require the recording clipboard there too.
 
 ## Seventh pass (2026-11-20 to 21)
 

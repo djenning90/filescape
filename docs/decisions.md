@@ -2540,13 +2540,17 @@ as FileScape while naming remains open.
 - **Decision:** every 2D CanvasItem is interface: for the captured draw the root viewport's `CanvasCullMask` is 0
   (one switch, no visibility or focus side effects; embedded popups carry the default layer and are culled too). The
   3D interface markers (selection and hover boxes, beam, "you are here" ring and label, the overview's ring, the
-  tutorial beacon, the planets' rings) are hidden by list. The game clock, the world update and the legacy camera rig
+  walkthrough's beacon, the planets' selection and focus rings: `Main.CaptureMarkers` and
+  `PlanetWorld.CaptureHiddenMarkers`) are hidden by list. The game clock, the world update and the legacy camera rig
   stop until the frame is read on `FramePostDraw`; input in between is buffered (Core `CaptureInputPolicy`) and replayed
   in order before any newer input. Every change is pushed on a `CaptureRestore` and undone in reverse, each step even if
-  one throws, from every path (success, read error, timeout, shutdown). F12 is taken in `_Input` before the GUI, after
-  the ownership table, so a showing tooltip does not eat it (as AD-68 found for Esc).
+  one throws, from every path (success, read error, a frame not drawn within `FrameAcquireTimeout` 1 s, shutdown).
+  F12 is taken in `_Input` before the GUI, after the ownership table, so a showing tooltip does not eat it (as AD-68
+  found for Esc).
 - **Consequences:** the telescope's eyepiece vignette, the hazard tint and the warp flash are 2D and therefore not in
-  captures. The frame gap that spans a capture is not counted as a play hitch (TEST-03 diagnostics).
+  captures. The freeze lasts one engine iteration (the request's frame is the one read). The frame gap that spans a
+  capture is not counted as a play hitch (TEST-03 diagnostics). Grove names (`Label3D`) and Places' gate text are
+  in-world signage and stay in pictures.
 - **Alternatives:** hiding each panel (many, easy to miss one, focus side effects); a second viewport rendering the
   scene (doubles the cost, diverges from what is on screen).
 - **Revisit if:** a 2D effect should be in pictures (it would need its own layer bit), or a free-camera photo mode comes.
@@ -2560,9 +2564,19 @@ as FileScape while naming remains open.
   overwrite, numbered suffix, stale partials judged by the folder's clock) and sets the clipboard ("PNG" + CF_DIB, both
   blocks allocated before the clipboard is emptied). `ScreenshotDestination` resolves the preference, else
   `<Pictures>\FileScape\Screenshots`, else a disclosed `<LocalApplicationData>` fallback; a chosen folder is never
-  redirected. `CaptureLedger` bounds unfinished captures to 4 and decides the feedback (never a stale one). Closing
-  drains for at most 2 s with a non-pumping wait.
+  redirected, and the chooser's answer is saved in the platform's form (`ChosenFolder`: Godot answers `C:/…`).
+  The clipboard is opened with a bounded retry (`ClipboardOpenAttempts` 10, `ClipboardRetryDelay` 25 ms).
+  `CaptureLedger` bounds unfinished captures to 4 (`MaxOutstandingCaptures`) and decides the feedback (never a stale
+  one); the feedback is its own panel with Show in folder, its text column 520 units wide (at least 160 in a narrow
+  window), shown 6 s for a success and 10 s for a partial or failed result on the HUD clock. Closing drains for at most
+  2 s (`ScreenshotWorker.ShutdownDrain`) with a non-pumping wait. Under `--test-shell=record` or any `--automate` run
+  the clipboard is a `RecordingImageClipboard` and Show in folder only records; an `--automate` run without a chosen
+  folder saves under `<--out>\screenshots`. The real-input `os-planets-probe.ps1 -Screenshot` is the one exception
+  (SHOT-13): it uses the real clipboard, saving the person's text and putting it back, and records instead when the
+  clipboard holds non-text.
 - **Consequences:** peak memory at 4K is ≈ 250 MB in the worst case (four RGBA buffers plus the job in progress), bounded.
+  PNG compression is `PngEncoder.Level` = `Optimal`; a 4K burst may not finish within the 2 s drain (at most a
+  `.partial` is then left, never a truncated PNG).
 - **Alternatives:** Godot's `SavePngToBuffer` on the main thread (a stall; not testable in Core); WinForms/WPF clipboard
   (not referenced by FileScape); a thread pool (no FIFO, no single STA).
 - **Revisit if:** another platform ships (the clipboard is Windows-only), or 4K bursts need to drain faster

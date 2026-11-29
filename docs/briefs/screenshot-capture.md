@@ -1,6 +1,7 @@
 # Screenshot capture implementation brief
 
-Status: ready to assign; not implemented by this brief. Owner: David Jennings. Date: 2026-11-29.
+Status: implemented (2026-11-29); see [implementation status](../implementation-status.md), "Screenshot capture
+(2026-11-29)", and requirements SHOT-01..13. Owner: David Jennings. Date: 2026-11-29.
 
 ## Outcome
 
