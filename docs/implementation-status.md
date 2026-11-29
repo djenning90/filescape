@@ -11,7 +11,7 @@ David passed the final Explorer and terminal shutdown checks and approved public
 
 Direction update (2026-11-29): [long-term roadmap](long-term-direction.md) records screenshot capture first,
 the independent synth project next, and the surface/nature and realism experiments for subsequent scoping.
-The [screenshot brief](briefs/screenshot-capture.md) is ready to assign; it is not yet implemented.
+The [screenshot brief](briefs/screenshot-capture.md) is implemented (below).
 
 Screenshot capture (2026-11-29, SHOT-01..13, AD-100, AD-101; requirements.md "Screenshot capture"): committed.
 Core rules **demonstrated** by the `screenshot` test area (naming, destination, writer, PNG/DIB, worker, ledger,
@@ -39,6 +39,31 @@ and used after a normal close (exit 0) and relaunch; three F12 then an immediate
 decode, no `.partial` left. No product defect found. **Unknown**: the picture viewer refusing F12 in the app, and the
 replay of input that arrives during the freeze (the journey's injected events never landed inside the one frozen
 frame: 0 replayed).
+
+Screenshot audit gaps closed (2026-11-29, later the same day; build `637440fcd2a9`, `staging-20261129-211938-479322`):
+`planets-screenshot` **130/130 PASS** (`evidence\checks\journeys-20261129-212130`) and `os-planets-probe.ps1
+-Screenshot` **47/47 PASS, 0 SKIP** (`evidence\checks\os-screenshot-20261129-final`); curated copies in
+`evidence\2026-11-29-screenshot\journey\` and `os\`. **Demonstrated:** input arriving inside the frozen frame (W, a
+right press and release, put through the engine's input path at that moment) is held (3 buffered at the read, feet
+unmoved), replayed after the restore in order (`key W down, mouse Right down, mouse Right up`) and the W walks (3.00 m
+in 0.5 s), stopping on release (0.000 m); in Places a W pressed while frozen is replayed and held (`nav_forward`), then
+released. The overview's selection ring: 1 marker hidden at the read, shown again after, absent from the picture (over
+its 7019 pixels: 0.0 from the scene without it, 109.0 from the scene with it). Show in folder on the feedback asks the
+recording shell to reveal the saved file; Settings › Show folder asks it to open the chosen folder; the Use default
+button (a click) clears the choice in the preferences file. Classic from the Legacy views menu: a clean capture (cull
+mask 0, 3 markers hidden), back with V. The picture viewer on the picture meadow keeps F12 (0 requests, 0 files, still
+open); after it closes F12 captures. The top bar with 📷: Planets 1600×900 fits at UI 1.0 (324 px spare) and 1.25 (5 px
+spare), Places 338 / 23 px spare; at 1280×720 UI 1.5 it overflows by 634 px (Planets) / 613 px (Places) with 📷 and
+567 / 546 px without (a known gap the camera does not cause; 📷 adds 45–68 px). Real input: F4, a real click on Choose
+folder…, the native folder chooser (a top-level dialog of the launched FileScape), a new Unicode folder typed into its
+folder box and Enter: the destination becomes it (Configured), FileScape's own preferences file names it, a capture
+lands there, and after a normal close and relaunch without touching the preferences the folder is still used. One
+product defect found and fixed: the chooser's answer was saved as `C:/Users/…` (forward slashes; Settings showed them
+and every saved path mixed separators); `ScreenshotDestination.ChosenFolder` now saves the platform's form (Core test
+first). Incident: one failing OS run (its J check compared the old form) did not recognise the clipboard's picture as
+its own and so did not put back the person's clipboard text; the probe now matches any picture under `-Out`, and the
+leftover probe picture was cleared. **Unknown:** Classic's three hidden markers are not compared pixel by pixel; the
+toolbar at 1280×720 UI 1.5 still overflows (pre-existing).
 Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.
