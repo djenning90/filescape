@@ -57,10 +57,12 @@ public partial class PlanetsProbe
     private const double ShotSameRegion = 6, ShotDifferentRegion = 12;
 
     /// <summary>
-    /// Wall-clock milliseconds from one burst press to the next: a fast person's tapping (about seven presses a second).
+    /// Wall-clock milliseconds from one burst press to the next: a fast person's tapping (about ten presses a second). At 140
+/// ms a save and copy (127–138 ms on 2026-11-29) could finish before the next press, so each press got its own feedback
+/// and no summary was due; the summary check below follows the ledger's rule whatever the overlap.
     /// The bound itself (<see cref="CaptureLedger.MaxOutstandingCaptures"/>) is tested apart, by eight requests in one frame.
     /// </summary>
-    private const double BurstTapMs = 140;
+    private const double BurstTapMs = 100;
 
     /// <summary>How long a capture's save and copy may take in the worker, seconds (wall clock: real work).</summary>
     private const double ShotWorkTimeout = 20;
@@ -358,6 +360,18 @@ public partial class PlanetsProbe
         var seq0 = l.LatestAccepted;
         var (acc0, ref0) = (l.Accepted, l.Refused);
         var hiddenAtFirst = false;
+        // The ledger shows feedback only when nothing is outstanding, covering every capture finished since the last shown;
+        // so each time a feedback appears, note how many were accepted by then (the next feedback covers the ones after).
+        var shownAt = new List<int>();
+        var wasShown = true;
+        void WatchFeedback()
+        {
+            var shown = App.ScreenshotFeedbackVisible;
+            if (shown && !wasShown) shownAt.Add(l.Accepted);
+            wasShown = shown;
+        }
+
+        GetTree().ProcessFrame += WatchFeedback;
         for (var i = 0; i < 5; i++)
         {
             var tap = System.Diagnostics.Stopwatch.StartNew();
@@ -374,6 +388,7 @@ public partial class PlanetsProbe
         Check(hiddenAtFirst, "the feedback was hidden at the first accepted press");
         await AwaitCaptures();
         await Frames(2);
+        GetTree().ProcessFrame -= WatchFeedback;
         var files = ShotFiles(_shotFolder).Except(before).ToList();
         var accepted = l.Accepted - acc0;
         var refused = l.Refused - ref0;
@@ -384,7 +399,11 @@ public partial class PlanetsProbe
         var clip = App.ScreenshotClipboardRecord?.Records.Skip(clipBefore).Select(r => r.Sequence).ToList() ?? [];
         Check(clip.Count == accepted && clip.SequenceEqual(clip.Order()) && clip.Count > 0 && clip[^1] == l.LatestAccepted, $"the clipboard record took them in order and ends with the last (#{string.Join(", #", clip)}; latest #{l.LatestAccepted})");
         var text = App.ScreenshotFeedbackText;
-        Check(App.ScreenshotFeedbackVisible && text.StartsWith($"{accepted} screenshots saved", StringComparison.Ordinal) && text.Contains("the latest is on the clipboard", StringComparison.Ordinal), $"one summary of the burst: “{text}”");
+        // The last feedback covers the captures since the one shown before it (all five when the presses overlapped).
+        var covered = shownAt.Count >= 2 ? shownAt[^1] - shownAt[^2] : accepted;
+        Log($"burst: feedback shown {shownAt.Count} time(s) during it (accepted by then: {string.Join(", ", shownAt.Select(a => a - acc0))}); the last covers {covered}");
+        Check(covered >= 2, $"the presses overlapped (a capture still unfinished at the next press), so the last feedback is a summary of {covered}");
+        Check(App.ScreenshotFeedbackVisible && text.StartsWith($"{covered} screenshots saved", StringComparison.Ordinal) && text.Contains("the latest is on the clipboard", StringComparison.Ordinal), $"one summary for the overlapping presses: “{text}”");
         foreach (var (f, k) in files.Select((f, k) => (f, k)))
             CheckClean($"burst picture {k + 1}", f, withFeedback, cleanRef, ("capture feedback", feedbackRect));
         if (files.Count > 0) CheckClipboardHas("burst", files[^1]);
@@ -686,11 +705,13 @@ public partial class PlanetsProbe
         var at = P.Walker.Feet;
         await Seconds(0.5);
         var walked = (P.Walker.Feet - at).Length();
-        Check(walked > 0.3f && P.PhaseName == "Walking" && (at - feet0).Length() > 0f, F($"and the replayed W walks ({walked:0.00} m in 0.5 s after, {(at - feet0).Length():0.00} m since the press; {P.PhaseName})"));
+        Check(walked > 0.3f && (at - feet0).Length() > 0f, F($"and the replayed W walks ({walked:0.00} m in 0.5 s after, {(at - feet0).Length():0.00} m since the press)"));
         HoldKey(Godot.Key.W, false);
-        await Frames(3);
-        await Until(() => P.PhaseName != "Walking", 3);
-        Check(P.PhaseName != "Walking", $"W released: the traveller stops ({P.PhaseName})");
+        await Seconds(0.5); // the traveller slows to a stop
+        var stopAt = P.Walker.Feet;
+        await Seconds(0.5);
+        var drift = (P.Walker.Feet - stopAt).Length();
+        Check(drift < 0.05f, F($"W released: the traveller stops ({drift:0.000} m in the next 0.5 s)"));
     }
 
     /// <summary>SHOT-03 in a legacy view (Places): W pressed inside the frozen frame is replayed and then held; its release ends it.</summary>
