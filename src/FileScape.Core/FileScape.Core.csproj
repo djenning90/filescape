@@ -9,4 +9,9 @@
     <PathMap>$(MSBuildThisFileDirectory)=/_/src/FileScape.Core/</PathMap>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- FileScape Synth (music and sound effects), built from the vendored snapshot: external/filescape-synth/PROVENANCE.md.
+         Core uses it in the music mapping (Music/) and for the starter-music preference only. -->
+    <ProjectReference Include="..\..\external\filescape-synth\src\FileScape.Synth\FileScape.Synth.csproj" />
+  </ItemGroup>
 </Project>
