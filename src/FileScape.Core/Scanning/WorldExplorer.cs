@@ -78,7 +78,9 @@ public sealed class WorldExplorer : IScanSource, IDisposable
 
         /// <summary>
         /// The platform's location discovery (drives and WSL distributions on Windows), asked on the coordinator thread
-        /// when <see cref="Locations"/> is null. Null: <see cref="PosixLocations"/> (the root "/" only).
+        /// when <see cref="Locations"/> is null. Null: <see cref="PosixLocations"/> (the root "/" only) off Windows; on
+        /// Windows the constructor refuses a null here when <see cref="Locations"/> is null too, so a caller cannot lose
+        /// the drives and WSL roots silently (pass <c>PlatformServices.Locations</c>).
         /// </summary>
         public ILocationProvider? LocationProvider { get; init; }
 
@@ -86,7 +88,9 @@ public sealed class WorldExplorer : IScanSource, IDisposable
         /// Reads a reparse entry's tag (LINK-01, AD-18), called on listing workers for reparse entries only. Null: no tag
         /// is known, so every reparse entry is a POSIX symbolic link (<see cref="Reparse.Classify"/>); on Windows the app
         /// passes <c>FileScape.Platform.Windows.WindowsReparse.ReadTag</c>, so junctions, cloud files and WSL links are
-        /// told apart. Must be thread-safe.
+        /// told apart. Must be thread-safe. On Windows the constructor refuses null, so junctions and app aliases are never
+        /// silently taken for symbolic links; a Windows caller that wants POSIX classification says so with
+        /// <c>_ =&gt; null</c>.
         /// </summary>
         public Func<string, uint?>? ReadReparseTag { get; init; }
 
@@ -237,6 +241,12 @@ public sealed class WorldExplorer : IScanSource, IDisposable
     public WorldExplorer(string? arrivalPath, Options? options = null)
     {
         _o = options ?? new Options();
+        // Milestone C: the platform facts are injected (Core holds no Windows interop); before, Windows was the default
+        // here. Refusing a missing reader on Windows keeps that default from turning silently into POSIX behaviour.
+        if (OperatingSystem.IsWindows() && _o.ReadReparseTag == null)
+            throw new ArgumentException("On Windows, WorldExplorer.Options.ReadReparseTag must be given (PlatformServices.ReadReparseTag), or `_ => null` for POSIX classification.", nameof(options));
+        if (OperatingSystem.IsWindows() && _o.Locations == null && _o.LocationProvider == null)
+            throw new ArgumentException("On Windows, WorldExplorer.Options needs Locations or a LocationProvider (PlatformServices.Locations).", nameof(options));
         _arrival = arrivalPath == null ? null : Locations.Normalize(arrivalPath, _o.DefaultDistribution, OperatingSystem.IsWindows()) ?? arrivalPath;
     }
 

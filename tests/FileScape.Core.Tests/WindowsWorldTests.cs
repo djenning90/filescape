@@ -254,6 +254,17 @@ public sealed class WindowsWorldTests : IDisposable
         }
     }
 
+    /// <summary>Milestone C: Core no longer defaults to Windows' facts, so on Windows forgetting them is an error, not POSIX behaviour.</summary>
+    [WindowsFact]
+    public void On_windows_the_platform_facts_must_be_injected()
+    {
+        var act = () => new WorldExplorer(Path.GetTempPath(), new WorldExplorer.Options { LocationProvider = new WindowsLocations() });
+        act.Should().Throw<ArgumentException>().WithMessage("*ReadReparseTag*");
+        var noRoots = () => new WorldExplorer(Path.GetTempPath(), new WorldExplorer.Options { ReadReparseTag = WindowsReparse.ReadTag });
+        noRoots.Should().Throw<ArgumentException>().WithMessage("*LocationProvider*");
+        using var posix = new WorldExplorer(Path.GetTempPath(), new WorldExplorer.Options { Locations = [], ReadReparseTag = _ => null });
+    }
+
     /// <summary>
     /// LOC-03 against a live distribution. Prepare with tools/make-wsl-fixture.sh and set FILESCAPE_WSL_FIXTURE to its
     /// \\wsl.localhost path; skipped (with this reason) otherwise.
