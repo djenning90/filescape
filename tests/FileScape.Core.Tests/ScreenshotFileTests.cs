@@ -86,6 +86,20 @@ public class ScreenshotFileTests
     }
 
     [Fact]
+    public void A_folder_from_the_chooser_is_kept_in_the_platforms_own_form()
+    {
+        // Godot's chooser answers with forward slashes on Windows (os-planets-probe -Screenshot J, 2026-11-29: Settings then
+        // showed "C:/Users/…" and the saved preference mixed separators with every file name joined to it).
+        ScreenshotDestination.ChosenFolder("C:/Users/Dana/Ausgewählt ñ 選択", '\\').Should().Be(@"C:\Users\Dana\Ausgewählt ñ 選択");
+        ScreenshotDestination.ChosenFolder("C:/Users/Dana/Shots/", '\\').Should().Be(@"C:\Users\Dana\Shots", "no trailing separator");
+        ScreenshotDestination.ChosenFolder("C:/", '\\').Should().Be(@"C:\", "a drive's root keeps its separator");
+        ScreenshotDestination.ChosenFolder("//nas/shots/FileScape", '\\').Should().Be(@"\\nas\shots\FileScape", "a share keeps its two leading separators");
+        ScreenshotDestination.ChosenFolder(@"  D:\Shots\\Week  ", '\\').Should().Be(@"D:\Shots\Week", "trimmed, doubled separators made one");
+        ScreenshotDestination.ChosenFolder("/mnt/d/shots/", '/').Should().Be("/mnt/d/shots", "a Linux path stays one");
+        ScreenshotDestination.ChosenFolder("/", '/').Should().Be("/", "the root stays the root");
+    }
+
+    [Fact]
     public void Without_Pictures_it_falls_back_to_local_app_data_and_says_so()
     {
         foreach (var missing in new[] { null, "", "  " })

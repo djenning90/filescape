@@ -22,7 +22,8 @@ public enum DestinationSource
 /// probe never writes into the person's Pictures. <see cref="Prepare"/> runs on the worker just before a save: it creates the
 /// folder lazily, and only a Pictures default that cannot be created falls back.
 /// Preserve: an explicitly chosen folder (or a test run's) that fails is reported as an error and never silently replaced;
-/// nothing is created before the first capture; paths are kept as strings exactly as given (Unicode, UNC).
+/// nothing is created before the first capture; paths are kept as strings exactly as given (Unicode, UNC), except that a
+/// chooser's answer is put in the platform's form by <see cref="ChosenFolder"/> before it is saved.
 /// </summary>
 /// <param name="Folder">The folder, or "" when no folder could be found at all.</param>
 /// <param name="Source">Where it came from.</param>
@@ -54,6 +55,28 @@ public sealed record ScreenshotDestination(string Folder, DestinationSource Sour
         var p = pictures();
         if (!string.IsNullOrWhiteSpace(p)) return new(Path.Combine(p, AppFolder, ScreenshotsFolder), DestinationSource.Default, null);
         return FallbackFor(localAppData, "Pictures unavailable");
+    }
+
+    /// <summary>
+    /// A folder picked in a folder chooser, in the platform's own form before it is saved (SHOT-07): every separator is
+    /// <paramref name="separator"/>, doubled ones are made one (a share's two leading ones stay), and a trailing one goes
+    /// unless the folder is a root ("C:\", "/"). Godot's chooser answers "C:/Users/…" on Windows (2026-11-29); kept so,
+    /// Settings showed forward slashes and every file joined to it mixed the two. Nothing is looked up on the disk.
+    /// </summary>
+    public static string ChosenFolder(string picked, char separator)
+    {
+        var p = separator == '\\' ? picked.Trim().Replace('/', separator) : picked.Trim(); // a backslash may be part of a Linux name
+        var share = p.Length >= 2 && p[0] == separator && p[1] == separator;
+        var sb = new System.Text.StringBuilder(p.Length);
+        foreach (var ch in p)
+        {
+            if (ch == separator && sb.Length > 0 && sb[^1] == separator && !(share && sb.Length == 1)) continue;
+            sb.Append(ch);
+        }
+
+        var root = sb.Length == 1 && sb[0] == separator || sb.Length == 3 && sb[1] == ':' && sb[2] == separator;
+        if (!root && sb.Length > 1 && sb[^1] == separator) sb.Length--;
+        return sb.ToString();
     }
 
     private static ScreenshotDestination FallbackFor(Func<string?> localAppData, string why)

@@ -559,11 +559,12 @@ public partial class Main
         _shotChooserOpen = false;
         if (ok && paths.Length > 0 && !string.IsNullOrWhiteSpace(paths[0]))
         {
+            var folder = ScreenshotDestination.ChosenFolder(paths[0], System.IO.Path.DirectorySeparatorChar); // Godot answers C:/… on Windows
             // A failed save of the preferences must not hide behind a success: the choice then lasts only this session (SHOT-07).
-            if (ApplyPreferences(_prefs with { ScreenshotFolder = paths[0] }, save: true) is { } notSaved)
-                _hud.Toast($"Screenshots will be saved in {paths[0]} until FileScape closes: the choice could not be saved ({notSaved}).", new Color(1f, 0.8f, 0.5f), 10);
+            if (ApplyPreferences(_prefs with { ScreenshotFolder = folder }, save: true) is { } notSaved)
+                _hud.Toast($"Screenshots will be saved in {folder} until FileScape closes: the choice could not be saved ({notSaved}).", new Color(1f, 0.8f, 0.5f), 10);
             else
-                _hud.Toast($"Screenshots will be saved in {paths[0]}", new Color(0.6f, 1f, 0.7f));
+                _hud.Toast($"Screenshots will be saved in {folder}", new Color(0.6f, 1f, 0.7f));
         }
 
         if (_hud.SettingsVisible) _hud.FocusSettings();
