@@ -2,12 +2,17 @@
 
 Last updated: 2026-11-21, the seventh pass (PLANET-141..199, TEST-10..17, AD-89..99): faster verification (Core 412 → 51–64 s, `check full` 42.9 → 16.3 min, journeys on a simulated clock three at a time), legacy views by the menu only, keys per context, coherent text, stalls removed, airborne intent and the curved steps, the gallery as one experience, the telescope's travel and the overview's names, every travel route through a launcher, the Starter Sky's new music, .NET 10. Final candidate `e229fa313504` (staged, not installed); see "Seventh pass".
 
-Publication preparation update (2026-11-25): the normal checkout now tracks the cleaned private GitHub
+Publication preparation update (2026-11-25): the normal checkout now tracks the cleaned public GitHub
 history. Candidate `e07392560983` is freshly exported and packaged with MIT, third-party notices, and .NET 10.0.15;
 staged and clean-extraction smoke checks passed. Gameplay sources match the seventh-pass candidate below.
 See [release notes](release-notes.md) and [verification evidence](evidence/2026-11-25-publication/README.md).
 David passed the final Explorer and terminal shutdown checks and approved public visibility and the
 `v0.1.0-playtest` release. See publishing notes for the release record.
+
+Direction update (2026-11-29): [long-term roadmap](long-term-direction.md) records screenshot capture first,
+the independent synth project next, and the surface/nature and realism experiments for subsequent scoping.
+The [screenshot brief](briefs/screenshot-capture.md) is ready to assign; it is not yet implemented.
+Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.
 
