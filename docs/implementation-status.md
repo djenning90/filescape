@@ -26,10 +26,19 @@ five files and one summary, eight requests in one frame give four and "4 not tak
 open and are absent from the picture, a typed letter in the filter takes none; a folder that is a file gives "copied ·
 not saved" and the choice is kept; Use default gives the run's folder; a confirmation refuses F12. One product defect
 found and fixed: the saved-and-copied feedback wrapped the file name onto a second line (column 420 → 520 units).
-`planets-dialog-keys` 139/139 and `planets-destinations-keys` 48/48 pass on the same build. **Unknown**: the
-real-input probe (real keys and the OS clipboard, paste into an image program, Unicode folder after restart, busy
-clipboard, close while pending), the picture viewer refusing F12 in the app, and the replay of input that arrives
-during the freeze (the journey's injected events never landed inside the one frozen frame: 0 replayed).
+`planets-dialog-keys` 139/139 and `planets-destinations-keys` 48/48 pass on the same build. With real input and the
+real clipboard, **demonstrated** by `os-planets-probe.ps1 -Screenshot` (38/38 PASS, 0 SKIP, on staged build 7ffaf9aa171e,
+`staging-20261129-204356-452899`; evidence `%LOCALAPPDATA%\FileScape\evidence\2026-11-29-screenshot\os\`): a real
+F12 saves and copies; the clipboard's "PNG" bytes equal the file's and its CF_DIB image has the file's exact pixels
+(1600×900, RGB SHA-256 equal); Ctrl+V into Paint pastes the 1600×900 scene without interface (`paint-paste.png`); a
+real click on 📷 after its tooltip showed: no tooltip in the file (0.3 from the clean picture, 61.7 from the screen);
+five real F12 120 ms apart while the feedback showed: 5 files, 0 refused, one summary, the clipboard holds the newest,
+no feedback pixels (0.5 vs 172.4); the clipboard held open by the probe: "saved · not copied: the clipboard is busy",
+the clipboard keeps the previous picture, the next capture copies again; the Unicode folder kept in the preferences
+and used after a normal close (exit 0) and relaunch; three F12 then an immediate close: exit 0 in 450 ms, all 13 PNGs
+decode, no `.partial` left. No product defect found. **Unknown**: the picture viewer refusing F12 in the app, and the
+replay of input that arrives during the freeze (the journey's injected events never landed inside the one frozen
+frame: 0 replayed).
 Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.

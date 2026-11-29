@@ -285,6 +285,15 @@ user-data folder (`OS.GetUserDataDir()`, under `%APPDATA%\Godot\app_userdata\…
   equal at request and read), music rendering on; a burst of five and eight requests in one frame (the bound of four);
   a chosen folder that is a file (copied, not saved, kept); a confirmation refusing F12. The folder is
   `<out>\Bilder ü 写真`, then `<out>\screenshots`. Not reached: the picture viewer.
+- **Real input (2026-11-29).** `tools/os-planets-probe.ps1 -Screenshot` (ad hoc: copy it and `os-input-probe.ps1` to a
+  Windows folder, then `tools/fs.sh timed os-planets-screenshot --lock -- powershell.exe -NoProfile -ExecutionPolicy
+  Bypass -File <copy> -Exe <staged exe> -Out <dir> -Screenshot`). It uses the **real clipboard**: it keeps the person's
+  text (never logged) and puts it back at the end if a probe picture is still there; a clipboard holding anything else
+  is never overwritten (the run then records the clipboard and the clipboard checks are a SKIP). Steps: real F12 (the
+  clipboard's PNG bytes and CF_DIB pixels against the file), Ctrl+V into a Paint it starts itself (SKIP if Paint is
+  already running; a first start's "what's new" dialog is closed with Esc), a real click on 📷 after its tooltip shows,
+  five F12 120 ms apart while the feedback shows, the clipboard held open by the probe (busy), the Unicode folder after a
+  close and relaunch, three F12 then an immediate close.
 
 ## Quirks found and how they are handled
 
