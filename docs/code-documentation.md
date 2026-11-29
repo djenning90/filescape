@@ -15,6 +15,9 @@ code arrives documented, and code you touch leaves at least as clear as you foun
 - State the assumptions a change must preserve: determinism, thread affinity ("call from the main thread"), units and
   coordinate conventions (see `docs/units.md`), what is bounded and by what.
 - Check coverage with `tools/doc-coverage.py --list` (it lists types without a header).
+- Vendored code under `external/` (the FileScape Synth snapshot) is not checked here: it is documented to the same
+  standard upstream and must not be edited in FileScape (`external/filescape-synth/PROVENANCE.md`); `doc-coverage.py`
+  scans `src/`, `app/Scripts/` and `tests/` only.
 
 ## Methods and local comments
 

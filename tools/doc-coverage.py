@@ -3,6 +3,7 @@
 src/, app/Scripts/ and tests/ should be preceded by an XML doc comment (///) on its primary declaration. Partial
 declarations in other files count as covered when any declaration of that type has a header; they may carry a short
 // or /// note about the file's role. Prints the uncovered types and a summary; exit 1 when any are missing.
+Vendored code under external/ (the synth snapshot, documented and checked upstream) is deliberately not scanned.
    tools/doc-coverage.py [--list] [paths...]"""
 import re, sys, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
