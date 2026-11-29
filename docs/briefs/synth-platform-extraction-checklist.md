@@ -10,7 +10,7 @@ work so it survives context compaction. Status words: **demonstrated** (evidence
 |---|---|---|
 | A — screenshot/controls polish (main checkout) | Ui/Hud*.cs (camera icon, tooltip theme, quick controls strip), Main.Screenshot.cs, Main.cs shutdown path (AutoAcceptQuit, closing frame), Core/Capture (worker, PNG level, drain), info-text render layer on Label3D creation sites (PlanetVisual, PlaceWorld, Main.Places) | Core/Audio, SkyAudio, Core/Shell, Scanning |
 | B — synth extraction (worktree `../filescape-wt-synth`, branch `stream/b-synth`; synth repo `../filescape-synth`) | Core/Audio → synth repo; SkyAudio.cs, PlanetWorld audio call sites, Main.Sound.cs, music tests, BehaviourBaselineTests audio section; new `external/filescape-synth/`, `tools/update-synth.sh`; FileScape music mapping (`FileScape.Core/Music/`) | Main.cs, Main.Screenshot.cs, Core/Shell, Capture, Hud except the one `using` in Hud.Settings.cs (after A) |
-| C — platform layer (worktree `../filescape-wt-platform`, branch `stream/c-platform`, **starts after A merges**) | new `src/FileScape.Platform.Windows`, `app/Scripts/Platform/PlatformServices.cs`, Core/Shell, Scanning (Locations, Reparse), Main.Projects/RootMark, GalleryThumbnails, MediaWorld picture libraries, construction lines in Main.cs and Main.Screenshot.cs, the architecture test | Core/Audio, SkyAudio (MMCSS documented only), Capture's IImageClipboard signature (unchanged) |
+| C — platform layer (worktree `../filescape-wt-platform`, branch `stream/c-platform`; phase 1 now on files A does not touch; **Main.cs, Main.Screenshot.cs, Capture/* and Hud* only after A merges**) | new `src/FileScape.Platform.Windows`, `app/Scripts/Platform/PlatformServices.cs`, Core/Shell, Scanning (Locations, Reparse), Main.Projects/RootMark, GalleryThumbnails, MediaWorld picture libraries, construction lines in Main.cs and Main.Screenshot.cs, the architecture test | Core/Audio, SkyAudio (MMCSS documented only), Capture's IImageClipboard signature (unchanged) |
 
 Shared files: solution/csproj files (each stream adds its own lines in separate commits); docs/implementation-status.md,
 decisions.md, requirements.md, architecture.md and this checklist are edited **only by the integrator** (streams hand
@@ -101,4 +101,5 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 | D4 | Final report: checklist with evidence, repo URLs + commits, commands/paths, timings, limitations, decisions for David | open |
 
 ## Log (newest last)
+- 2026-11-29: audits done (`scratchpad p8/audit-*.md`); A on main and B in `../filescape-wt-synth` running; C phase 1 started in `../filescape-wt-platform`.
 - 2026-11-29: assignment read; GitHub credential has repo scope; `djenning90/filescape-synth` is free (404).
