@@ -18,7 +18,7 @@ namespace FileScape.App.Ui;
 /// Partial files: Hud.Places (place bar, Destinations, gate chip, notes), Hud.Project (the project card),
 /// Hud.Settings (the settings panel), Hud.World (the Locations dialog and go-to-path), Hud.Sound (the sound button),
 /// Hud.Screenshot (the camera button, the capture feedback and the Settings section for the screenshot folder), Hud.Closing
-/// (the overlay while closing waits for screenshots being saved).
+/// (the overlay while closing waits for screenshots being saved), Hud.QuickControls (the quick controls strip: first run and on demand).
 /// </para>
 /// </summary>
 public partial class Hud : CanvasLayer
@@ -501,7 +501,14 @@ public partial class Hud : CanvasLayer
             _help.Visible = false;
             LearnToPlayRequested?.Invoke();
         };
-        column.AddChild(learn);
+        // The quick controls strip, on demand (A2): beside Learn to play, the other "show me" in Help.
+        var actions = new HBoxContainer();
+        actions.AddThemeConstantOverride("separation", 8);
+        actions.AddChild(learn);
+        _quickControlsButton = new Button { Text = ShowQuickControlsText, FocusMode = Control.FocusModeEnum.None, TooltipText = QuickControlsButtonTooltip };
+        _quickControlsButton.Pressed += ToggleQuickControlsFromHelp;
+        actions.AddChild(_quickControlsButton);
+        column.AddChild(actions);
         column.AddChild(text);
         _help.AddChild(column);
         _helpText = text;
@@ -597,7 +604,7 @@ public partial class Hud : CanvasLayer
     {
         _clock.Advance(delta);
         var nowS = NowSeconds;
-        if (_hintPanel.Visible && nowS - _hintShownAt > HintTimeoutSeconds) DismissHint();
+        UpdateQuickControls(nowS); // Hud.QuickControls.cs: the strip's state, its text for the view, and whether it shows
         _flyLabel.AddThemeColorOverride("font_color", nowS < _flyHighlightUntil ? new Color(1f, 0.92f, 0.5f) : new Color(0.75f, 0.95f, 1f));
         if (_toastPanel.Visible && nowS > _toastUntil)
         {
@@ -636,7 +643,6 @@ public partial class Hud : CanvasLayer
             var vpW = GetViewport().GetVisibleRect().Size.X;
             _placePanel.OffsetRight = -Mathf.Max(390, vpW - 10 - PlaceBarMaxWidth);
             _flyPanel.OffsetTop = bottom + 8;
-            if (_ascentPanel.Visible && _hintPanel.Visible) DismissHint(); // one bottom line at a time
             _notePanel.OffsetTop = bottom + 96; // below the fly chip's or problem panel's slot (rationale for 96 not recorded)
             _problemPanel.OffsetTop = bottom + 8;
         }
@@ -648,9 +654,12 @@ public partial class Hud : CanvasLayer
             var right = _inspector.Visible ? _inspector.Position.X - 10 : vp.X - 10;
             var room = Mathf.Max(200, right - left);
             // As wide as its plain text and the caps' padding, never wider than the room (then it wraps).
-            var natural = _hintLabel.GetThemeFont("normal_font").GetStringSize(UiText.Plain(_hintMarkup), HorizontalAlignment.Left, -1, HintStyle.BodyPixels).X
-                + UiText.Keys(_hintMarkup).Count * HintCapExtraPixels + 4;
-            _hintLabel.CustomMinimumSize = new Vector2(Mathf.Min(room - 24, natural), 0);
+            // The widest line (the overview's text has three), plus the caps' padding; the × and the row's gap come off the room.
+            var font = _hintLabel.GetThemeFont("normal_font");
+            var natural = _hintMarkup.Split('\n').Max(line => font.GetStringSize(UiText.Plain(line), HorizontalAlignment.Left, -1, HintStyle.BodyPixels).X
+                + UiText.Keys(line).Count * HintCapExtraPixels) + 4;
+            var close = _hintClose.GetCombinedMinimumSize().X + QuickControlsCloseGap;
+            _hintLabel.CustomMinimumSize = new Vector2(Mathf.Min(room - 24 - close, natural), 0);
             _hintPanel.Size = _hintPanel.GetCombinedMinimumSize();
             _hintPanel.Position = new Vector2(left + (room - _hintPanel.Size.X) / 2, vp.Y - _hintPanel.Size.Y - 14);        }
     }
@@ -695,7 +704,7 @@ public partial class Hud : CanvasLayer
         ApplyLegendVisibility();
         if (!places) SetInspectorCard(false, true, "", null);
         if (!places) SetAscentChip(null);
-        SetHintMarkup(planets ? PlanetsHintText : places ? PlacesHintText : HintText);
+        _viewHintMarkup = planets ? PlanetsHintText : places ? PlacesHintText : HintText; // shown by UpdateQuickControls
         _homeButton.Visible = true;
         _overviewButton.Visible = !planets;
         _flightButton.Visible = true;
@@ -802,7 +811,8 @@ public partial class Hud : CanvasLayer
     public void ToggleHelp()
     {
         _help.Visible = !_help.Visible;
-        if (_help.Visible) DismissHint();
+        if (_help.Visible) EndFirstRunHint(); // an on-demand strip only hides while Help is up
+        UpdateQuickControlsButton();
     }
 
     public bool HelpVisible => _help.Visible;
@@ -829,11 +839,11 @@ public partial class Hud : CanvasLayer
     private bool _movedOnce, _flewOnce;
     private double _flyHighlightUntil;
 
-    /// <summary>The first-run hint. It is dismissed after the user has both moved and flown, after 60 s, or when Help opens.</summary>
-    public const string PlanetsHintText = "{W A S D} run · drag or {←} {→} look · {Space} jump (again: twirl) · on a launcher: {Space} to fly · {E} look closer · {Enter} open · {Backspace} back · {T} overview · {J} list · {N} sound · {F1} help";
+    /// <summary>The Planets quick controls (on foot and at the telescope; the overview has its own, Hud.QuickControls.cs).</summary>
+    public const string PlanetsHintText = "{W A S D} run · drag or {←} {→} look · {Space} jump (again: twirl) · on a launcher: {Space} to fly · {E} look closer · {Enter} open · {Backspace} back · {T} overview · {J} list · {N} sound · {F12} picture · {F1} help";
 
-    /// <summary>The maps' first-run hint (<see cref="UiText"/> markup, as the others).</summary>
-    public const string HintText = "{W} / {↑} walk  ·  {Shift} run  ·  {Space} jump  ·  hold right mouse to look  ·  {F4} settings (look direction, speed)  ·  {F1} help";
+    /// <summary>The maps' quick controls (<see cref="UiText"/> markup, as the others).</summary>
+    public const string HintText = "{W} / {↑} walk  ·  {Shift} run  ·  {Space} jump  ·  hold right mouse to look  ·  {F4} settings (look direction, speed)  ·  {F12} picture  ·  {F1} help";
 
     /// <summary>The hint's style: 14 px with 12 px caps (<see cref="UiTextStyle.Small"/>).</summary>
     private static UiTextStyle HintStyle => UiTextStyle.Small;
@@ -886,7 +896,16 @@ public partial class Hud : CanvasLayer
         _hintLabel.AddThemeColorOverride("default_color", new Color(0.9f, 0.94f, 1f));
         _hintLabel.AddThemeConstantOverride("line_separation", 3); // room for the caps' backgrounds when it wraps
         SetHintMarkup(HintText);
-        _hintPanel.AddChild(_hintLabel);
+        var hintRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        hintRow.AddThemeConstantOverride("separation", (int)QuickControlsCloseGap);
+        hintRow.AddChild(_hintLabel);
+        // The × (A2): the strip's own dismissal, by mouse only — Esc keeps its layering (popups, Help, the selection).
+        _hintClose = MakeButton("×", DismissHint, "Hide the quick controls (Help › Show quick controls brings them back).");
+        _hintClose.Flat = true;
+        _hintClose.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        _hintClose.MouseFilter = Control.MouseFilterEnum.Stop;
+        hintRow.AddChild(_hintClose);
+        _hintPanel.AddChild(hintRow);
         _root.AddChild(_hintPanel);
         _hintShownAt = NowSeconds;
 
@@ -904,13 +923,11 @@ public partial class Hud : CanvasLayer
     public bool FlyChipVisible => _flyPanel.Visible;
     public string FlyChipText => _flyLabel.Text;
 
-    public void DismissHint() => _hintPanel.Visible = false;
-
-    /// <summary>Records that the user moved or flew. The hint goes once they have done both.</summary>
+    /// <summary>Records that the user moved or flew. The first-run strip goes once they have done both (an on-demand one stays).</summary>
     public void NoteInteraction(bool flew)
     {
         if (flew) _flewOnce = true; else _movedOnce = true;
-        if (_movedOnce && _flewOnce) DismissHint();
+        if (_movedOnce && _flewOnce) EndFirstRunHint();
     }
 
     /// <summary>
@@ -942,6 +959,7 @@ public partial class Hud : CanvasLayer
     /// <summary>On the planets the flight button is the overview (2026-11-11).</summary>
     public void SetPlanetsOverview(bool open)
     {
+        _overviewOpen = open; // the quick controls show the overview's own (Hud.QuickControls.cs)
         _flightButton.Visible = true;
         _flightButton.SetPressedNoSignal(open);
         _flightButton.Text = open ? "✧ Back down (T)" : "✧ Overview (T)";

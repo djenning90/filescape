@@ -37,8 +37,9 @@ public partial class PlanetWorld
     private PanelContainer _uniHintPanel = null!;
     private RichTextLabel _uniHintLabel = null!;
 
-    /// <summary>The controls the hint teaches (<see cref="UiText"/> markup: keys as caps).</summary>
-    private const string UniverseHintMarkup = "Click a world to orbit it · {F} frames it · the wheel zooms toward the pointer\n"
+    /// <summary>The controls the hint teaches (<see cref="UiText"/> markup: keys as caps). The HUD's quick controls strip shows
+    /// the same text in the overview when brought back on demand (Hud.QuickControls.cs, A2).</summary>
+    public const string UniverseHintMarkup = "Click a world to orbit it · {F} frames it · the wheel zooms toward the pointer\n"
         + "{[} {]} the next world round its ring · {Z} up a level · {W}{A}{S}{D} or middle-drag pan\n"
         + "{Shift}: faster · {Esc}: back down · {F1}: every control · a haze holds folded worlds";
     private float _uniHintT = float.MaxValue, _uniHintFor;
@@ -72,6 +73,7 @@ public partial class PlanetWorld
     /// <summary>The overview opened: the hint shows (longer the first times this session).</summary>
     private void ShowUniverseHint()
     {
+        if (_s.Hud.QuickControlsOnDemand) return; // the quick controls strip already shows this text (A2)
         _uniHintOpenings++;
         _uniHintFor = _uniHintOpenings <= HintLongOpenings ? UniHintSeconds : UniHintRepeatSeconds;
         _uniHintT = 0;
@@ -90,6 +92,12 @@ public partial class PlanetWorld
     private void UpdateUniverseHint(float dt)
     {
         if (!_uniHintPanel.Visible) return;
+        if (_s.Hud.QuickControlsOnDemand)
+        {
+            HideUniverseHint(); // brought back from Help while this showed: one copy of the same text (A2)
+            return;
+        }
+
         _uniHintT += dt;
         var fadeFrom = _uniHintUsed.Count >= 2 ? MathF.Min(_uniHintFor, _uniHintT) : _uniHintFor;
         if (_uniHintUsed.Count >= 2 && _uniHintT < _uniHintFor) _uniHintFor = _uniHintT; // two controls used: fade now

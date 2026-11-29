@@ -247,7 +247,7 @@ public partial class Hud
         if (_crumbDrop is { } d && IsInstanceValid(d)) d.SetPressedNoSignal(_destOpen);
         if (_destOpen && focusFilter) _destFilter.GrabFocus();
         if (!_destOpen) _destFilter.ReleaseFocus();
-        if (_destOpen) DismissHint();
+        if (_destOpen) EndFirstRunHint();
     }
 
     private void OnDestinationFilterKey(InputEvent e)

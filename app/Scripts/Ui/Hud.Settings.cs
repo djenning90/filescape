@@ -213,7 +213,7 @@ public partial class Hud
         sb.ContentMarginLeft = sb.ContentMarginRight = 18;
         sb.ContentMarginTop = sb.ContentMarginBottom = 14;
         _settingsPanel.AddThemeStyleboxOverride("panel", sb);
-        DismissHint();
+        EndFirstRunHint();
         FocusSettings();
     }
 

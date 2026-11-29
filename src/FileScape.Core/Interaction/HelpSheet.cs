@@ -13,7 +13,7 @@ public static class HelpSheet
     /// <summary>The Planets part: FileScape's main view (AD-51).</summary>
     public const string Planets =
         "# ✦ Planets\n" +
-        "FileScape's main view. New here? Press *Learn to play* above for a few minutes of guided play.\n" +
+        "FileScape's main view. New here? Press *Learn to play* above for a few minutes of guided play. *Show quick controls* above brings back the short strip of keys at the bottom of the view; its × hides it.\n" +
         "Each folder is a small world; its folders hang in the sky above flower launchers; files stand in groves.\n" +
         "\n" +
         "## Moving\n" +
