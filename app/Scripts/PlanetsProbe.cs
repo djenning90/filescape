@@ -28,7 +28,8 @@ namespace FileScape.App;
 /// planets-route-hub (PLANET-27..30, world characters), planets-landmarks (PLANET-45, the root landmarks' terminal,
 /// path and places panel; <c>PlanetsProbe.Landmarks.cs</c>), planets-lookouts (PLANET-55/56, PLANET-73..75: the telescope from its approach, scenery that answers, the
 /// bell tower and the lighthouse; <c>PlanetsProbe.Lookouts.cs</c>), planets-music (AD-79, AD-85: which music plays where — the overlook, the telescope and its departure, the overview — and its playback;
-/// <c>PlanetsProbe.Music.cs</c>), planets-reel (a short recording) and planets-camera-trace (a
+/// <c>PlanetsProbe.Music.cs</c>), planets-screenshot (SHOT-01..13: F12 and 📷 in every view, a clean and still frame,
+/// the file and the recorded clipboard, bursts and the bound, panels open, a failing folder; <c>PlanetsProbe.Screenshot.cs</c>), planets-reel (a short recording) and planets-camera-trace (a
 /// frame-by-frame trace of the overview camera for comparing a refactor). Timing: waits use <see cref="ProbeBase"/>'s
 /// clock, which is simulated time while a movie is written, so the same thresholds hold for a recording; frame times
 /// are judged only outside the functional tier.
@@ -145,6 +146,7 @@ public partial class PlanetsProbe : ProbeBase
         else if (Mode == "planets-selection-actions") await SelectionActionsRun(); // PlanetsProbe.SelectionActions.cs (PLANET-87)
         else if (Mode == "planets-text") await TextRun(); // PlanetsProbe.Text.cs (PLANET-152..156)
         else if (Mode == "planets-stalls") await StallsRun(); // PlanetsProbe.Stalls.cs (PLANET-178..180, AD-96)
+        else if (Mode == "planets-screenshot") await ScreenshotRun(); // PlanetsProbe.Screenshot.cs (SHOT-01..13, AD-100/101)
         else await Journey(reel: Mode == "planets-reel");
         ReportPerf();
     }

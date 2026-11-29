@@ -88,6 +88,9 @@ public partial class PlanetWorld
 
     public bool ListOpen => _contentsPanel.Visible;
 
+    /// <summary>The Destinations panel's rectangle, viewport units (probes: no list pixels reach a screenshot).</summary>
+    public Rect2 ListPanelRect => _contentsPanel.GetGlobalRect();
+
     /// <summary>Entries of this place the list reaches (folders, links and files that pass the filter; or the flat list's rows).</summary>
     public int ListCount => _contentsCategory != null ? _contentsIds.Count : _destHere;
 

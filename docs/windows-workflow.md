@@ -278,6 +278,13 @@ no world in the sky composed on the main thread); `check journeys planets-stalls
 user-data folder (`OS.GetUserDataDir()`, under `%APPDATA%\Godot\app_userdata\…`). A run with `--prefs=<file>` whose JSON has
   `"screenshotFolder"` saves there. The state file's `screenshot` object has the totals, the last path, size and freeze
   time, the cull mask and embedded windows seen at the last acquisition, the feedback and the destination.
+- **Journey (2026-11-29).** `--automate=planets-screenshot --root=sample --vis=planets --test-shell=record
+  --prefs=<out>\prefs.json` (`check journeys planets-screenshot`, full and release tiers): F12 and 📷 in Planets, the
+  overview, the telescope and Places; each picture decoded and its interface regions (toolbar, feedback, Settings, the
+  Destinations list) compared with a clean frame the probe draws itself; frozen while walking (feet, heading and camera
+  equal at request and read), music rendering on; a burst of five and eight requests in one frame (the bound of four);
+  a chosen folder that is a file (copied, not saved, kept); a confirmation refusing F12. The folder is
+  `<out>\Bilder ü 写真`, then `<out>\screenshots`. Not reached: the picture viewer.
 
 ## Quirks found and how they are handled
 

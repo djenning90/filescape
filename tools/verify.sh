@@ -364,6 +364,10 @@ if [[ "$LEVEL" == full || "$LEVEL" == release ]]; then
   # 2026-11-19 (PLANET-69/70, AD-68): every keyboard panel (Destinations, Locations, Open location, Settings, the reader),
   # opened by shortcut and toolbar, typed into key by key at once and from its results, after travel and in the overview.
   journey planets-dialog-keys planets-dialog-keys.log 420 --automate=planets-dialog-keys --root=sample --vis=planets --test-shell=record --ui-scale=1 --tier=functional
+  # 2026-11-29 (SHOT-01..13, AD-100/101): F12 and 📷 in Planets, the overview, the telescope and Places; the picture is
+  # clean (no interface) and still (frozen while walking); file and recorded clipboard agree; a burst and the bound;
+  # Settings and Destinations open; a folder that is a file. Its folder is under --out (a Unicode name, its own prefs).
+  journey planets-screenshot planets-screenshot.log 300 --automate=planets-screenshot --root=sample --vis=planets --test-shell=record "--prefs=$OUTW\\planets-screenshot\\prefs.json" --ui-scale=1 --tier=functional
   # 2026-11-19 (fifth follow-up): departures from the pad and feet-first landings (PLANET-81/82); the overview's Enter lands
   # or says why, on the root-like fixture with the home listing held back (PLANET-83); the selection card's actions in every
   # view (PLANET-87); the picture gallery and its bounded viewer (PLANET-96).

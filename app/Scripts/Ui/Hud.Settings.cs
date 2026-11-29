@@ -37,6 +37,9 @@ public partial class Hud
     private static readonly Color SettingsNoteColor = new(0.7f, 0.78f, 0.92f);
 
     public bool SettingsVisible => _settingsPanel.Visible;
+
+    /// <summary>The Settings panel's rectangle, viewport units (probes: no Settings pixels reach a screenshot).</summary>
+    public Rect2 SettingsPanelRect => _settingsPanel.GetGlobalRect();
     public Rect2 SettingsButtonRect => _settingsButton.GetGlobalRect();
     public Rect2 ReverseHorizontalRect => _reverseH.GetGlobalRect();
     public Rect2 ReverseVerticalRect => _reverseV.GetGlobalRect();

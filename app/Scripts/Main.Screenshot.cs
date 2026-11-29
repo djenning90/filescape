@@ -101,6 +101,22 @@ public partial class Main
     /// <summary>A capture holds the frame still now (Main._Process skips the world; input is buffered).</summary>
     public bool ScreenshotFrozen => _shotFrozen;
 
+    /// <summary>What the last acquisition saw (probes, SHOT-02): the root viewport's canvas cull mask when its frame was
+    /// read (0: no 2D drawn; <see cref="uint.MaxValue"/> before the first), the 3D markers it hid, and the embedded windows open.</summary>
+    public uint ScreenshotCullMaskAtAcquire => _shotCullMaskAtAcquire;
+    public int ScreenshotMarkersHidden => _shotMarkersHidden;
+    public int ScreenshotEmbeddedAtAcquire => _shotEmbeddedVisible;
+
+    /// <summary>Restore steps that threw, over the run (probes: must stay 0).</summary>
+    public int ScreenshotRestoreFailures => _shotRestoreFailures;
+
+    /// <summary>
+    /// Probe hook (SHOT-03 evidence, planets-screenshot): raised on the main thread with the capture's sequence when its
+    /// freeze has begun (false: the request's frame, after every hide) and when its clean frame has been read (true:
+    /// still frozen, before the restore), so a probe can compare the world at the two moments. Nothing in the app listens.
+    /// </summary>
+    public event Action<long, bool>? ScreenshotProbePhase;
+
     /// <summary>The ledger's totals and state, read-only use (probes).</summary>
     public CaptureLedger ScreenshotLedger => _shots;
 
@@ -298,7 +314,10 @@ public partial class Main
         catch (Exception e)
         {
             EndAcquire(null, 0, 0, "the view couldn't be prepared (" + e.Message + ")");
+            return;
         }
+
+        ScreenshotProbePhase?.Invoke(seq, false);
     }
 
     private void OnShotPreDraw()
@@ -352,6 +371,7 @@ public partial class Main
             error = "the frame couldn't be read (" + e.Message + ")";
         }
 
+        ScreenshotProbePhase?.Invoke(_shotAcquiring, true);
         EndAcquire(rgba, w, h, error);
     }
 
