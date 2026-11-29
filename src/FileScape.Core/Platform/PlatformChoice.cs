@@ -6,6 +6,9 @@ namespace FileScape.Core.Platform;
 /// because Core must not reference it; it is called only for <see cref="PlatformHost.Windows"/>, so on another OS the
 /// adapter's assembly is never loaded. Without an adapter for the host, the portable services answer, each reporting
 /// its capability as unsupported (<see cref="PortableServices"/>).
+/// Preserve: the factory is called only for <see cref="PlatformHost.Windows"/> (and at most once per call); the test
+/// mode is applied the same way on every host, after the choice. That this keeps the adapter unloaded depends on the
+/// caller too: the factory must be a method whose own body alone names the adapter (AppPlatform.WindowsServices).
 /// </summary>
 public static class PlatformChoice
 {

@@ -88,11 +88,13 @@ public class PlatformChoiceTests
     [PosixFact]
     public async Task On_linux_no_capability_throws_and_the_windows_adapter_is_never_loaded()
     {
-        // As the app composes it (AppPlatform): the real Windows factory is offered, guarded as the app guards it.
-        var offered = false;
-        var p = PlatformChoice.Create(PlatformChoice.CurrentHost, recordShell: false, detachLaunches: true,
-            () => { offered = true; return OperatingSystem.IsWindows() ? FileScape.Platform.Windows.WindowsPlatform.Create() : throw new PlatformNotSupportedException(); });
-        offered.Should().BeFalse();
+        // The shape AppPlatform.Compose uses: the factory is a separate, never-inlined method whose body alone names the
+        // adapter, so only calling it would load the adapter's assembly. This covers PlatformChoice and that shape, not
+        // the app's composition itself (the app is not loaded here), and not phase 1's Main.StartScan/SetupScreenshots,
+        // which still construct WindowsShellActions on every OS until phase 2.
+        WindowsFactoryCalls = 0;
+        var p = PlatformChoice.Create(PlatformChoice.CurrentHost, recordShell: false, detachLaunches: true, OperatingSystem.IsWindows() ? WindowsServices : null);
+        WindowsFactoryCalls.Should().Be(0);
         p.Host.Should().NotBe(PlatformHost.Windows);
 
         // Every capability, as the app would use it on this host.
@@ -115,5 +117,15 @@ public class PlatformChoiceTests
 
         AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name)
             .Should().NotContain("FileScape.Platform.Windows", "a POSIX host never loads the Windows adapter (no Linux-run test may touch its types)");
+    }
+
+    private static int WindowsFactoryCalls;
+
+    /// <summary>As AppPlatform.WindowsServices: the only body that names the adapter, never inlined, called only on Windows.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static PlatformServices WindowsServices()
+    {
+        WindowsFactoryCalls++;
+        return OperatingSystem.IsWindows() ? FileScape.Platform.Windows.WindowsPlatform.Create() : throw new PlatformNotSupportedException();
     }
 }
