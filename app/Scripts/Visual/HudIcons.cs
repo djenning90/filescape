@@ -24,7 +24,8 @@ public static class HudIcons
 
     /// <summary>
     /// A compact camera: a rounded body with a raised viewfinder hump at the top, a dark lens ring with a light glass, and
-    /// a small dark flash window top right. Its shape reads as "camera" at 16 px (A1).
+    /// a small dark flash window top right. Drawn at the toolbar's 20 units (Hud.Screenshot.cs,
+    /// CameraIconUnits), its shape reads as "camera" (A1).
     /// </summary>
     private const string CameraSvg =
         "<path d='M8.2 5.5l1.3-2h5l1.3 2H20a2 2 0 0 1 2 2v10.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2z' fill='#fff'/>" +

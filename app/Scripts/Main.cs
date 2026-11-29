@@ -364,7 +364,6 @@ public partial class Main : Node3D
     /// SHUT-01 (AD-28): orderly shutdown. Stops accepting input and per-frame work, cancels scanning and discovery
     /// (the explorer's coordinator stops before its next unit of work), and never waits for outstanding filesystem
     /// calls: listings in flight run on background threads and are abandoned, so a stalled share cannot hold the exit.
-    /// </summary>
     /// <para>
     /// The window's close (<paramref name="mayWait"/>, A4 2026-11-29) does not block: with screenshots still being saved the
     /// frame loop keeps drawing a "Saving N screenshots…" overlay for a bounded time (Main.Screenshot.cs,
@@ -372,6 +371,7 @@ public partial class Main : Node3D
     /// the synchronous bounded drain. <see cref="ConsoleLaunch.ReportExit"/> fires exactly once on either path
     /// (<see cref="ReportExitOnce"/>).
     /// </para>
+    /// </summary>
     private void BeginShutdown(string why, bool mayWait = false)
     {
         if (_closing) return;

@@ -28,7 +28,8 @@ public enum ClosingStep
 /// network share must not keep FileScape running; why not the old fixed 2 s: a burst of four 4K captures takes longer
 /// than that, and those were accepted pictures.
 /// </para>
-/// Preserve: <see cref="Step"/> is a pure function of its inputs; AllFinished wins over a deadline reached in the same
+/// Preserve: <see cref="Step"/> is deterministic given the same calls in the same order (it is stateful: it remembers the
+/// last finished count and when it changed, for the stall bound; no clock or engine of its own); AllFinished wins over a deadline reached in the same
 /// frame (the work did finish); the deadline is fixed at the close (later captures cannot be added, the worker refuses them).
 /// </summary>
 public sealed class ClosingDrain
@@ -62,6 +63,7 @@ public sealed class ClosingDrain
     /// <summary>The captures this wait is for.</summary>
     public int PendingAtClose { get; }
 
+    /// <summary>When the close began, on the caller's monotonic clock (the deadline and the stall bound count from it).</summary>
     public TimeSpan StartedAt { get; }
 
     /// <summary>How long this wait may last at most, from <see cref="StartedAt"/>.</summary>
