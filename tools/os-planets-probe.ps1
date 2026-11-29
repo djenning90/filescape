@@ -141,13 +141,17 @@
   closed) with a window shot as evidence; a real click on the camera button after hovering it (no tooltip in the file);
   five real F12 presses about 120 ms apart while the feedback shows (5 files, the clipboard holds the newest, no feedback
   pixels in any file); the clipboard held open by the probe (saved, "not copied: the clipboard is busy", then copying
-  again); the folder kept after a normal close and relaunch; three F12 then an immediate close (exits by itself, code 0,
-  every PNG decodes).
+  again); J: F4, a real click on Choose folder..., the native folder chooser (a top-level dialog of the launched
+  FileScape's pid; Guard holds input to it while it is in front, and anything unexpected closes it with a close request
+  and fails the step closed), a new Unicode folder typed into its folder box (KEYEVENTF_UNICODE) and Enter: the state
+  file's destination and FileScape's own preferences file name it, and a capture lands there (-SkipChooser leaves J
+  out); G: that folder kept after a normal close and a relaunch without touching the preferences; three F12 then an
+  immediate close (exits by itself, code 0, every PNG decodes).
 
-  .\tools\os-planets-probe.ps1 -Exe "...\FileScape.exe" -Out C:\dir [-ReproOnly | -Route | -Tutorial | -Hazard [-Recovery] | -Play | -Audio | -Landmarks | -Dialogs | -OverviewEnter | -Depart | -Gallery [-GalleryRoot <dir>] | -Screenshot | -Look [-LookPrefs default|usual|reversed] | -Discovery -DiscoveryRoot <dir> | -InputFocus [-ReaderRoot \\wsl.localhost\…] [-RealOpen]]
+  .\tools\os-planets-probe.ps1 -Exe "...\FileScape.exe" -Out C:\dir [-ReproOnly | -Route | -Tutorial | -Hazard [-Recovery] | -Play | -Audio | -Landmarks | -Dialogs | -OverviewEnter | -Depart | -Gallery [-GalleryRoot <dir>] | -Screenshot [-SkipChooser] | -Look [-LookPrefs default|usual|reversed] | -Discovery -DiscoveryRoot <dir> | -InputFocus [-ReaderRoot \\wsl.localhost\…] [-RealOpen]]
 #>
 param([string]$Exe, [string]$Out, [switch]$ReproOnly, [switch]$Route, [switch]$Tutorial, [switch]$Hazard, [switch]$Recovery, [switch]$Play, [switch]$Audio, [switch]$Landmarks, [string]$HearthWorld = 'Constellations', [string]$AudioRoot = 'sample', [string]$AudioWindow = '1600x900',
-  [switch]$InputFocus, [string]$ReaderRoot = '', [switch]$RealOpen, [switch]$Discovery, [string]$DiscoveryRoot = '', [switch]$Look, [ValidateSet('default', 'usual', 'reversed')][string]$LookPrefs = 'default', [switch]$Dialogs, [switch]$OverviewEnter, [switch]$Depart, [switch]$Gallery, [string]$GalleryRoot = '', [switch]$AirIntent, [switch]$Screenshot, [switch]$Steps, [int]$StateIntervalMs = -1)
+  [switch]$InputFocus, [string]$ReaderRoot = '', [switch]$RealOpen, [switch]$Discovery, [string]$DiscoveryRoot = '', [switch]$Look, [ValidateSet('default', 'usual', 'reversed')][string]$LookPrefs = 'default', [switch]$Dialogs, [switch]$OverviewEnter, [switch]$Depart, [switch]$Gallery, [string]$GalleryRoot = '', [switch]$AirIntent, [switch]$Screenshot, [switch]$SkipChooser, [switch]$Steps, [int]$StateIntervalMs = -1)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'os-input-probe.ps1')
 Add-Type -TypeDefinition @"
@@ -224,6 +228,39 @@ public static class FsShot {
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  // J (the native folder chooser): the top-level windows of one process, a close request to one of them, and typed
+  // characters (KEYEVENTF_UNICODE: the character itself, so a Unicode path is typed as a person's keyboard would).
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static IntPtr FindTop(int pid, string cls, string title) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      int id; GetWindowThreadProcessId(h, out id);
+      if (id != pid || !IsWindowVisible(h)) return true;
+      var c = new System.Text.StringBuilder(256); GetClassName(h, c, 256);
+      var t = new System.Text.StringBuilder(512); GetWindowText(h, t, 512);
+      if (c.ToString() == cls && t.ToString() == title) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct MI { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] struct KI { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Explicit)] struct UN { [FieldOffset(0)] public MI mi; [FieldOffset(0)] public KI ki; }
+  [StructLayout(LayoutKind.Sequential)] struct IN { public uint type; public UN u; }
+  [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, IN[] i, int size);
+  public static uint TypeChar(char ch) {
+    var d = new IN { type = 1 }; d.u.ki.scan = ch; d.u.ki.flags = 4;
+    var u = new IN { type = 1 }; u.u.ki.scan = ch; u.u.ki.flags = 4 | 2;
+    return SendInput(2, new[] { d, u }, Marshal.SizeOf(typeof(IN)));
+  }
   // The image's RGB bytes, row by row (alpha left out: the clipboard's CF_DIB and a PNG differ only there).
   static byte[] Rgb(Bitmap b) {
     var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
@@ -371,6 +408,8 @@ try {
       return (Cap)
     }
     function Pngs { @(Get-ChildItem -LiteralPath $script:ShotDir -Filter *.png -File -ErrorAction SilentlyContinue | Sort-Object Name) }
+    $script:ShotDirs = @($script:ShotDir) # every folder this run captured into (J adds the chosen one)
+    function All-Pngs { @($script:ShotDirs | ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter *.png -File -ErrorAction SilentlyContinue }) }
     function Load-Bmp($path) { $fs = [IO.File]::OpenRead($path); try { $b0 = New-Object System.Drawing.Bitmap $fs; try { return (New-Object System.Drawing.Bitmap $b0) } finally { $b0.Dispose() } } finally { $fs.Dispose() } }
     function File-Info($path) { $b = Load-Bmp $path; try { return @{ W = $b.Width; H = $b.Height; Hash = [FsShot]::RgbHash($b); Bytes = [FsShot]::BytesHash([IO.File]::ReadAllBytes($path)) } } finally { $b.Dispose() } }
     function Clip-Read {
@@ -396,7 +435,7 @@ try {
       if (-not $real) { return }
       try {
         $c = Clip-Read
-        $ours = @(Pngs | ForEach-Object { [FsShot]::BytesHash([IO.File]::ReadAllBytes($_.FullName)) })
+        $ours = @(All-Pngs | ForEach-Object { [FsShot]::BytesHash([IO.File]::ReadAllBytes($_.FullName)) })
         if ($c.HasPng -and $ours -contains $c.PngHash) {
           if ($script:ShotClipHadText) { [System.Windows.Forms.Clipboard]::SetText($script:ShotClipText) } else { [System.Windows.Forms.Clipboard]::Clear() }
           Log "I: clipboard restored (the person's $(if ($script:ShotClipHadText) { 'text' } else { 'empty clipboard' }); it held a probe picture)"
@@ -529,13 +568,98 @@ try {
         Clip-Is $c.lastPath 'F (after the busy one)'
       }
 
-      # G. The chosen folder after a normal close and a relaunch with the same preferences.
+      # J. Settings > Choose folder... with real input: the native folder chooser (a top-level window of this FileScape's
+      # process, found by its class and title), a new Unicode folder typed into its folder box, Enter. Input goes to the
+      # chooser only while it is the foreground window (Guard with $script:w = the chooser); anything unexpected closes it
+      # with a close request (no input) and the step fails closed, leaving the earlier folder in use.
+      if ($SkipChooser) { Log "SKIP OS J: the native folder chooser (-SkipChooser)" }
+      else {
+        $script:Vk['F4'] = 0x73; $script:Vk['A'] = 0x41
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        $newDir = Join-Path $Out ('Ausgew' + [char]0x00E4 + 'hlt ' + [char]0x00F1 + ' ' + [char]0x9078 + [char]0x629E)
+        if (Test-Path -LiteralPath $newDir) { Remove-Item -LiteralPath $newDir -Recurse -Force }
+        New-Item -ItemType Directory -Path $newDir | Out-Null
+        $fsw = $script:w; $dlg = [IntPtr]::Zero; $picked = $false
+        try {
+          Hold-Key 'F4' 40
+          $sw = [Diagnostics.Stopwatch]::StartNew(); do { Start-Sleep -Milliseconds 100; $c = Cap } while (-not ($c -and $c.settingsOpen) -and $sw.ElapsedMilliseconds -lt 3000)
+          Check ($c -and $c.settingsOpen) "J: F4 opens Settings (its Screenshots line '$($c.destinationLine)')"
+          if (-not ($c -and $c.settingsOpen)) { throw 'J: Settings did not open' }
+          Start-Sleep -Milliseconds 400
+          Client-Click $script:w ([int]$c.chooseButton[0]) ([int]$c.chooseButton[1]) # Guard-Pointer: FileScape in front, the cursor over it
+          $title = 'Choose the folder for FileScape' + [char]0x27 + 's screenshots'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          do { Start-Sleep -Milliseconds 150; $dlg = [FsShot]::FindTop($p.Id, '#32770', $title) } while ($dlg -eq [IntPtr]::Zero -and $sw.ElapsedMilliseconds -lt 8000)
+          $c = Cap
+          Check ($dlg -ne [IntPtr]::Zero -and $c.chooserOpen) "J: a click on Choose folder opens the native folder chooser (a top-level dialog of pid $($p.Id): $(if ($dlg -ne [IntPtr]::Zero) { 'found' } else { 'not found' }); the app says chooser open $($c.chooserOpen))"
+          if ($dlg -eq [IntPtr]::Zero) { throw 'J: no native folder chooser window' }
+          $sw = [Diagnostics.Stopwatch]::StartNew(); while ([FsInput]::GetForegroundWindow() -ne $dlg -and $sw.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 100 }
+          if ([FsInput]::GetForegroundWindow() -ne $dlg) { throw "J: the chooser is not the foreground window ($(Foreground-Name) is): no input sent" }
+          $script:w = $dlg # Guard now protects the chooser
+          Start-Sleep -Milliseconds 1200 # the dialog finishes building its view
+          $ae = [System.Windows.Automation.AutomationElement]::FromHandle($dlg)
+          $isEdit = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Edit)
+          $edits = @($ae.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isEdit))
+          $box = @($edits | Where-Object { $_.Current.AutomationId -eq '1152' }) | Select-Object -First 1
+          Log "J: the chooser has $($edits.Count) edit box(es) (ids: $((@($edits | ForEach-Object { $_.Current.AutomationId })) -join ', ')); the folder box (1152) $(if ($box) { 'found' } else { 'not found' })"
+          if (-not $box) { throw 'J: the chooser has no folder box' }
+          $box.SetFocus(); Start-Sleep -Milliseconds 300
+          $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
+          if (-not $focused -or $focused.Current.AutomationId -ne '1152') { throw "J: the folder box did not take the keyboard focus (focused id '$($focused.Current.AutomationId)')" }
+          Key-Down 'Ctrl'; try { Hold-Key 'A' 40 } finally { Key-Up 'Ctrl' }
+          Start-Sleep -Milliseconds 150
+          foreach ($ch in $newDir.ToCharArray()) { Guard; [void][FsShot]::TypeChar($ch); Start-Sleep -Milliseconds 12 }
+          Start-Sleep -Milliseconds 500
+          $typed = $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+          Check ($typed -eq $newDir) "J: the new Unicode folder's path was typed into the chooser's folder box (it reads back the same: $($typed -eq $newDir))"
+          if ($typed -ne $newDir) { throw 'J: the folder box does not hold the typed path' }
+          Hold-Key 'Enter' 40
+          $sw = [Diagnostics.Stopwatch]::StartNew(); while ([FsShot]::IsWindow($dlg) -and $sw.ElapsedMilliseconds -lt 5000) { Start-Sleep -Milliseconds 100 }
+          if ([FsShot]::IsWindow($dlg)) {
+            # Enter may have opened the typed folder in the chooser instead: an empty box then selects the folder shown.
+            $left = $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+            Log "J: the chooser is still open after Enter (its box now $(if ($left) { 'holds text' } else { 'empty' }))"
+            if ($left) { throw 'J: the chooser stayed open with text in its box' }
+            Hold-Key 'Enter' 40
+            $sw = [Diagnostics.Stopwatch]::StartNew(); while ([FsShot]::IsWindow($dlg) -and $sw.ElapsedMilliseconds -lt 5000) { Start-Sleep -Milliseconds 100 }
+          }
+          $picked = -not [FsShot]::IsWindow($dlg)
+          Check $picked "J: Enter confirms the folder and the chooser closes"
+        } catch {
+          $script:fails++; Log "FAIL OS J: stopped, failing closed ($($_.Exception.Message))"
+        } finally {
+          if ($dlg -ne [IntPtr]::Zero -and [FsShot]::IsWindow($dlg)) { [void][FsShot]::PostMessage($dlg, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero); Log "J: the chooser was closed with a close request (no input)"; Start-Sleep -Milliseconds 1500 }
+          $script:w = $fsw
+        }
+        $sw = [Diagnostics.Stopwatch]::StartNew(); while ([FsInput]::GetForegroundWindow() -ne $script:w -and $sw.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 100 }
+        if ([FsInput]::GetForegroundWindow() -ne $script:w -and -not (Focus-Window $script:w)) { throw "could not bring FileScape back to the front after the chooser: stopping" }
+        if ($picked) {
+          $sw = [Diagnostics.Stopwatch]::StartNew(); do { Start-Sleep -Milliseconds 150; $c = Cap } while (-not ($c -and $c.destination.TrimEnd('\') -eq $newDir) -and $sw.ElapsedMilliseconds -lt 5000)
+          Check ($c -and $c.destination.TrimEnd('\') -eq $newDir -and $c.source -eq 'Configured' -and -not $c.chooserOpen) "J: the destination is now the chosen folder (source $($c.source); Settings line matches: $($c.destinationLine -like ('*' + (Split-Path $newDir -Leaf) + '*')))"
+          $savedJ = [IO.File]::ReadAllText($prefs, [Text.Encoding]::UTF8) | ConvertFrom-Json
+          Check ($savedJ.screenshotFolder -eq $newDir) "J: FileScape wrote the chosen folder into its preferences file ($(Split-Path $prefs -Leaf))"
+        }
+        $c = Cap
+        if ($c.settingsOpen) { Hold-Key 'Escape' 40; Start-Sleep -Milliseconds 400 }
+        if ($picked -and $c.destination.TrimEnd('\') -eq $newDir) {
+          $script:ShotDir = $newDir; $script:ShotDirs += $newDir
+          $acc = [int]$c.accepted
+          Press-F12
+          $c = Wait-Shots ($acc + 1)
+          Check ([int]$c.accepted -eq $acc + 1 -and $c.lastPath -and (Split-Path $c.lastPath -Parent) -eq $newDir -and (Pngs).Count -eq 1 -and $c.feedbackText -like 'Screenshot saved*') "J: a capture is saved in the chosen folder ($(Split-Path $c.lastPath -Leaf); feedback '$($c.feedbackText)')"
+          Clip-Is $c.lastPath 'J'
+          Keep $c.lastPath 'J-chosen-folder.png'
+        }
+      }
+
+      # G. The chosen folder after a normal close and a relaunch with the same preferences (J's choice, made in the app,
+      # when J ran: the preferences file is then FileScape's own, not the probe's).
       $countG = (Pngs).Count
       [void]$p.CloseMainWindow(); $exited = $p.WaitForExit(10000)
       Check ($exited -and $p.ExitCode -eq 0) "G: a normal close exits (exit code $(if ($exited) { $p.ExitCode } else { 'still running' }))"
       if (-not $exited) { throw "FileScape did not exit on a normal close" }
       $savedPrefs = [IO.File]::ReadAllText($prefs, [Text.Encoding]::UTF8) | ConvertFrom-Json
-      Check ($savedPrefs.screenshotFolder -eq $script:ShotDir) "G: the preferences file still names the Unicode folder"
+      Check ($savedPrefs.screenshotFolder -eq $script:ShotDir) "G: the preferences file still names the Unicode folder ($(Split-Path $script:ShotDir -Leaf) as code points: $((@($script:ShotDir.Substring($script:ShotDir.Length - 3).ToCharArray() | ForEach-Object { 'U+{0:X4}' -f [int]$_ })) -join ' '))"
       $p = Launch; $null = $p.Handle
       Await-Window $p
       for ($i = 0; $i -lt 60; $i++) { $s = State; if ($s.planets -and $s.planets.phase -eq 'Walking') { break }; Start-Sleep -Milliseconds 250 }
