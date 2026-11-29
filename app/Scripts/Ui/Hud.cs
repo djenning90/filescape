@@ -173,8 +173,11 @@ public partial class Hud : CanvasLayer
         return theme;
     }
 
-    /// <summary>Tooltip text size, pixels (viewport units): one step under the 15 px body, so the longer tooltips stay compact boxes (A1; legibility comes from the opaque panel and the light text).</summary>
-    private const int TooltipFontPixels = 14;
+    /// <summary>Tooltip text size, pixels (viewport units): one step over the 15 px body (the theme's DefaultFontSize), so a
+    /// tooltip reads at least as easily as the toolbar it explains (A1: "make its tooltip legible"; with the opaque panel and
+    /// the light text). The longest tooltips grow about 7 % wider than at 15 px. 14 px was briefly used and was smaller
+    /// than the 15 px tooltips inherited before (A4 review, 2026-11-29).</summary>
+    private const int TooltipFontPixels = 16;
 
     /// <summary>A flat rounded panel style: 1 px border when <paramref name="border"/> is visible; corner radius and padding in viewport units.</summary>
     private static StyleBoxFlat Panel(Color bg, Color border, int radius = 7, int padX = 12, int padY = 9)
