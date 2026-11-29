@@ -1,0 +1,104 @@
+# Compound assignment checklist and handoff (screenshot polish, synth extraction, platform layer)
+
+Living handoff for [the brief](synth-platform-extraction.md), started 2026-11-29 by Claude. Kept current through the
+work so it survives context compaction. Status words: **demonstrated** (evidence recorded), **implemented, unverified**,
+**in progress**, **deferred** (reason), **blocked** (concrete blocker), **open**.
+
+## Ownership plan (before parallel work; corrected after the audit's critic)
+
+| Stream | Owns | Must not edit |
+|---|---|---|
+| A — screenshot/controls polish (main checkout) | Ui/Hud*.cs (camera icon, tooltip theme, quick controls strip), Main.Screenshot.cs, Main.cs shutdown path (AutoAcceptQuit, closing frame), Core/Capture (worker, PNG level, drain), info-text render layer on Label3D creation sites (PlanetVisual, PlaceWorld, Main.Places) | Core/Audio, SkyAudio, Core/Shell, Scanning |
+| B — synth extraction (worktree `../filescape-wt-synth`, branch `stream/b-synth`; synth repo `../filescape-synth`) | Core/Audio → synth repo; SkyAudio.cs, PlanetWorld audio call sites, Main.Sound.cs, music tests, BehaviourBaselineTests audio section; new `external/filescape-synth/`, `tools/update-synth.sh`; FileScape music mapping (`FileScape.Core/Music/`) | Main.cs, Main.Screenshot.cs, Core/Shell, Capture, Hud except the one `using` in Hud.Settings.cs (after A) |
+| C — platform layer (worktree `../filescape-wt-platform`, branch `stream/c-platform`, **starts after A merges**) | new `src/FileScape.Platform.Windows`, `app/Scripts/Platform/PlatformServices.cs`, Core/Shell, Scanning (Locations, Reparse), Main.Projects/RootMark, GalleryThumbnails, MediaWorld picture libraries, construction lines in Main.cs and Main.Screenshot.cs, the architecture test | Core/Audio, SkyAudio (MMCSS documented only), Capture's IImageClipboard signature (unchanged) |
+
+Shared files: solution/csproj files (each stream adds its own lines in separate commits); docs/implementation-status.md,
+decisions.md, requirements.md, architecture.md and this checklist are edited **only by the integrator** (streams hand
+their text over in reports). Integration order: A → B slices → C slices; A's OS probes (A5–A8) may run while B/C code.
+
+## Design decisions taken (2026-11-29, integrator; revisit conditions in decisions.md when recorded)
+
+- Synth: **one library assembly** `FileScape.Synth` (engine + `FileScape.Synth.Compositions` namespace for authored
+  pieces) + `FileScape.Synth.Cli` (offline render) + a Godot playback adapter as source + a Godot playground project.
+  Names kept (`SkySynth`, `MusicIdentity` members) for the extraction baseline; `KeyPalette` (same ordinals as
+  PlanetTheme) and `MusicPlace` replace PlanetTheme/WorldCharacter in the library; ordinal-pin tests. FileScape keeps
+  `IdentityOf`, the key packing inputs, `MusicActivity`, `GameMinimumDwell` and the PlanetTheme → KeyPalette map.
+- Pinning: **vendored source snapshot** `external/filescape-synth/` with `PROVENANCE.md` (upstream URL, commit,
+  version), a SHA-256 manifest checked by a fast Core test, `tools/update-synth.sh <ref>`; its own Directory.Build.props.
+  Public: switch to a NuGet PackageReference with a lock file (needs David's approval to publish).
+- History: extracted from the cleaned origin history only, with the built-in `git filter-branch` (no downloaded tool);
+  provenance recorded.
+- Audio baseline: an opt-in golden fact writes labelled SHA-256 of raw float renders for steady state, cues,
+  transitions, experiences, sketches, starter themes, hazard/landmark cues, mute/volume, chunk-size invariance, per OS
+  (WSL and Windows) with the SDK version; captured at the baseline commit, compared exactly after each slice.
+- Platform: minimal scope — `FileScape.Platform.Windows` project for every DllImport/COM/registry type;
+  `PlatformServices` record built once in Main; `IShellActions` + capabilities and an Unsupported flag (ShellResult
+  kept); `ILocationProvider`, `IStandardFolders`, `IThumbnailProvider`; `ReadReparseTag` delegate; developer-tool
+  discovery as functions on PlatformServices; `IImageClipboard` unchanged; architecture test with a shrinking allowlist;
+  CA1416 for Core last; a WSL test that builds the non-Windows services without loading Windows types.
+- Milestone A: SVG camera icon via the FileIcons rasteriser; a TooltipPanel style; quick controls strip with a Help
+  action and a × (no new key); floating informational Label3D on a capture-hidden render layer (physical signs kept);
+  close-during-burst: frame-driven bounded close with visible progress, Fastest compression and parallel encode only
+  while closing, clipboard only for the newest job while closing, truthful timeout reporting.
+
+## Review ranges (for David's code review in Rider)
+
+Each refactor is recorded as a before/after pair of commits on `main` (and the synth repo), plus local branch pointers
+`review/<stream>-before` and `review/<stream>-after` in the FileScape checkout (local only, not pushed; tags are not
+used because the brief excludes publishing tags). In Rider: Git → Log, select the two commits → Compare, or
+"Compare with Branch…" against the `-before` pointer. Docs-only commits are listed separately so they can be skipped.
+
+| Stream | Before | After | What the range contains | Docs-only commits |
+|---|---|---|---|---|
+| Baseline (pre-refactor) | `bf802fc` | — | the assignment as received; behaviour baseline captured here | — |
+
+## Checklist
+
+### Milestone A
+| # | Request | Implementation | Evidence | Status |
+|---|---|---|---|---|
+| A1 | Recognizable, appropriately sized camera icon; legible tooltip | | | open |
+| A2 | Compact controls strip restorable on demand via a discoverable Help action, dismissible; consistent across views; input ownership; hidden in captures | | | open |
+| A3 | Floating informational labels (grove names/counts) hidden in clean captures; scenery and physical signs kept; policy explained | | | open |
+| A4 | 4K four-capture burst vs 2 s drain resolved; accepted captures survive close-during-burst; bounded, truthful | | | open |
+| A5 | Real-run default destination (OS Pictures) | | | open |
+| A6 | Actual Show in folder (real Explorer) | | | open |
+| A7 | District capture | | | open |
+| A8 | Revised clipboard cleanup demonstrated with owned test data, prior contents restored, nothing logged | | | open |
+| A9 | Screenshot checklist updated with new evidence and limits | | | open |
+
+### Milestone B
+| # | Request | Implementation | Evidence | Status |
+|---|---|---|---|---|
+| B1 | Dependency audit of Core/Audio and SkyAudio | | | open |
+| B2 | Baseline audio (deterministic renders, cues, transitions) before refactoring | | | open |
+| B3 | Library boundaries: synthesis/scheduling; compositions/arrangements; host adapters; FileScape mapping in FileScape | | | open |
+| B4 | Library has no dependency on FileScape.Core, filesystem nodes, planet types, Godot (enforced by a test) | | | open |
+| B5 | Music, cues, transitions, volume/mute, glitch fixes preserved; after == baseline | | | open |
+| B6 | Standalone playground: play/stop, composition/arrangement, mode, tempo, instrument/effect controls, cues, WAV export | | | open |
+| B7 | Command-line offline render example | | | open |
+| B8 | Private repo djenning90/filescape-synth (or variant), history from cleaned history where practical, provenance, MIT, credit | | | open |
+| B9 | FileScape consumes a pinned reproducible version; public checkout builds with no credentials/sibling/DLLs | | | open |
+| B10 | Clean-checkout synth build/test/playground/WAV; README, architecture/API notes, contributing | | | open |
+| B11 | Short WAV examples incl. before/after comparison; listening | | | open |
+
+### Milestone C
+| # | Request | Implementation | Evidence | Status |
+|---|---|---|---|---|
+| C1 | Portability audit (shell open/reveal, terminal/editor launch, clipboard, std dirs, volumes/WSL, path identity, links, permissions, hidden/cloud, thumbnails, dialogs/window, build/export/test tooling, external exes) | | | open |
+| C2 | Small service interfaces + composition point + Windows implementations + capability/result semantics | | | open |
+| C3 | Windows behaviour moved behind them; portable code builds/tests without loading Windows APIs | | | open |
+| C4 | Unsupported capabilities reported deliberately | | | open |
+| C5 | Portability assessment + contributor porting guide (matrix, adapters remaining, differences, validation, where to start) | | | open |
+| C6 | Portable projects build/test on Windows and WSL; environments named | | | open |
+
+### Delivery
+| # | Request | Status |
+|---|---|---|
+| D1 | Separate commits per usable slice; pushed to both repos | open |
+| D2 | Focused tests per milestone; one final broad regression; small real-input playthrough; timings and rerun reasons | open |
+| D3 | Final staged Windows build verified; exact path | open |
+| D4 | Final report: checklist with evidence, repo URLs + commits, commands/paths, timings, limitations, decisions for David | open |
+
+## Log (newest last)
+- 2026-11-29: assignment read; GitHub credential has repo scope; `djenning90/filescape-synth` is free (404).
