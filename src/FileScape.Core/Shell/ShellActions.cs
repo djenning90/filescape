@@ -2,12 +2,42 @@ using System.ComponentModel;
 
 namespace FileScape.Core.Shell;
 
-/// <summary>The outcome of a shell action. A mock action is never reported as a real OS action (UX-06).</summary>
-public sealed record ShellResult(bool Succeeded, bool WasMock, string Message);
+/// <summary>
+/// The outcome of a shell action. A mock action is never reported as a real OS action (UX-06).
+/// <see cref="Unsupported"/> (Milestone C): this platform has no adapter for the action, as opposed to an attempt that
+/// failed; the message says so in plain words. Preserve: the positional form, so every call site stays as it is.
+/// </summary>
+public sealed record ShellResult(bool Succeeded, bool WasMock, string Message)
+{
+    /// <summary>True when the action is not available on this platform at all (never attempted); then <see cref="Succeeded"/> is false.</summary>
+    public bool Unsupported { get; init; }
+}
+
+/// <summary>
+/// What a shell implementation can do here (Milestone C, docs/porting.md), so the UI can say before an action what will
+/// happen, and a port can report a missing piece deliberately. <see cref="FileManagerName"/> is what the person knows the
+/// file manager as ("File Explorer" on Windows).
+/// </summary>
+/// <param name="CanOpen">Open a file with its default app and a folder in the file manager.</param>
+/// <param name="CanReveal">Show an item's folder in the file manager.</param>
+/// <param name="RevealSelectsItem">The reveal selects the item itself (not only opens its folder).</param>
+/// <param name="CanStart">Start an installed program with separate arguments (terminals, editors).</param>
+/// <param name="FileManagerName">The file manager's name for messages and labels.</param>
+public sealed record ShellCapabilities(bool CanOpen, bool CanReveal, bool RevealSelectsItem, bool CanStart, string FileManagerName)
+{
+    /// <summary>Nothing is available: a platform without a shell adapter, or synthetic data.</summary>
+    public static readonly ShellCapabilities None = new(false, false, false, false, "the file manager");
+
+    /// <summary>Everything Windows' shell offers (ShellExecuteEx, SHOpenFolderAndSelectItems).</summary>
+    public static readonly ShellCapabilities Windows = new(true, true, true, true, "File Explorer");
+}
 
 /// <summary>Deliberate user-initiated actions on a path. Nothing in FileScape calls these automatically (FILE-02).</summary>
 public interface IShellActions
 {
+    /// <summary>What this implementation can do here (see <see cref="ShellCapabilities"/>).</summary>
+    ShellCapabilities Capabilities { get; }
+
     /// <summary>Opens the item with Windows: a file with its default verb (its association), a folder with the explicit "open" verb (<see cref="ShellVerbs"/>).</summary>
     ShellResult Open(string path);
 
@@ -21,6 +51,9 @@ public interface IShellActions
 /// <summary>Used with synthetic data. It only describes what would have happened.</summary>
 public sealed class MockShellActions : IShellActions
 {
+    /// <summary>Synthetic data has no real items: nothing is available.</summary>
+    public ShellCapabilities Capabilities => ShellCapabilities.None;
+
     public ShellResult Open(string path) =>
         new(false, true, $"MOCK — synthetic data has no real file to open ({path}).");
 
@@ -40,6 +73,9 @@ public sealed class RecordingShellActions : IShellActions
     private readonly List<string> _log = [];
 
     public IReadOnlyList<string> Log => _log;
+
+    /// <summary>Accepts every action (and records it), worded as the Windows shell it stands in for.</summary>
+    public ShellCapabilities Capabilities => ShellCapabilities.Windows;
 
     /// <summary>
     /// A Win32 error code the next <see cref="Open"/> fails with, as Windows would (then cleared): how a probe checks
@@ -71,6 +107,29 @@ public sealed class RecordingShellActions : IShellActions
         _log.Add($"start {program} {WindowsCommandLine.Join(args)}".TrimEnd()); // with its arguments, so a probe can check where a terminal would start
         return new(true, false, $"TEST — would start {program} {string.Join(' ', args)}");
     }
+}
+
+/// <summary>
+/// The shell on a platform FileScape has no shell adapter for yet (Linux and macOS today; docs/porting.md): every action
+/// is refused as <see cref="ShellResult.Unsupported"/>, saying what is missing in plain words, and nothing is started.
+/// Deliberate, not a failure: a port replaces it with an adapter (xdg-open and the FileManager1 D-Bus call on Linux,
+/// <c>open</c> and <c>open -R</c> on macOS).
+/// </summary>
+public sealed class UnsupportedShellActions(string platformName) : IShellActions
+{
+    /// <summary>The platform's name as the person knows it ("Linux", "macOS"), used in every message.</summary>
+    public string PlatformName { get; } = platformName;
+
+    public ShellCapabilities Capabilities => ShellCapabilities.None;
+
+    public ShellResult Open(string path) => Refuse($"open {path}");
+
+    public ShellResult RevealInExplorer(string path) => Refuse($"show {path} in the file manager");
+
+    public ShellResult Start(string program, IReadOnlyList<string> args) => Refuse($"start {program}");
+
+    private ShellResult Refuse(string what) =>
+        new(false, false, $"FileScape cannot {what} on {PlatformName} yet: it has no {PlatformName} shell adapter (only Windows has one; see docs/porting.md).") { Unsupported = true };
 }
 
 /// <summary>

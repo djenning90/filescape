@@ -23,6 +23,9 @@ public sealed class WindowsShellActions : IShellActions
     /// <summary>Start what the person opens through the desktop shell, outside FileScape's job (set when FileScape runs in one).</summary>
     public bool OutsideJob { get; init; }
 
+    /// <summary>Open, reveal with the item selected, and start, in File Explorer's name.</summary>
+    public ShellCapabilities Capabilities => ShellCapabilities.Windows;
+
     /// <summary>"shell:" names (This PC) are not files: the existence check does not apply to them.</summary>
     private static bool IsShellName(string path) => path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase);
 
@@ -30,7 +33,7 @@ public sealed class WindowsShellActions : IShellActions
     {
         if (!OperatingSystem.IsWindows())
         {
-            return new ShellResult(false, false, "Opening files requires Windows.");
+            return new ShellResult(false, false, "Opening files requires Windows.") { Unsupported = true };
         }
 
         // PLANET-191: a folder is opened with the explicit "open" verb, never the machine's default (which may be a terminal).
@@ -72,7 +75,7 @@ public sealed class WindowsShellActions : IShellActions
     /// </summary>
     public ShellResult Start(string program, IReadOnlyList<string> args)
     {
-        if (!OperatingSystem.IsWindows()) return new ShellResult(false, false, "Starting programs requires Windows.");
+        if (!OperatingSystem.IsWindows()) return new ShellResult(false, false, "Starting programs requires Windows.") { Unsupported = true };
         if (OutsideJob && DesktopShell.TryShellExecute(program, WindowsCommandLine.Join(args), null, ShellVerbs.ForStart(), out _))
             return new ShellResult(true, false, $"Started {Path.GetFileName(program)} {WindowsCommandLine.Join(args)}");
         var info = new ShellExecuteInfo
@@ -94,7 +97,7 @@ public sealed class WindowsShellActions : IShellActions
     {
         if (!OperatingSystem.IsWindows())
         {
-            return new ShellResult(false, false, "Explorer requires Windows.");
+            return new ShellResult(false, false, "Explorer requires Windows.") { Unsupported = true };
         }
 
         // Before 2026-11-19 this was Process.Start("explorer.exe /select,...") with UseShellExecute = false: a child that
