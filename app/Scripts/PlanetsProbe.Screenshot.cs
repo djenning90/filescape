@@ -255,6 +255,7 @@ public partial class PlanetsProbe
         var text = App.ScreenshotFeedbackText;
         Check(App.ScreenshotFeedbackVisible && text.StartsWith("Screenshot saved and copied", StringComparison.Ordinal) && text.Contains(System.IO.Path.GetFileName(file), StringComparison.Ordinal),
             $"then the feedback says saved and copied, with the name: “{text}”");
+        Check(App.Hud.CaptureFeedbackLines == 1, F($"and it fits on one line ({App.Hud.CaptureFeedbackLines} lines, {App.Hud.CaptureFeedbackRect.Size.X:0}×{App.Hud.CaptureFeedbackRect.Size.Y:0} units)"));
         Check(App.LastScreenshotSize == DisplayServer.WindowGetSize(), $"the acquired size is the window's ({App.LastScreenshotSize}; window {DisplayServer.WindowGetSize()}; frozen {App.LastScreenshotFreezeMs:0.0} ms)");
         CheckClean("F12 in Planets", file, withUi, cleanRef, ("toolbar", App.Hud.TopBarRect));
         CheckClipboardHas("F12 in Planets", file);

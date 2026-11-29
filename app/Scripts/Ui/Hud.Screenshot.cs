@@ -70,6 +70,9 @@ public partial class Hud
     public Rect2 CaptureRevealRect => _captureReveal.GetGlobalRect();
     public bool CaptureRevealVisible => _captureFeedback.Visible && _captureReveal.Visible;
 
+    /// <summary>Lines the feedback's text takes now (probes: a single success fits on one line).</summary>
+    public int CaptureFeedbackLines => _captureFeedbackText.GetLineCount();
+
     /// <summary>The Settings line naming the screenshot folder, as shown (probes).</summary>
     public string ScreenshotFolderText => _screenshotFolderLabel.Text;
 
@@ -103,8 +106,12 @@ public partial class Hud
         AddBlocking(_captureFeedback);
     }
 
-    /// <summary>The feedback's text column, viewport units: room for "Screenshot saved and copied · FileScape 2026-11-29 14-03-07.123.png" on one line at 15 px.</summary>
-    private const float CaptureFeedbackTextWidth = 420f;
+    /// <summary>
+    /// The feedback's text column, viewport units: room for "Screenshot saved and copied · FileScape 2026-11-29 14-03-07.123.png"
+    /// on one line in the HUD font. 420 wrapped the file name onto a second line (seen in planets-screenshot, 2026-11-29: the
+    /// line is ≈ 470 units at UI scale 1); 520 leaves a margin for wider digits. A narrow window still narrows it (see below).
+    /// </summary>
+    private const float CaptureFeedbackTextWidth = 520f;
 
     /// <summary>Shows a capture's result (Core <see cref="CaptureLedger.TakeFeedback"/> decides when and what).</summary>
     public void ShowCaptureFeedback(CaptureFeedback f)
