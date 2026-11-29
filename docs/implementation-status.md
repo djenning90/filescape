@@ -36,7 +36,7 @@ Final candidate: (integrator fills in)
   clipboard text and put it back.
 - Core: `tools/fs.sh test-wsl-area screenshot,text,panels` at `bfae6a8` (WSL, Release): 344 passed, 0 failed, 4 skipped
   (Windows-only tests, among them the OS Pictures resolution test).
-- Curated pictures: `%LOCALAPPDATA%\FileScape\evidence\2026-11-29-screenshot\journey\` and `os\` (captures and
+- Curated pictures: `%LOCALAPPDATA%\FileScape\evidence\2026-11-29-screenshot\journey\` and `os\` (`os\`'s pictures are the final run's, matching `os-planets-chooser.log`, not the earlier `os-planets.log`; `G-after-relaunch-chosen-folder.png` is from an intermediate run; captures and
   references with the interface showing; `paint-paste.png` shows Paint's account avatar, so it stays local).
 
 ### What was built
@@ -81,9 +81,9 @@ DJ's assignment (the brief's required behaviour and its "Implementation and evid
 | Planets, Overview, one legacy view | journey | Planets, overview, telescope, Places, Classic | **Demonstrated** |
 | A changed Unicode path kept after restart | OS J then G | chosen in the app's own chooser, written by FileScape, used after a relaunch | **Demonstrated** |
 | File and clipboard failures | journey (a folder that is a file), OS F (busy) | one case each | **Demonstrated** for those; no permission, full disk or a lasting clipboard failure in the app: Unknown |
-| Closing while work is pending exits normally | worker drain 2 s | OS H: 463 ms, exit 0, every PNG decodes, 0 `.partial` | **Demonstrated** |
+| Closing while work is pending exits normally | worker drain 2 s | OS H: 463 ms, exit 0, every PNG decodes (checked), 0 `.partial` (logged) | **Demonstrated** |
 | Sample data and owned fixtures only | sample, folders under `-Out` / `--out` | logs | **Demonstrated**; one clipboard incident (below) |
-| Commit and push | local commits `72a8446`..`bfae6a8` and this reconciliation | `git log` | committed; **push: integrator** |
+| Commit and push | local commits `edbdb04`..`bfae6a8` and this reconciliation (`62d86c3`) | `git log` | committed; **push: integrator** |
 | Stage and verify a playable build; preserve running instances | `tools/fs.sh stage`; FileScape and Paint checked before every launch | staged `637440fcd2a9` | **Demonstrated**; the final candidate is the integrator's |
 | No release or tag | none made | | **Done** |
 | A checklist for every requirement | this table and requirements.md SHOT-01..13 | | **Done** |
@@ -104,7 +104,7 @@ SHOT rows (the detail and numbers are in requirements.md):
 | SHOT-10 | ledger bound 4, FIFO worker | Core; journey eight-in-a-frame; OS E | **Demonstrated** |
 | SHOT-11 | `Main.Screenshot.cs` only | run totals 28 requests, 24 accepted, 4 refused, 23 saved, 24 copied, 0 failed | **Demonstrated** |
 | SHOT-12 | `ShutdownDrain` 2 s | Core; OS H | **Demonstrated**; a drain reaching 2 s: Unknown |
-| SHOT-13 | recording clipboard and shell under `--test-shell=record` / `--automate`; the OS probe's exception | journey; OS final and 38/0 runs | Journeys **demonstrated**; the probe's exception demonstrated, **failed once** (below) |
+| SHOT-13 | recording clipboard and shell under `--test-shell=record` / `--automate`; the OS probe's exception | journey; OS final and 38/0 runs | Journeys **demonstrated**; the probe's exception provisional (restore logged, not read back; the read-back check is added but not yet run), **failed once** (below) |
 
 ### Defects found
 

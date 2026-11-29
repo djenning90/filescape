@@ -469,9 +469,16 @@ try {
       try {
         $c = Clip-Read
         $ours = @(All-Pngs | ForEach-Object { [FsShot]::BytesHash([IO.File]::ReadAllBytes($_.FullName)) })
-        if ($c.HasPng -and $ours -contains $c.PngHash) {
+        # A picture of this run: its bytes match a file under -Out, or (a run that failed after the app switched folders,
+        # 2026-11-29 incident) a FileScape "PNG" at this window's size: the run began with text or nothing on the clipboard,
+        # so a capture-sized picture there now is FileScape's, not the person's.
+        $winSize = if ($script:ShotWin) { $script:ShotWin } else { '' }
+        $sized = $c.HasPng -and $winSize -and ("$($c.W)x$($c.H)" -eq ($winSize -replace '\s', ''))
+        if ($c.HasPng -and (($ours -contains $c.PngHash) -or $sized)) {
           if ($script:ShotClipHadText) { [System.Windows.Forms.Clipboard]::SetText($script:ShotClipText) } else { [System.Windows.Forms.Clipboard]::Clear() }
-          Log "I: clipboard restored (the person's $(if ($script:ShotClipHadText) { 'text' } else { 'empty clipboard' }); it held a probe picture)"
+          # Read back: the restore is checked, not just logged.
+          $back = if ($script:ShotClipHadText) { [System.Windows.Forms.Clipboard]::ContainsText() -and [System.Windows.Forms.Clipboard]::GetText() -eq $script:ShotClipText } else { -not [System.Windows.Forms.Clipboard]::ContainsData('PNG') -and -not [System.Windows.Forms.Clipboard]::ContainsText() }
+          Check $back "I: clipboard restored to the person's $(if ($script:ShotClipHadText) { 'text' } else { 'empty clipboard' }) and read back equal (it held a probe picture$(if (-not ($ours -contains $c.PngHash)) { ', recognised by its size' }))"
         } else { Log "I: clipboard left as it is (it does not hold a picture of this run)" }
       } catch { $script:fails++; Log "FAIL OS I: the clipboard could not be restored ($($_.Exception.GetType().Name))" }
       $script:ShotClipText = $null
@@ -480,7 +487,7 @@ try {
       $c0 = Cap
       Check ($c0 -and $c0.destination.TrimEnd('\') -eq $script:ShotDir -and $c0.source -eq 'Configured') "setup: the destination is the chosen Unicode folder (source=$($c0.source))"
       Check (-not (Test-Path -LiteralPath $script:ShotDir)) "setup: the folder does not exist before the first capture (made lazily)"
-      $win = $c0.windowSize
+      $win = $c0.windowSize; $script:ShotWin = $win
 
       # B. Real F12 in Planets.
       $acc = [int]$c0.accepted
