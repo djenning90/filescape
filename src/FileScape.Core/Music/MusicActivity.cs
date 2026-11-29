@@ -1,6 +1,8 @@
 using FileScape.Core.Planets;
+using FileScape.Synth;
+using FileScape.Synth.Scores;
 
-namespace FileScape.Core.Audio;
+namespace FileScape.Core.Music;
 
 /// <summary>
 /// What the player is doing, for the music (AD-79, AD-85): the app describes each frame (<see cref="Moment"/>: in the
@@ -74,12 +76,14 @@ public sealed class MusicActivity
 
     /// <summary>
     /// The piece an activity plays at a place (AD-79's first question, AD-85's answer): the overlook and the telescope the
-    /// Lydian overlook; the overview Star Chart Dorian; a world its own arrangement (null: <see cref="SkySynth.IdentityOf"/>).
+    /// Lydian overlook; the overview Star Chart Dorian; a world its own arrangement (null: <see cref="WorldMusic.IdentityOf"/>).
+    /// The pieces do not depend on the place today (the synth's <see cref="SkySynth.PieceFor"/> takes the identity only);
+    /// the place stays in the question because it is AD-79's.
     /// </summary>
     public static ExperiencePiece? PieceFor(MusicExperience activity, PlanetTheme theme, WorldCharacter place) => activity switch
     {
-        MusicExperience.Overlook => SkySynth.PieceFor(MusicIdentity.Overlook, theme, place),
-        MusicExperience.Overview => SkySynth.PieceFor(MusicIdentity.Overview, theme, place),
+        MusicExperience.Overlook => SkySynth.PieceFor(MusicIdentity.Overlook),
+        MusicExperience.Overview => SkySynth.PieceFor(MusicIdentity.Overview),
         _ => null,
     };
 }

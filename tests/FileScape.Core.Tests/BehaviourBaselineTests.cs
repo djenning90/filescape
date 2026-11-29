@@ -2,9 +2,9 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using FileScape.Core.Audio;
 using FileScape.Core.Layout;
 using FileScape.Core.Model;
+using FileScape.Core.Music;
 using FileScape.Core.Places;
 using FileScape.Core.Planets;
 using FileScape.Core.Units;
@@ -111,7 +111,7 @@ public class BehaviourBaselineTests
         // The music: one hash per identity, with cues, so any change to the audio maths shows.
         foreach (var c in new[] { new WorldCharacter(WorldKind.Hub, 0, 0, -1), new WorldCharacter(WorldKind.WindowsRoot, 0, 0, -1), new WorldCharacter(WorldKind.WslRoot, 0, 0, -1), new WorldCharacter(WorldKind.Repository, 2, 0, 5), new WorldCharacter(WorldKind.Folder, 3, 2, -1), new WorldCharacter(WorldKind.Folder, 7, 4, 5) })
         {
-            var synth = new SkySynth(seed: 7, theme: PlanetTheme.Library, character: c);
+            var synth = WorldMusic.NewSynth(seed: 7, PlanetTheme.Library, c); // the synth through FileScape's mapping, as the app plays it
             synth.SetWorld(PlanetTheme.Library, c, 1);
             var buf = new float[4410 * 2];
             using var sha = SHA256.Create();

@@ -1,11 +1,12 @@
-using FileScape.Core.Audio;
+using FileScape.Synth;
+using FileScape.Synth.Compositions;
 
 namespace FileScape.App;
 
 /// <summary>
 /// <c>--automate=planets-starter-music --root=sample --vis=planets</c> (AD-95, PLANET-171): the Starter Sky's chosen music
 /// in the running game, and a revisit — the wiring and the playback; the choices, the switch on the next beat, the return at
-/// a phrase and the loudness are Core's (SkySynthStarterThemeTests). The theme is <c>FILESCAPE_STARTER_MUSIC</c> (a
+/// a phrase and the loudness are the synth's own tests' (SkySynthStarterThemeTests, upstream in FileScape Synth). The theme is <c>FILESCAPE_STARTER_MUSIC</c> (a
 /// <see cref="StarterTheme"/> name: Classic, Revised, AuroraDrift, Homecoming) or else the game's default; it is applied
 /// through the preferences, the path Settings → Music takes (automation saves nothing). Then: the Starter Sky's music
 /// plays that theme's piece; a stay; Ctrl+L to the Lantern Workshop (its own music); a short stay; Backspace home, where the

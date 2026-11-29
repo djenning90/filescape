@@ -14,4 +14,10 @@
   <ItemGroup>
     <ProjectReference Include="..\src\FileScape.Core\FileScape.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The synth's Godot playback node (SkyAudio derives from it), from the vendored snapshot
+         (external/filescape-synth/PROVENANCE.md). Godot C# nodes compile inside the Godot project, so the source is
+         compiled in here; the synth library itself comes through FileScape.Core's reference. -->
+    <Compile Include="..\external\filescape-synth\godot\SynthPlayer.cs" Link="Synth\SynthPlayer.cs" />
+  </ItemGroup>
 </Project>

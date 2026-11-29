@@ -1,4 +1,5 @@
-using FileScape.Core.Audio;
+using FileScape.Core.Music;
+using FileScape.Synth;
 using Godot;
 
 namespace FileScape.App.Planets;

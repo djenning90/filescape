@@ -1,5 +1,5 @@
 using System.Globalization;
-using FileScape.Core.Audio;
+using FileScape.Synth.Compositions;
 using FileScape.Core.Interaction;
 using FileScape.Core.Units;
 using Godot;

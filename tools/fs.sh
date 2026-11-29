@@ -78,7 +78,7 @@ check_base() {
 
 verify_build() {
   local d="$1" data="$1/data_FileScape.App_windows_x86_64" f
-  for f in "$d/FileScape.exe" "$d/FileScape.console.exe" "$data/FileScape.App.dll" "$data/FileScape.Core.dll" "$data/GodotSharp.dll" \
+  for f in "$d/FileScape.exe" "$d/FileScape.console.exe" "$data/FileScape.App.dll" "$data/FileScape.Core.dll" "$data/FileScape.Synth.dll" "$data/GodotSharp.dll" \
            "$data/FileScape.App.runtimeconfig.json" "$data/FileScape.App.deps.json" "$data/System.Private.CoreLib.dll"; do
     [[ -s "$f" ]] || { echo "fs.sh: missing or empty: $f" >&2; return 1; }
   done

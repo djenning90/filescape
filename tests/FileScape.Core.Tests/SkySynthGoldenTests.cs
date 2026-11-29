@@ -3,8 +3,12 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using FileScape.Core.Audio;
+using FileScape.Core.Music;
 using FileScape.Core.Planets;
+using FileScape.Synth;
+using FileScape.Synth.Compositions;
+using FileScape.Synth.Scores;
+using FileScape.Synth.Theory;
 using static FileScape.Core.Tests.SkySynthKit;
 using Xunit.Abstractions;
 
@@ -40,16 +44,16 @@ public sealed class SkySynthGoldenFactAttribute : FactAttribute
 /// <para>File format: lines starting with <c>#</c> are the header (format, commit, SDK, runtime, OS) and differ between
 /// runs by design; every other line is <c>label value…</c> with a label free of spaces. Compare two runs with
 /// <c>diff &lt;(grep -v '^#' before.txt) &lt;(grep -v '^#' after.txt)</c>. The comparison is exact and per OS: the
-/// maths library differs between Linux and Windows in the last bits (see the two hashes in
-/// <c>SkySynthTests.Drama.cs</c>), so compare a WSL run with a WSL run and a Windows run with a Windows run, on the same
+/// maths library differs between Linux and Windows in the last bits (see the two hashes in the synth
+/// repository's <c>SkySynthTests.Drama.cs</c>), so compare a WSL run with a WSL run and a Windows run with a Windows run, on the same
 /// SDK (the header names it).</para>
 /// <para>How to run: <c>SKYSYNTH_GOLDEN_OUT=/tmp/golden.txt tools/fs.sh test-wsl --filter
 /// "FullyQualifiedName~SkySynthGoldenTests"</c>, and on Windows the same with <c>tools/fs.sh test</c> and
 /// <c>WSLENV=SKYSYNTH_GOLDEN_OUT/p</c> (so the path is translated). <c>SKYSYNTH_GOLDEN_COMMIT</c> and
 /// <c>SKYSYNTH_GOLDEN_SDK</c> override the header's commit and SDK when the test cannot ask git or dotnet itself.</para>
 /// <para>What a change must preserve: a scenario's label and its script, call for call, frame for frame, are the baseline;
-/// after the extraction the same table runs through the FileScape mapping (PlanetTheme and WorldCharacter → the library's
-/// place), so one file compares like with like. Add scenarios at the end of a section; never change an existing one's
+/// since the extraction the same table runs through FileScape's mapping (<see cref="WorldMusic"/>: PlanetTheme and
+/// WorldCharacter → the library's place), so the file captured before it and the file written now compare like with like. Add scenarios at the end of a section; never change an existing one's
 /// script without recapturing the "before" file on the baseline commit. Scenarios run in parallel, each on its own synth:
 /// nothing here may share mutable state.</para>
 /// </summary>
@@ -86,7 +90,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
     /// <summary>
     /// One scenario's run: renders its synth in <see cref="StepFrames"/> chunks into a running SHA-256 of the raw float
     /// bytes, records the melody notes, and collects text values. The helpers (<see cref="Walk"/>, <see cref="Flight"/>,
-    /// <see cref="Travel"/>) are the app's scripts as <see cref="SkySynthKit.Route"/> plays them.
+    /// <see cref="Travel"/>) are the app's scripts as the synth tests' <c>Route</c> (FileScape 3ea5e63) plays them.
     /// </summary>
     private sealed class Take
     {
@@ -172,7 +176,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
             Play(flightSeconds, now => S.Fly((float)(now / flightSeconds)));
             S.Fly(1);
             S.Land(8);
-            S.SetWorld(theme, character, visits, score ?? SkySynth.IdentityOf(character));
+            S.SetWorld(theme, character, visits, score ?? WorldMusic.IdentityOf(character));
             S.Arrive();
         }
 
@@ -223,7 +227,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
             "frames=" + s.FramesRendered,
             "identity=" + s.Identity,
             "playing=" + Try(() => s.PlayingIdentity.ToString()),
-            "palette=" + Try(() => s.PlayingTheme.ToString()),
+            "palette=" + Try(() => s.PlayingPalette.ToString()),
             "key=" + Try(() => Key(s.Key)),
             "playingkey=" + Try(() => Key(s.PlayingKey)),
             "experience=" + s.Experience,
@@ -247,13 +251,17 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
     private static SkySynth Cueing(int seed = 7, PlanetTheme theme = PlanetTheme.Library, WorldCharacter? c = null)
     {
         var place = c ?? Band(2);
-        var s = new SkySynth(seed, theme, Rate, place);
+        var s = WorldMusic.NewSynth(seed, theme, place, Rate);
         s.SetWorld(theme, place, 1);
         return s;
     }
 
-    private static SkySynth Game(int seed, PlanetTheme theme, WorldCharacter start) =>
-        new(seed, theme, Rate, start) { MinimumDwell = SkySynth.GameMinimumDwell };
+    private static SkySynth Game(int seed, PlanetTheme theme, WorldCharacter start)
+    {
+        var s = WorldMusic.NewSynth(seed, theme, start, Rate);
+        s.MinimumDwell = WorldMusic.GameMinimumDwell;
+        return s;
+    }
 
     /// <summary>A cue scenario on the cue base: a second of music, the cue, three seconds after.</summary>
     private static Scenario Cue(string name, Action<SkySynth> cue, PlanetTheme theme = PlanetTheme.Library, WorldCharacter? c = null) =>
@@ -275,7 +283,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
                 for (var v = 1; v <= 3; v++)
                 {
                     var (p, i, visits) = (palette, id, v);
-                    yield return new($"steady/{p}/{i}/v{visits}", () => new SkySynth(66, p, Rate, CharacterOf(i)), t =>
+                    yield return new($"steady/{p}/{i}/v{visits}", () => WorldMusic.NewSynth(66, p, CharacterOf(i), Rate), t =>
                     {
                         t.S.SetWorld(p, CharacterOf(i), visits, i);
                         t.Play(SteadySeconds);
@@ -285,29 +293,29 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         }
 
         // 2. Other places through IdentityOf (the world key's packing: worktree, echo, repository id), and the constructor
-        //    alone, SetTheme and the defaults.
+        //    alone, SetTheme (now SetPalette with the theme's palette) and the defaults.
         foreach (var palette in new[] { PlanetTheme.Hearth, PlanetTheme.Library })
         {
             foreach (var c in ExtraPlaces)
             {
                 var (p, place) = (palette, c);
-                yield return new($"place/{p}/{Place(place)}/v1", () => new SkySynth(21, p, Rate, place), t =>
+                yield return new($"place/{p}/{Place(place)}/v1", () => WorldMusic.NewSynth(21, p, place, Rate), t =>
                 {
                     t.S.SetWorld(p, place, 1);
                     t.Play(SteadySeconds);
                 });
-                yield return new($"ctor/{p}/{Place(place)}", () => new SkySynth(21, p, Rate, place), t => t.Play(6));
+                yield return new($"ctor/{p}/{Place(place)}", () => WorldMusic.NewSynth(21, p, place, Rate), t => t.Play(6));
             }
         }
 
         yield return new("ctor/default", () => new SkySynth(), t => t.Play(6));
         yield return new("ctor/seed2", () => new SkySynth(seed: 2), t => t.Play(6));
-        yield return new("ctor/rate48000", () => new SkySynth(3, PlanetTheme.Chime, 48000, Band(1)), t => t.Play(4));
-        yield return new("ctor/rate8000", () => new SkySynth(3, PlanetTheme.Chime, LowRate, Band(1)), t => t.Play(4));
+        yield return new("ctor/rate48000", () => WorldMusic.NewSynth(3, PlanetTheme.Chime, Band(1), 48000), t => t.Play(4));
+        yield return new("ctor/rate8000", () => WorldMusic.NewSynth(3, PlanetTheme.Chime, Band(1), LowRate), t => t.Play(4));
         yield return new("settheme/Library-to-Meadow", () => Cueing(9), t =>
         {
             t.Play(2);
-            t.S.SetTheme(PlanetTheme.Meadow);
+            t.S.SetPalette(WorldMusic.PaletteOf(PlanetTheme.Meadow));
             t.Play(4);
         });
 
@@ -437,7 +445,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         foreach (var dwell in new[] { true, false })
         {
             var game = dwell;
-            yield return new($"dwell/{(game ? "game" : "none")}/quick-hops", () => game ? Game(7, PlanetTheme.Hearth, Hub) : new SkySynth(7, PlanetTheme.Hearth, Rate, Hub), t =>
+            yield return new($"dwell/{(game ? "game" : "none")}/quick-hops", () => game ? Game(7, PlanetTheme.Hearth, Hub) : WorldMusic.NewSynth(7, PlanetTheme.Hearth, Hub, Rate), t =>
             {
                 t.Play(1);
                 t.S.SetWorld(PlanetTheme.Library, Band(1), 1);
@@ -478,7 +486,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
             t.S.Arrive();
             t.Play(4);
         }, Notes: true);
-        yield return new("memory/forgotten", () => new SkySynth(11, PlanetTheme.Library, Rate, Band(1)), t =>
+        yield return new("memory/forgotten", () => WorldMusic.NewSynth(11, PlanetTheme.Library, Band(1), Rate), t =>
         {
             t.S.SetWorld(PlanetTheme.Library, Band(1), 1);
             t.Play(3);
@@ -635,7 +643,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         foreach (var score in new MusicIdentity?[] { null, MusicIdentity.Abyss })
         {
             var sc = score;
-            yield return new($"hazard/route/{(sc?.ToString() ?? "Hazard")}", () => new SkySynth(seed: 2026, PlanetTheme.Meadow, Rate, Band(1)), t =>
+            yield return new($"hazard/route/{(sc?.ToString() ?? "Hazard")}", () => WorldMusic.NewSynth(2026, PlanetTheme.Meadow, Band(1), Rate), t =>
             {
                 // SkySynthTests.Drama's HazardRoute: walk, fly to the hazard world, walk, the warning rises, the fall, the return.
                 t.Walk(1.0);
@@ -656,7 +664,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         foreach (var id in SkySynth.WorldIdentities)
         {
             var target = id;
-            yield return new($"flight/to-{target}", () => new SkySynth(2026, PlanetTheme.Meadow, Rate, Band(1)), t =>
+            yield return new($"flight/to-{target}", () => WorldMusic.NewSynth(2026, PlanetTheme.Meadow, Band(1), Rate), t =>
             {
                 t.S.SetWorld(PlanetTheme.Meadow, Band(1), 1);
                 t.Walk(1);
@@ -665,14 +673,14 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
             }, Notes: target == MusicIdentity.Trails);
         }
 
-        yield return new("flight/travel-to-repository", () => new SkySynth(2026, PlanetTheme.Meadow, Rate, Band(1)), t =>
+        yield return new("flight/travel-to-repository", () => WorldMusic.NewSynth(2026, PlanetTheme.Meadow, Band(1), Rate), t =>
         {
             t.S.SetWorld(PlanetTheme.Meadow, Band(1), 1);
             t.Walk(1);
             t.Travel(PlanetTheme.Workshop, Repo, 1);
             t.Walk(5);
         });
-        yield return new("flight/long-build-to-Trails", () => new SkySynth(2026, PlanetTheme.Meadow, Rate, Band(1)), t =>
+        yield return new("flight/long-build-to-Trails", () => WorldMusic.NewSynth(2026, PlanetTheme.Meadow, Band(1), Rate), t =>
         {
             t.S.SetWorld(PlanetTheme.Meadow, Band(1), 1);
             t.Walk(1);
@@ -768,7 +776,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         foreach (var c in new[] { new WorldCharacter(WorldKind.Hub, 0, 0, -1), new WorldCharacter(WorldKind.WindowsRoot, 0, 0, -1), new WorldCharacter(WorldKind.WslRoot, 0, 0, -1), new WorldCharacter(WorldKind.Repository, 2, 0, 5), new WorldCharacter(WorldKind.Folder, 3, 2, -1), new WorldCharacter(WorldKind.Folder, 7, 4, 5) })
         {
             var place = c;
-            yield return new($"baseline/{place.Kind}-{place.Band}", () => new SkySynth(seed: 7, theme: PlanetTheme.Library, character: place), t =>
+            yield return new($"baseline/{place.Kind}-{place.Band}", () => WorldMusic.NewSynth(7, PlanetTheme.Library, place), t =>
             {
                 t.S.SetWorld(PlanetTheme.Library, place, 1);
                 var buf = new float[4410 * 2];
@@ -829,7 +837,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         foreach (var id in Enum.GetValues<MusicIdentity>())
         {
             var i = id;
-            yield return new($"align/{i}", () => new SkySynth(66, PlanetTheme.Library, Rate, CharacterOf(i)), t =>
+            yield return new($"align/{i}", () => WorldMusic.NewSynth(66, PlanetTheme.Library, CharacterOf(i), Rate), t =>
             {
                 t.S.SetWorld(PlanetTheme.Library, CharacterOf(i), 1, i);
                 foreach (var at in new[] { 0.37, 2.71 })
@@ -863,7 +871,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
             for (var v = 1; v <= 3; v++)
             {
                 var (i, visits) = (id, v);
-                yield return new($"cycle/Library/{i}/v{visits}", () => new SkySynth(66, PlanetTheme.Library, Rate, CharacterOf(i)), t =>
+                yield return new($"cycle/Library/{i}/v{visits}", () => WorldMusic.NewSynth(66, PlanetTheme.Library, CharacterOf(i), Rate), t =>
                 {
                     t.S.SetWorld(PlanetTheme.Library, CharacterOf(i), visits, i);
                     t.Play(SkySynth.CycleBars * 16 * ThemeFramesPerSixteenth(i) / Rate + 2);
@@ -874,7 +882,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         foreach (var c in new[] { Repo, Worktree })
         {
             var place = c;
-            yield return new($"cycle/Workshop/{Place(place)}/v1", () => new SkySynth(66, PlanetTheme.Workshop, Rate, place), t =>
+            yield return new($"cycle/Workshop/{Place(place)}/v1", () => WorldMusic.NewSynth(66, PlanetTheme.Workshop, place, Rate), t =>
             {
                 t.S.SetWorld(PlanetTheme.Workshop, place, 1);
                 t.Play(SkySynth.CycleBars * 16 * ThemeFramesPerSixteenth(MusicIdentity.Repository) / Rate + 2);
@@ -887,13 +895,13 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
     {
         foreach (var palette in Enum.GetValues<PlanetTheme>())
         {
-            yield return $"static/key/{palette} {Key(SkySynth.KeyFor(palette))}";
+            yield return $"static/key/{palette} {Key(SkySynth.KeyFor(WorldMusic.PaletteOf(palette)))}";
             foreach (var c in KeyPlaces)
             {
-                yield return $"static/key/{palette}/{Place(c)} {Key(SkySynth.KeyFor(palette, c))} identity={SkySynth.IdentityOf(c)}";
+                yield return $"static/key/{palette}/{Place(c)} {Key(WorldMusic.KeyFor(palette, c))} identity={WorldMusic.IdentityOf(c)}";
                 foreach (var id in new[] { MusicIdentity.Overlook, MusicIdentity.Overview })
                 {
-                    yield return $"static/experience/{palette}/{Place(c)}/{id} mode={SkySynth.ExperienceModeFor(id, palette, c)} piece={SkySynth.PieceFor(id, palette, c)?.Name ?? "-"}";
+                    yield return $"static/experience/{palette}/{Place(c)}/{id} mode={SkySynth.ExperienceModeFor(id)} piece={SkySynth.PieceFor(id)?.Name ?? "-"}";
                 }
             }
         }
@@ -911,7 +919,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
 
         yield return $"static/starter-default {StarterThemes.GameDefault}";
         yield return $"static/theme-melody {string.Join(',', SkySynth.ThemeMelody.Select(n => $"{n.StartSixteenths}:{n.LengthSixteenths}:{n.Degree}"))}";
-        yield return $"static/constants rate={SkySynth.DefaultSampleRateHz} cycle={SkySynth.CycleBars} theme={SkySynth.ThemeLengthBars} voices={SkySynth.MaxVoices} music={SkySynth.MaxMusicVoices} remembered={SkySynth.RememberedWorlds} dwell={SkySynth.GameMinimumDwell.Ticks} phrase={SkySynth.DwellPhraseBars} crossfade={SkySynth.ThemeCrossfade.Ticks}";
+        yield return $"static/constants rate={SkySynth.DefaultSampleRateHz} cycle={SkySynth.CycleBars} theme={SkySynth.ThemeLengthBars} voices={SkySynth.MaxVoices} music={SkySynth.MaxMusicVoices} remembered={SkySynth.RememberedWorlds} dwell={WorldMusic.GameMinimumDwell.Ticks} phrase={SkySynth.DwellPhraseBars} crossfade={SkySynth.ThemeCrossfade.Ticks}";
     }
 
     // ------------------------------------------------------------------ the fact

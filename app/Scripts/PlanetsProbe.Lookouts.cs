@@ -154,7 +154,7 @@ public partial class PlanetsProbe
         Check(P.TelescopeAimErrorDegrees is >= 0 and < 4f, F($"the view has swung onto it ({P.TelescopeAimErrorDegrees:0.0}° off its centre) through a narrower lens ({P.Camera.Fov:0.#}°)"));
         Check(P.Camera.Fov < 50f && !P.Avatar.Visible, F($"the eye at the eyepiece: lens {P.Camera.Fov:0.#}° (walking 62°), the traveller out of the view"));
         Check(App.Selection.Selected == first, "the framed world is the selection (its card shows it)");
-        Check(P.MusicExperience == Core.Audio.MusicExperience.Overlook, "the Lydian overlook plays on through the telescope");
+        Check(P.MusicExperience == Synth.MusicExperience.Overlook, "the Lydian overlook plays on through the telescope");
         await Shot("lookouts-telescope-view");
         if (P.TelescopeTargetCount > 1)
         {
