@@ -15,7 +15,7 @@ namespace FileScape.App.Ui;
 /// the HUD's own clock after <see cref="CaptureFeedbackSeconds"/> (a partial or failed result stays
 /// <see cref="CaptureProblemSeconds"/>, since its reason is a sentence to read).
 /// </para>
-/// Preserve: the button is one icon wide, takes no keyboard focus (a focused toolbar button blocks later shortcuts) and its
+/// Preserve: the button is one icon wide (a drawn camera, Visual.HudIcons), takes no keyboard focus (a focused toolbar button blocks later shortcuts) and its
 /// tooltip names F12; the folder is shown in a plain Label (a path is literal text, never markup); the feedback panel is in
 /// <see cref="BlockingRects"/> while shown, so its clicks reach the GUI and not the world.
 /// </summary>
@@ -89,7 +89,20 @@ public partial class Hud
     private void BuildScreenshot(HBoxContainer topRow)
     {
         // An icon alone: the top bar is already full at 125 % UI scale (the sound button's note), and a camera reads at a glance.
-        _screenshotButton = MakeButton("📷", () => ScreenshotRequested?.Invoke(), ScreenshotTooltip);
+        // A drawn camera (Visual.HudIcons, A1), not the 📷 emoji, which rendered as a small ambiguous glyph through the font fallback.
+        _screenshotButton = MakeButton("", () => ScreenshotRequested?.Invoke(), ScreenshotTooltip);
+        _screenshotButton.Icon = Visual.HudIcons.Camera;
+        _screenshotButton.ExpandIcon = false;
+        _screenshotButton.IconAlignment = HorizontalAlignment.Center;
+        _screenshotButton.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps; // a 72 px texture drawn at ~20 units
+        _screenshotButton.AddThemeConstantOverride("icon_max_width", CameraIconUnits);
+        // The white silhouette takes the button's text colours, as a text button's label would.
+        _screenshotButton.AddThemeColorOverride("icon_normal_color", CameraIconColor);
+        _screenshotButton.AddThemeColorOverride("icon_focus_color", CameraIconColor);
+        _screenshotButton.AddThemeColorOverride("icon_hover_color", Colors.White);
+        _screenshotButton.AddThemeColorOverride("icon_pressed_color", Colors.White);
+        _screenshotButton.AddThemeColorOverride("icon_hover_pressed_color", Colors.White);
+        _screenshotButton.AccessibilityName = "Screenshot (F12)";
         topRow.AddChild(_screenshotButton);
 
         _captureFeedback = new PanelContainer { Visible = false };
@@ -114,6 +127,16 @@ public partial class Hud
         row.AddChild(_captureReveal);
         AddBlocking(_captureFeedback);
     }
+
+    /// <summary>
+    /// The camera icon's drawn width, viewport units: 20 is a little taller than the toolbar's 15 px text, so it reads as
+    /// clearly as the labels beside it, and with the button's 8-unit padding the button is ≈ 36 units wide — narrower than
+    /// the emoji it replaces (≈ 45), so the top bar gains room (the fit at 1600×900 UI 1.25 had 5 px spare).
+    /// </summary>
+    private const int CameraIconUnits = 20;
+
+    /// <summary>The camera icon's resting colour: the buttons' text colour (BuildTheme), so it sits with the labels.</summary>
+    private static readonly Color CameraIconColor = new(0.86f, 0.9f, 1f);
 
     /// <summary>
     /// The feedback's text column, viewport units: room for "Screenshot saved and copied · FileScape 2026-11-29 14-03-07.123.png"

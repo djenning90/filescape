@@ -17,7 +17,8 @@ namespace FileScape.App.Ui;
 /// <para>
 /// Partial files: Hud.Places (place bar, Destinations, gate chip, notes), Hud.Project (the project card),
 /// Hud.Settings (the settings panel), Hud.World (the Locations dialog and go-to-path), Hud.Sound (the sound button),
-/// Hud.Screenshot (the camera button, the capture feedback and the Settings section for the screenshot folder).
+/// Hud.Screenshot (the camera button, the capture feedback and the Settings section for the screenshot folder), Hud.Closing
+/// (the overlay while closing waits for screenshots being saved).
 /// </para>
 /// </summary>
 public partial class Hud : CanvasLayer
@@ -162,10 +163,18 @@ public partial class Hud : CanvasLayer
         theme.SetColor("font_disabled_color", "Button", new Color(0.45f, 0.5f, 0.6f));
         theme.SetColor("font_color", "Label", new Color(0.86f, 0.9f, 1f));
         theme.SetColor("default_color", "RichTextLabel", new Color(0.86f, 0.9f, 1f));
+        // Tooltips (A1, 2026-11-29): Godot's default TooltipPanel is a translucent dark box that bright scenery read through;
+        // the popup is a child of the hovered control, so it takes this theme. Opaque, bordered like a panel, a little larger text.
+        theme.SetStylebox("panel", "TooltipPanel", Panel(new Color(0.035f, 0.045f, 0.075f, 0.97f), new Color(0.4f, 0.55f, 0.9f, 0.6f), 5, 10, 6));
+        theme.SetColor("font_color", "TooltipLabel", new Color(0.92f, 0.95f, 1f));
+        theme.SetFontSize("font_size", "TooltipLabel", TooltipFontPixels);
         theme.SetStylebox("background", "ProgressBar", Panel(new Color(0.08f, 0.1f, 0.16f, 1f), new Color(0, 0, 0, 0), 3, 0, 0));
         theme.SetStylebox("fill", "ProgressBar", Panel(new Color(0.3f, 0.6f, 1f, 1f), new Color(0, 0, 0, 0), 3, 0, 0));
         return theme;
     }
+
+    /// <summary>Tooltip text size, pixels (viewport units): one step under the 15 px body, so the longer tooltips stay compact boxes (A1; legibility comes from the opaque panel and the light text).</summary>
+    private const int TooltipFontPixels = 14;
 
     /// <summary>A flat rounded panel style: 1 px border when <paramref name="border"/> is visible; corner radius and padding in viewport units.</summary>
     private static StyleBoxFlat Panel(Color bg, Color border, int radius = 7, int padX = 12, int padY = 9)
