@@ -187,6 +187,9 @@ public partial class Main : Node3D
     /// </summary>
     public override void _Ready()
     {
+        // SHOT-12 (A4): the window's close request no longer quits by itself, so closing can wait (bounded, visibly) for
+        // screenshots still being saved; _Notification quits.
+        GetTree().AutoAcceptQuit = false;
         ConsoleLaunch.Detect();
         InputBindings.Register();
         var args = CommandLine.Parse(OS.GetCmdlineUserArgs());
@@ -362,12 +365,21 @@ public partial class Main : Node3D
     /// (the explorer's coordinator stops before its next unit of work), and never waits for outstanding filesystem
     /// calls: listings in flight run on background threads and are abandoned, so a stalled share cannot hold the exit.
     /// </summary>
-    private void BeginShutdown(string why)
+    /// <para>
+    /// The window's close (<paramref name="mayWait"/>, A4 2026-11-29) does not block: with screenshots still being saved the
+    /// frame loop keeps drawing a "Saving N screenshots…" overlay for a bounded time (Main.Screenshot.cs,
+    /// <see cref="StartClosingWait"/>), and the exit is reported and the tree quit when that ends. Every other quit keeps
+    /// the synchronous bounded drain. <see cref="ConsoleLaunch.ReportExit"/> fires exactly once on either path
+    /// (<see cref="ReportExitOnce"/>).
+    /// </para>
+    private void BeginShutdown(string why, bool mayWait = false)
     {
         if (_closing) return;
         _closing = true;
+        _exitWhy = why;
+        _exitCode = why == "window closed" ? 0 : -1;
         FrameDiag.Stop(); // PLANET-179: the per-frame CSV is complete up to here
-        var sw = System.Diagnostics.Stopwatch.StartNew();
+        _shutdownClock.Restart();
         var progress = _session?.Snapshot();
         _session?.Dispose();
         if (progress is { } p)
@@ -375,9 +387,26 @@ public partial class Main : Node3D
             GD.Print($"[exit] scanning cancelled ({p.State}, {p.PendingDirectories} folders pending{(p.CurrentPath != null ? $", abandoned listing of {p.CurrentPath}" : "")})");
         }
 
+        if (mayWait && StartClosingWait()) return; // SHOT-12 (Main.Screenshot.cs): ClosingFrame finishes the close
         ShutdownScreenshots(); // SHOT-12 (Main.Screenshot.cs): a bounded drain of captures being saved
-        ConsoleLaunch.ReportExit(why == "window closed" ? 0 : -1, why, sw.Elapsed);
+        ReportExitOnce();
     }
+
+    private string _exitWhy = "quit";
+    private int _exitCode = -1;
+    private bool _exitReported;
+    private readonly System.Diagnostics.Stopwatch _shutdownClock = new();
+
+    /// <summary>The last line FileScape writes (<see cref="ConsoleLaunch.ReportExit"/>), once, whichever path the close took.</summary>
+    private void ReportExitOnce()
+    {
+        if (_exitReported) return;
+        _exitReported = true;
+        ConsoleLaunch.ReportExit(_exitCode, _exitWhy, _shutdownClock.Elapsed);
+    }
+
+    /// <summary>The exit has been reported (probes: once a close has finished).</summary>
+    public bool ExitReported => _exitReported;
 
     /// <summary>SHUT-01 instrument: enters a state and stays there, for an outside close-and-time probe.</summary>
     private void EnterTestHold(string hold)
@@ -649,7 +678,12 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         if (!_shotFrozen) _gameClock.Advance(delta); // SHOT-03: a capture's frame is the same moment as the frame before it
-        if (_closing) return; // SHUT-01: no new work once closing has begun
+        if (_closing)
+        {
+            ClosingFrame(); // SHOT-12 (Main.Screenshot.cs): the bounded wait for screenshots being saved, if any
+            return; // SHUT-01: no new work once closing has begun
+        }
+
         if (_experimentOnly) return;
         ScreenshotFrame(); // Main.Screenshot.cs: replay, outcomes and feedback, a burst's next capture, the frame timeout
         if (_shotFrozen)
@@ -2017,10 +2051,21 @@ public partial class Main : Node3D
     {
         if (what == NotificationWMCloseRequest)
         {
-            BeginShutdown("window closed");
+            // AutoAcceptQuit is off (_Ready), so quitting is ours: at once, unless screenshots are still being saved (then
+            // ClosingFrame quits when they are, or when time runs out); a second close while waiting quits at once.
+            if (ClosingWaitActive)
+            {
+                CloseNow("the window was closed again");
+                return;
+            }
+
+            BeginShutdown("window closed", mayWait: true);
+            if (!ClosingWaitActive) GetTree().Quit(_exitCode);
         }
         else if (what == NotificationPredelete)
         {
+            // A quit from elsewhere during the closing wait: finish it with the ordinary synchronous bound.
+            if (ClosingWaitActive) FinishCloseOnPredelete();
             BeginShutdown("quit");
         }
         else if (what is (int)NotificationApplicationFocusOut or (int)NotificationWMWindowFocusOut)

@@ -35,9 +35,15 @@ namespace FileScape.App;
 /// under <c>&lt;--out&gt;\screenshots</c> (Godot's user-data folder without <c>--out</c>). "Show in folder" uses this service's own shell, never the session's mock one (the
 /// files are real even on sample data).
 /// </para>
+/// <para>
+/// Closing (SHOT-12, A4 2026-11-29): the window's close with captures still being saved starts a frame-driven, bounded wait
+/// (<see cref="StartClosingWait"/>, <see cref="ClosingFrame"/>, Core <see cref="ClosingDrain"/>) with a visible overlay and
+/// "Close now"; the worker finishes the rest in its closing mode. Other quits keep the synchronous
+/// <see cref="ScreenshotWorker.ShutdownDrain"/>.
+/// </para>
 /// Preserve: music is never paused (nothing here touches audio; SkyAudio has its own thread); the freeze lasts one draw;
 /// every accepted request ends in exactly one ledger outcome; nothing here waits on the disk or the clipboard except the
-/// bounded drain when closing (<see cref="ScreenshotWorker.ShutdownDrain"/>).
+/// bounded drains when closing; nothing says a picture was saved unless the worker's outcome does.
 /// </summary>
 public partial class Main
 {
@@ -162,6 +168,7 @@ public partial class Main
         _hud.CaptureRevealRequested += path => ReportShell(_shotShell.RevealInExplorer(path));
         _hud.ScreenshotFolderChooseRequested += ChooseScreenshotFolder;
         _hud.ScreenshotFolderShowRequested += ShowScreenshotFolder;
+        _hud.CloseNowRequested += () => CloseNow("Close now");
     }
 
     /// <summary>
@@ -489,14 +496,25 @@ public partial class Main
     }
 
     /// <summary>
-    /// SHOT-12, from BeginShutdown: a capture holding the frame is put back, queued ones end as not taken, and the worker gets
-    /// <see cref="ScreenshotWorker.ShutdownDrain"/> to finish; after that the process exits anyway (at most a .partial is left).
+    /// SHOT-12, from BeginShutdown: a capture holding the frame is put back, queued requests end as not taken (they have no
+    /// pixels yet) and no buffered input is replayed. Whatever the worker already holds is accepted work, finished by the
+    /// closing wait or the bounded drain.
     /// </summary>
-    private void ShutdownScreenshots()
+    private void StopCapturing()
     {
         if (_shotAcquiring != 0) EndAcquire(null, 0, 0, "FileScape is closing");
         while (_shotQueue.TryDequeue(out var seq)) _shots.AcquireFailed(seq, "FileScape is closing");
         _shotReplay.Clear();
+    }
+
+    /// <summary>
+    /// SHOT-12 for every quit but the window's close (a probe's or automation's quit, the tree going away): the worker gets
+    /// <see cref="ScreenshotWorker.ShutdownDrain"/> to finish, synchronously; after that the process exits anyway (at most a
+    /// .partial is left).
+    /// </summary>
+    private void ShutdownScreenshots()
+    {
+        StopCapturing();
         if (_shotWorker == null) return;
         var pending = _shotWorker.Pending;
         var sw = Stopwatch.StartNew();
@@ -504,6 +522,130 @@ public partial class Main
         if (pending > 0 || !drained) GD.Print($"[exit] screenshots: {pending} pending, {(drained ? "all finished" : "not all finished")} in {sw.Elapsed.TotalMilliseconds:0} ms");
     }
 
+    // ---------------------------------------------------------------- closing while captures are saved (A4)
+
+    /// <summary>The closing wait (null: none): its policy, its clock, and what it has seen finish.</summary>
+    private ClosingDrain? _closingWait;
+    private readonly Stopwatch _closingClock = new();
+    private int _closingFinished, _closingSaved;
+
+    /// <summary>When the wait ran out: the moment the overlay's last message has been up long enough to read, then FileScape quits.</summary>
+    private TimeSpan? _closingQuitAt;
+    private string _closingEndReason = "";
+
+    /// <summary>How long the "not saved in time" message stays before FileScape quits, seconds (1 s: long enough to see, short
+    /// enough not to read as a second wait).</summary>
+    private static readonly TimeSpan ClosingMessageTime = TimeSpan.FromSeconds(1);
+
+    /// <summary>After the wait stops (Close now, a second close, the deadline), how long a save already writing gets to finish
+    /// before the process exits under it (0.25 s: a flush in progress usually completes; a stalled one is abandoned).</summary>
+    private static readonly TimeSpan ClosingFinalDrain = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>The closing wait is running (probes, the state file).</summary>
+    public bool ClosingWaitActive => _closingWait != null;
+
+    /// <summary>
+    /// The window's close request with captures still being saved (from BeginShutdown, main thread): instead of a blocking
+    /// drain, the worker switches to its closing mode and the frame loop keeps drawing an overlay until they are saved, the
+    /// deadline or a stall (Core <see cref="ClosingDrain"/>), "Close now" or a second close. False when nothing is pending
+    /// (the caller quits at once).
+    /// </summary>
+    private bool StartClosingWait()
+    {
+        StopCapturing();
+        if (_shotWorker is not { Pending: > 0 } worker) return false;
+        _closingClock.Restart();
+        _closingWait = new ClosingDrain(worker.Pending, TimeSpan.Zero);
+        worker.BeginClosing();
+        _hud.HideCaptureFeedback();
+        _hud.ShowClosing(ClosingWaitText(_closingWait.PendingAtClose), offerCloseNow: true);
+        GD.Print($"[exit] waiting for {_closingWait.PendingAtClose} screenshot(s) being saved (at most {_closingWait.Deadline.TotalSeconds:0.#} s)");
+        return true;
+    }
+
+    private static string ClosingWaitText(int pending) =>
+        $"Saving {pending} screenshot{(pending == 1 ? "" : "s")}… FileScape closes when {(pending == 1 ? "it's" : "they're")} saved.";
+
+    /// <summary>One frame of the closing wait (Main._Process while closing): outcomes, the overlay, and the quit when it is time.</summary>
+    private void ClosingFrame()
+    {
+        if (_closingWait == null || _shotWorker == null) return;
+        TakeClosingOutcomes();
+        var now = _closingClock.Elapsed;
+        if (_closingQuitAt is { } at)
+        {
+            _hud.ShowClosing(ClosingTimedOutText(), offerCloseNow: false); // a save still writing may have finished meanwhile
+            if (now >= at) FinishClose(_closingEndReason);
+            return;
+        }
+
+        var step = _closingWait.Step(now, _shotWorker.Pending, _closingFinished);
+        switch (step)
+        {
+            case ClosingStep.AllFinished:
+                FinishClose("all finished");
+                return;
+            case ClosingStep.TimedOut or ClosingStep.Stalled:
+                _closingEndReason = step == ClosingStep.Stalled
+                    ? $"no progress for {ClosingDrain.StallBound.TotalSeconds:0} s"
+                    : $"closing timed out after {now.TotalSeconds:0.0} s";
+                _shotWorker.CancelUnstarted(); // what has not begun saving now ends without a file
+                _closingQuitAt = now + ClosingMessageTime;
+                _hud.ShowClosing(ClosingTimedOutText(), offerCloseNow: false);
+                return;
+            default:
+                _hud.ShowClosing(ClosingWaitText(_shotWorker.Pending), offerCloseNow: true);
+                return;
+        }
+    }
+
+    /// <summary>The message once the wait has run out: counts from the outcomes only, so it never claims a file was saved.</summary>
+    private string ClosingTimedOutText()
+    {
+        var notSaved = (_closingWait?.PendingAtClose ?? 0) - _closingSaved;
+        return $"{_closingSaved} saved. {notSaved} screenshot{(notSaved == 1 ? "" : "s")} couldn't be saved before closing.";
+    }
+
+    private void TakeClosingOutcomes()
+    {
+        while (_shotWorker != null && _shotWorker.TryTakeOutcome(out var o))
+        {
+            Completed(o);
+            _closingFinished++;
+            if (o.SavedPath != null) _closingSaved++;
+        }
+    }
+
+    /// <summary>"Close now" on the overlay, or the window's close requested again: stop waiting and quit.</summary>
+    private void CloseNow(string why)
+    {
+        if (_closingWait == null) return;
+        _shotWorker?.CancelUnstarted();
+        FinishClose(why);
+    }
+
+    /// <summary>
+    /// Ends the closing wait: a save already writing gets <see cref="ClosingFinalDrain"/> (or, with <paramref name="drain"/>,
+    /// the full <see cref="ScreenshotWorker.ShutdownDrain"/>), the outcome is logged truthfully — saved, not saved, still
+    /// writing — then the exit is reported once and the tree quits.
+    /// </summary>
+    private void FinishClose(string how, TimeSpan? drain = null, bool quit = true)
+    {
+        if (_closingWait == null) return;
+        var worker = _shotWorker;
+        if (worker is { Pending: > 0 }) worker.Drain(drain ?? ClosingFinalDrain);
+        TakeClosingOutcomes();
+        var total = _closingWait.PendingAtClose;
+        var writing = worker?.Pending ?? 0;
+        var notSaved = total - _closingSaved - writing;
+        GD.Print($"[exit] screenshots: {_closingSaved} saved, {notSaved} not saved{(writing > 0 ? $", {writing} still being written (at most a .partial is left)" : "")} ({how}, {_closingClock.Elapsed.TotalMilliseconds:0} ms)");
+        _closingWait = null;
+        ReportExitOnce();
+        if (quit) GetTree().Quit(_exitCode);
+    }
+
+    /// <summary>The tree is going away during the closing wait (another quit): the ordinary synchronous bound, no second quit.</summary>
+    private void FinishCloseOnPredelete() => FinishClose("quit during the closing wait", ScreenshotWorker.ShutdownDrain, quit: false);
     // ---------------------------------------------------------------- folder (Settings → Screenshots)
 
     private const string ShotChooserTitle = "Choose the folder for FileScape's screenshots";
