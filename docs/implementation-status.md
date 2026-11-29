@@ -13,11 +13,23 @@ Direction update (2026-11-29): [long-term roadmap](long-term-direction.md) recor
 the independent synth project next, and the surface/nature and realism experiments for subsequent scoping.
 The [screenshot brief](briefs/screenshot-capture.md) is ready to assign; it is not yet implemented.
 
-Screenshot capture (2026-11-29, SHOT-01..13, AD-100, AD-101; requirements.md "Screenshot capture"): implemented, not yet
-committed. Core rules **demonstrated** by the `screenshot` test area (naming, destination, writer, PNG/DIB, worker,
-ledger, restore, input policy, preferences); the in-app journey and the real-input probe (clean frame, paste into an
-image program, burst with feedback, Unicode folder after restart, busy clipboard, close while pending) are **unknown**
-until run on the desktop.
+Screenshot capture (2026-11-29, SHOT-01..13, AD-100, AD-101; requirements.md "Screenshot capture"): committed.
+Core rules **demonstrated** by the `screenshot` test area (naming, destination, writer, PNG/DIB, worker, ledger,
+restore, input policy, preferences). In the app, **demonstrated** by the journey `planets-screenshot` (90/90 PASS on
+staged build 810528e74f9d, `staging-20261129-204012-447836`; evidence
+`%LOCALAPPDATA%\FileScape\evidence\2026-11-29-screenshot\journey\`): F12 and 📷 in Planets, the overview, the
+telescope and Places; the PNG is the window's size and its interface regions match a clean frame (toolbar, feedback,
+Settings, Destinations: 0.0–1.0 against the clean frame, 79–118 against the frame with the interface); cull mask 0 at
+the read; feet, heading and camera identical at the request and the read while W was held, W walking on after, music
+rendering with no new skips; file and recorded clipboard agree (size, bytes, SHA-256); five presses 140 ms apart give
+five files and one summary, eight requests in one frame give four and "4 not taken"; Settings and Destinations stay
+open and are absent from the picture, a typed letter in the filter takes none; a folder that is a file gives "copied ·
+not saved" and the choice is kept; Use default gives the run's folder; a confirmation refuses F12. One product defect
+found and fixed: the saved-and-copied feedback wrapped the file name onto a second line (column 420 → 520 units).
+`planets-dialog-keys` 139/139 and `planets-destinations-keys` 48/48 pass on the same build. **Unknown**: the
+real-input probe (real keys and the OS clipboard, paste into an image program, Unicode folder after restart, busy
+clipboard, close while pending), the picture viewer refusing F12 in the app, and the replay of input that arrives
+during the freeze (the journey's injected events never landed inside the one frozen frame: 0 replayed).
 Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.
