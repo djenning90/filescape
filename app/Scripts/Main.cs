@@ -41,6 +41,7 @@ namespace FileScape.App;
 /// <item><c>Main.Projects.cs</c>: prominence (pins, known folders, projects), README and editor actions.</item>
 /// <item><c>Main.Planets.cs</c>: the planetary world on the shared session (<see cref="IWorldSession"/>).</item>
 /// <item><c>Main.Settings.cs</c>: the user's preferences.</item>
+/// <item><c>Main.Screenshot.cs</c>: the screenshot capture service (F12 and the 📷 button in every view, SHOT-01..13).</item>
 /// </list>
 /// </para>
 /// <para>
@@ -217,6 +218,7 @@ public partial class Main : Node3D
         if (args.SpaciousLayout) _placeParams = PlaceParams.Spacious;
         if (args.TestMaxIslands is { } mi) _worldLayoutParams = WorldLayoutParams.Default with { MaxIslands = mi };
         BuildScene();
+        SetupScreenshots(args); // Main.Screenshot.cs: before the preferences, which show the screenshot folder
         LoadPreferences(args);
         BuildTutorialUi();
         _quality = args.Quality ?? Quality.High;
@@ -373,6 +375,7 @@ public partial class Main : Node3D
             GD.Print($"[exit] scanning cancelled ({p.State}, {p.PendingDirectories} folders pending{(p.CurrentPath != null ? $", abandoned listing of {p.CurrentPath}" : "")})");
         }
 
+        ShutdownScreenshots(); // SHOT-12 (Main.Screenshot.cs): a bounded drain of captures being saved
         ConsoleLaunch.ReportExit(why == "window closed" ? 0 : -1, why, sw.Elapsed);
     }
 
@@ -645,16 +648,30 @@ public partial class Main : Node3D
     /// </summary>
     public override void _Process(double delta)
     {
-        _gameClock.Advance(delta);
+        if (!_shotFrozen) _gameClock.Advance(delta); // SHOT-03: a capture's frame is the same moment as the frame before it
         if (_closing) return; // SHUT-01: no new work once closing has begun
         if (_experimentOnly) return;
+        ScreenshotFrame(); // Main.Screenshot.cs: replay, outcomes and feedback, a burst's next capture, the frame timeout
+        if (_shotFrozen)
+        {
+            // SHOT-03 (AD-100): the capture's frame is drawn with the world as it stood: no world update, no scan batches;
+            // the shared bookkeeping (status, the probes' state file) still runs.
+            _hitchSpansCapture = true;
+            FinishFrame(_clock.Elapsed);
+            return;
+        }
+
         FrameDiag.FrameStart(GetViewport()); // PLANET-179: no-op unless --diag-frames
         var diagT = FrameDiag.Now;
         RefreshCardOnViewChange();
         diagT = FrameDiag.Lap(FrameSection.RefreshCard, diagT);
         Perf.BeginFrame(delta, _session is { IsFinished: false } && !(_explorer != null && _session.Snapshot().Idle));
         var now = _clock.Elapsed; // the app clock (time since start)
-        if (_now > TimeSpan.Zero && (now - _now).TotalMilliseconds > HitchThresholdMs)
+        // The gap after a capture's frozen frame spans two frames and the frame readback: that is the capture's own cost
+        // (LastScreenshotFreezeMs), not a hitch in play, so the TEST-03 diagnostics skip it (review, 2026-11-29).
+        var spansCapture = _hitchSpansCapture;
+        _hitchSpansCapture = false;
+        if (_now > TimeSpan.Zero && !spansCapture && (now - _now).TotalMilliseconds > HitchThresholdMs)
         {
             // TEST-03 diagnostics: the last long frame (the gap since the previous frame began), for outside probes.
             _lastHitchMs = (now - _now).TotalMilliseconds;
@@ -1120,6 +1137,9 @@ public partial class Main : Node3D
     private string? _stateFile;
     private long _stateSeq;
     private double _lastHitchMs, _lastHitchAtMs, _lookBeganMs = -1;
+
+    /// <summary>A capture froze a frame since the last frame measured: the next gap is not a play hitch (Main.Screenshot.cs).</summary>
+    private bool _hitchSpansCapture;
     private TimeSpan _lastStateWrite;
 
     /// <summary>
@@ -1156,7 +1176,8 @@ public partial class Main : Node3D
     private const float PlaceDragLookMultiplier = 1.4f;
 
     /// <summary>True while a modal dialog is open; scene navigation is paused and held keys are cleared.</summary>
-    public bool ModalOpen => _welcomeOpen || (_confirm?.Visible ?? false) || (_folderDialog?.Visible ?? false) || (_hud?.LocationsVisible ?? false) || (_hud?.SettingsVisible ?? false);
+    public bool ModalOpen => _welcomeOpen || (_confirm?.Visible ?? false) || (_folderDialog?.Visible ?? false) || (_hud?.LocationsVisible ?? false) || (_hud?.SettingsVisible ?? false)
+        || _shotChooserOpen || (_shotDialog?.Visible ?? false); // the screenshot folder chooser (Main.Screenshot.cs)
 
     public bool WindowFocused => _windowFocused;
 
@@ -1179,6 +1200,8 @@ public partial class Main : Node3D
     {
         if (_closing) return;
         if (_experimentOnly) return;
+        if (FrozenInput(@event)) return; // SHOT-03 (Main.Screenshot.cs): while a capture holds the frame, input waits for the replay
+        if (ScreenshotKeyBeforeGui(@event)) return; // SHOT-01: before the GUI, which would spend a press dismissing a tooltip (as Esc below)
         // Esc for an open keyboard panel is taken here, before the GUI: with the real mouse resting on the toolbar button
         // that opened the panel, its tooltip is up and the GUI spends the first key press dismissing it, so Esc only
         // closed the panel the second time (os-planets-probe -Dialogs, 2026-11-19; AD-68). PanelOwnsKey does what
@@ -1282,12 +1305,14 @@ public partial class Main : Node3D
         {
             if (@event is InputEventKey { Pressed: true } seen) NoteUnhandledKey(seen);
             if (ProbeShortcutsInert && @event is InputEventKey { Keycode: not Key.Escape }) return; // instrument (PLANET-69): log, do not act
+            if (ScreenshotKey(@event)) return; // SHOT-01: normally taken in _Input already; here before the world's keys (a press would hurry an establishing shot)
             if (_planets.UnhandledInput(@event)) return;
             if (@event is InputEventMouseButton { Pressed: true }) GetViewport().GuiReleaseFocus();
             if (@event is InputEventKey { Pressed: true, Echo: false } pk) HandleCommand(pk);
             return;
         }
 
+        if (ScreenshotKey(@event)) return; // SHOT-01: normally taken in _Input already; here before the movement keys and the transition guard
         switch (@event)
         {
             case InputEventMouseButton mb:
@@ -1618,7 +1643,7 @@ public partial class Main : Node3D
             StateJsonTutorial() +
             System.FormattableString.Invariant($"\"experience\":\"{_experience}\",\"current\":{_nav.Current},\"currentName\":\"{JsonEscape(_tree != null && _tree.Count > 0 ? _tree.DisplayName(_nav.Current) : "")}\",\"transition\":{(_transition != null ? "true" : "false")},\"transitions\":{_transitions},\"gates\":{_place?.Gates.Count ?? -1},\"selectedName\":\"{JsonEscape(_tree != null && _selection.Selected >= 0 ? _tree[_selection.Selected].Name : "")}\",\"lastShell\":\"{JsonEscape(LastShellMessage ?? "")}\",") +
             System.FormattableString.Invariant($"\"locomotion\":\"{_locomotion}\",\"grounded\":{(_walker.Grounded ? "true" : "false")},\"support\":{_walker.Support.Value:0.###},\"feetY\":{_walker.Feet.Y:0.###},\"lookCaptured\":{(_placeLook ? "true" : "false")},\"jumps\":{_walker.Jumps},\"relocations\":{_relocations},\"landing\":{(_landing != null ? "true" : "false")},\"guided\":{(_guided ? "true" : "false")},\"showHidden\":{(_showHidden ? "true" : "false")},\"locationsOpen\":{(_hud.LocationsVisible ? "true" : "false")},\"via\":{_nav.CurrentVia},\"currentPath\":\"{JsonEscape(_tree != null && _tree.Count > 0 ? _tree.FullPath(_nav.Current) : "")}\",") +
-            StateJsonNavigation() + StateJsonInput() + StateJsonSettings() + _planets.StateJson() + "}";
+            StateJsonNavigation() + StateJsonInput() + StateJsonScreenshot() + StateJsonSettings() + _planets.StateJson() + "}";
     }
 
     /// <summary>Escapes a string for the state file's JSON: backslash, quote and the control characters (a trip panel's
@@ -2005,6 +2030,7 @@ public partial class Main : Node3D
             if (_automationIgnoresFocus && !HonourFocusLoss) return;
             _windowFocused = false;
             if (_rig != null) ReleaseAllInput();
+            ForgetCaptureInputPresses(); // presses held for a capture's replay would press keys again whose release went elsewhere
         }
         else if (what is (int)NotificationApplicationFocusIn or (int)NotificationWMWindowFocusIn)
         {

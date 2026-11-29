@@ -11,6 +11,9 @@ FileScape turns folders into little worlds you can explore on foot.
 Left-drag to look around, use WASD to move, and press Space to jump.
 Stand on a launcher and press Space to fly to its folder.
 Press T for Overview, Esc to return to the surface, and F1 for all controls.
+Press F12 (or the camera button at the top) for a screenshot without the interface:
+it is saved to Pictures\FileScape\Screenshots and copied, ready to paste.
+Settings (F4) > Screenshots can save them somewhere else.
 
 From Command Prompt, FileScape.exe returns to the prompt at once. To watch the log
 in the window you started it from, run FileScape.console.exe instead: it returns
@@ -18,6 +21,6 @@ when you close the game.
 
 If you report a problem, include the build ID from build-info.txt and the steps
 that got you there. Starter Sky is a good place to capture a screenshot you
-are comfortable sharing.
+are comfortable sharing (F12 takes one without the interface).
 
 Third-party licences and notices are in the licenses folder.

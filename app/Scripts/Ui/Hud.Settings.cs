@@ -10,6 +10,8 @@ namespace FileScape.App.Ui;
 /// Settings (CTRL-01..04): mouse-look direction and levelling and walking speeds, saved for next time. Opened from the ⚙ Settings
 /// button in the top bar or F4; Esc closes it. Music (AD-95, PLANET-170): which music the Starter Sky and This computer play,
 /// a drop-down of <see cref="StarterThemes.All"/> whose choice is heard on the next beat, so it can be judged by ear in place.
+/// Screenshots (SHOT-07): where pictures are saved, with Choose folder…, Use default and Show folder (built in Hud.Screenshot.cs).
+/// Reset to defaults keeps the pins and the screenshot folder (<see cref="Preferences.ResetToDefaults"/>).
 /// </summary>
 public partial class Hud
 {
@@ -145,13 +147,15 @@ public partial class Hud
         mnote.AddThemeColorOverride("font_color", SettingsNoteColor);
         v.AddChild(mnote);
 
+        BuildScreenshotSettings(v, Section); // Hud.Screenshot.cs (SHOT-07)
+
         // A plain Label: it shows a path (the preferences file), which must render literally.
         _settingsNote = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _settingsNote.AddThemeFontSizeOverride("font_size", NoteStyle.BodyPixels);
         _settingsNote.AddThemeColorOverride("font_color", SettingsNoteColor);
         v.AddChild(_settingsNote);
         var buttons = new HBoxContainer();
-        buttons.AddChild(MakeButton("Reset to defaults", () => PreferencesChanged?.Invoke(Preferences.Default with { Pins = _shownPrefs.Pins }), "Reverse both look directions, level the view on release; walk 5.5 m/s, run 11 m/s. Pins are kept."));
+        buttons.AddChild(MakeButton("Reset to defaults", () => PreferencesChanged?.Invoke(_shownPrefs.ResetToDefaults()), "Reverse both look directions, level the view on release; walk 5.5 m/s, run 11 m/s. Pins and the screenshot folder are kept."));
         buttons.AddChild(MakeButton("Suggested speeds", () => PreferencesChanged?.Invoke(_shownPrefs with { WalkSpeed = Preferences.Default.WalkSpeed, RunSpeed = Preferences.Default.RunSpeed }), "Walk 5.5 m/s, run 11 m/s: comfortable in the compact places (the old defaults, 8 / 16 m/s, suited the larger places)."));
         buttons.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         buttons.AddChild(MakeButton("Close (Esc)", () => _settingsPanel.Visible = false, "Close. Changes are already saved."));

@@ -22,7 +22,8 @@ hundred times should still be able to surprise you.
 3. **Choose Learn to play.** The guided walkthrough takes you to **Starter Sky**, a bundled sample world. You can replay it from **Help → Learn to play**.
 
 Drag with the left mouse button to look around, move with **WASD**, and press **Space** to jump. Step onto a launch pad
-and press **Space** again to fly to its folder. Press **T** to pull back into Overview, and **Esc** to return to the surface. Press **F1** for the full controls.
+and press **Space** again to fly to its folder. Press **T** to pull back into Overview, and **Esc** to return to the surface. Press **F12** (or the toolbar's **📷**) for a
+clean screenshot of the view, saved to Pictures\FileScape\Screenshots and copied, ready to paste. Press **F1** for the full controls.
 
 Looking for somewhere to go after the tutorial? Find **Event Horizon** in Starter Sky and see [what happens when you miss the edge](docs/media/planets-hazard-world.png).
 

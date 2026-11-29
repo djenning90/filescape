@@ -16,7 +16,8 @@ namespace FileScape.App.Ui;
 /// </para>
 /// <para>
 /// Partial files: Hud.Places (place bar, Destinations, gate chip, notes), Hud.Project (the project card),
-/// Hud.Settings (the settings panel), Hud.World (the Locations dialog and go-to-path).
+/// Hud.Settings (the settings panel), Hud.World (the Locations dialog and go-to-path), Hud.Sound (the sound button),
+/// Hud.Screenshot (the 📷 button, the capture feedback and the Settings section for the screenshot folder).
 /// </para>
 /// </summary>
 public partial class Hud : CanvasLayer
@@ -259,6 +260,7 @@ public partial class Hud : CanvasLayer
         help.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.6f));
         row.AddChild(help);
         BuildSound(row); // Hud.Sound.cs: the speaker button (PLANET-47)
+        BuildScreenshot(row); // Hud.Screenshot.cs: the 📷 button and the capture feedback (SHOT-01, SHOT-09)
 
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _sourcePanel = new PanelContainer();
@@ -593,6 +595,7 @@ public partial class Hud : CanvasLayer
             _toastPanel.Visible = false;
         }
 
+        UpdateCaptureFeedback(nowS); // Hud.Screenshot: expiry and placement
         UpdateReader(); // Hud.Reader: a heading to scroll to once the text is laid out
         if (_help.Visible) FitHelp();
 

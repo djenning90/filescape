@@ -48,6 +48,11 @@ public static class InputBindings
     // The overview's discovery (PLANET-76): X pauses and resumes it (only while the overview is open; X is free elsewhere).
     public const string DiscoveryPause = "cmd_discovery_pause";
 
+    // A clean picture of the view (SHOT-01, AD-100): F12, Steam's screenshot key, unbound elsewhere; as an unmodified F key
+    // it passes the panels that let shortcuts through and is consumed by the modal ones (Core PanelOwnership), and no
+    // text field can type it. Main._UnhandledInput takes it before any other command (Main.Screenshot.cs).
+    public const string Screenshot = "cmd_screenshot";
+
     public static readonly string[] MovementActions = [Forward, Back, Left, Right, TurnLeft, TurnRight, Up, Down, Fast, Jump, Sidestep];
 
     /// <summary>Human-readable bindings for Help.</summary>
@@ -92,6 +97,7 @@ public static class InputBindings
         Logical(Quality, Key.F2);
         Logical(Stats, Key.F3);
         Logical(Settings, Key.F4);
+        Logical(Screenshot, Key.F12);
         AddEvent(OpenFolder, new InputEventKey { Keycode = Key.O, CtrlPressed = true });
         Physical(EnterFolder, Key.G);
         Physical(UpPlace, Key.U); Logical(UpPlace, Key.Pageup);
@@ -135,6 +141,7 @@ public static class InputBindings
         (Readme, GameCommand.Readme), (Quality, GameCommand.Quality), (Stats, GameCommand.Stats), (Settings, GameCommand.Settings),
         (OpenFolder, GameCommand.OpenFolder), (FlightToggle, GameCommand.FlightToggle), (HiddenToggle, GameCommand.HiddenToggle),
         (GoToPath, GameCommand.GoToPath), (Locations, GameCommand.Locations), (DiscoveryPause, GameCommand.DiscoveryPause),
+        (Screenshot, GameCommand.Screenshot),
     ];
 
     /// <summary>A stable per-key identity for alias tracking: same key, same id, whichever field the event carries.</summary>

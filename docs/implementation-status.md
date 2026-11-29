@@ -12,6 +12,12 @@ David passed the final Explorer and terminal shutdown checks and approved public
 Direction update (2026-11-29): [long-term roadmap](long-term-direction.md) records screenshot capture first,
 the independent synth project next, and the surface/nature and realism experiments for subsequent scoping.
 The [screenshot brief](briefs/screenshot-capture.md) is ready to assign; it is not yet implemented.
+
+Screenshot capture (2026-11-29, SHOT-01..13, AD-100, AD-101; requirements.md "Screenshot capture"): implemented, not yet
+committed. Core rules **demonstrated** by the `screenshot` test area (naming, destination, writer, PNG/DIB, worker,
+ledger, restore, input policy, preferences); the in-app journey and the real-input probe (clean frame, paste into an
+image program, burst with feedback, Unicode folder after restart, busy clipboard, close while pending) are **unknown**
+until run on the desktop.
 Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.

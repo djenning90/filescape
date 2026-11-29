@@ -250,6 +250,35 @@ no world in the sky composed on the main thread); `check journeys planets-stalls
 - **From WSL**, either one waits, because WSL interop waits for the Windows process.
 - **Default launch.** With no arguments, FileScape opens in Planets at **This computer**. Use `--vis` to choose a view or `--root` to choose a starting folder. Use `--root=hub` (or `--root="This PC"`) to request the hub explicitly.
 
+## Screenshots (SHOT-01..13, AD-100, AD-101)
+
+- **Controls.** **F12** or the toolbar's **📷** button, in every view (Planets, the Overview, the telescope, Places, the
+  Classic and District maps). It passes the panels that let F keys through (Settings, the reader, Locations, Destinations,
+  a text field) and is consumed by the modal ones (the picture viewer, a confirmation, the welcome); a folder chooser,
+  closing or a minimised window refuse it with a reason. Holding F12 takes one picture; a burst is repeated presses (at
+  most 4 unfinished at once, `CaptureLedger.MaxOutstandingCaptures`; a press beyond that is reported as not taken).
+- **What the picture is.** The root viewport at the window's client size, with every 2D item culled (toolbar, HUD,
+  panels, labels, toasts, title cards, the capture feedback, and also the telescope's eyepiece, the hazard tint and the
+  warp flash) and the 3D markers hidden (selection and hover boxes, the beam, "you are here", the overview's selection
+  ring, the walkthrough's beacon, the planets' selection and focus rings). Play and the camera hold still for that one
+  frame; music keeps playing. The same pixels go to a unique PNG (`FileScape <date> <time>.png`, never overwritten) and
+  to the clipboard as an image ("PNG" and CF_DIB), off the main thread.
+- **Where.** `<Pictures>\FileScape\Screenshots` (the Pictures known folder, so a redirected or OneDrive Pictures is
+  honoured), created at the first capture. If it cannot be made, `%LOCALAPPDATA%\FileScape\Screenshots`, and the
+  feedback and Settings say so. **Settings → Screenshots** shows the folder and where it came from, with **Choose
+  folder…**, **Use default** and **Show folder**; a chosen folder is saved as `screenshotFolder` in the preferences and
+  is never silently replaced (a failure there is reported). Reset to defaults keeps it.
+- **Feedback.** A short message at the bottom right (above the bottom-centre hint or ascent chip when they are there) after the capture (saved / copied / partly / failed, with the reason)
+  and **Show in folder**; it is hidden the moment the next capture is accepted, and a burst is summarised once at its end.
+- **Closing.** Captures still being saved get up to 2 s (`ScreenshotWorker.ShutdownDrain`); then FileScape exits anyway,
+  and at most a hidden `.filescape-….partial` is left (removed at a later capture), never a truncated PNG.
+- **For probes (SHOT-13).** Under `--test-shell=record` or any `--automate` run the clipboard is recorded (sequence, size
+  and hash: the state file's `screenshot.clipboardLog`) and Show in folder starts nothing. Under `--automate` without a
+  `screenshotFolder` preference pictures go to `<--out>\screenshots`, or, without `--out`, to `screenshots` in Godot's
+user-data folder (`OS.GetUserDataDir()`, under `%APPDATA%\Godot\app_userdata\…`). A run with `--prefs=<file>` whose JSON has
+  `"screenshotFolder"` saves there. The state file's `screenshot` object has the totals, the last path, size and freeze
+  time, the cull mask and embedded windows seen at the last acquisition, the feedback and the destination.
+
 ## Quirks found and how they are handled
 
 1. **Shared tree, two hosts.** WSL and Windows builds would clobber each other's `obj/project.assets.json` (different absolute paths). `Directory.Build.props` sends Windows builds to `obj.win/` and `bin.win/`, and excludes both hosts' generated sources from compilation.

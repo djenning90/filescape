@@ -58,23 +58,30 @@ public partial class Main
     }
 
     /// <summary>Applies and saves new preferences (the Settings panel; probes use it only to set up a case).</summary>
-    public void SetPreferences(Preferences p) => ApplyPreferences(p, save: true);
+    public void SetPreferences(Preferences p) => _ = ApplyPreferences(p, save: true);
 
-    /// <summary>Normalises and applies preferences (walker speeds, HUD), and saves them when asked and a file is in use; a failed save is toasted, not fatal.</summary>
-    private void ApplyPreferences(Preferences p, bool save)
+    /// <summary>
+    /// Normalises and applies preferences (walker speeds, HUD), and saves them when asked and a file is in use; a failed save
+    /// is toasted, not fatal, and its reason returned (null: saved, or nothing to save) so a caller's own confirmation can
+    /// say the change lasts only until FileScape closes instead of hiding the failure (Main.Screenshot.cs).
+    /// </summary>
+    private string? ApplyPreferences(Preferences p, bool save)
     {
         _prefs = p.Normalized();
         _walker.SetSpeeds(_prefs.WalkSpeed, _prefs.RunSpeed);
         _hud.SetPreferences(_prefs, _prefsPath);
+        _hud.SetScreenshotDestination(ShownScreenshotDestination()); // SHOT-07 (Main.Screenshot.cs)
         ApplySound(loaded: !save); // Main.Sound.cs (PLANET-47)
-        if (!save || _prefsPath == null) return;
+        if (!save || _prefsPath == null) return null;
         try
         {
             _prefs.Save(_prefsPath);
+            return null;
         }
         catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException)
         {
             _hud.Toast($"Settings could not be saved ({e.Message}); they apply until FileScape closes.");
+            return e.Message;
         }
     }
 }

@@ -35,6 +35,16 @@ public partial class PlanetVisual : Node3D
     private readonly Dictionary<int, (MeshInstance3D Mesh, PlanetItem Item, FileArt Art)> _items = []; // by node id (see BuildItems)
     private readonly Dictionary<int, float> _rings = []; // bell flowers ringing: seconds since each was walked past
     private MeshInstance3D? _selectRing, _focusRing;
+
+    /// <summary>
+    /// The selection and focus rings (interface drawn in 3D): a screenshot hides them for its frame (SHOT-02, AD-100) and
+    /// puts back what it saw. Only those that exist; scenery (signs, the way back's spire) is never listed here.
+    /// </summary>
+    public IEnumerable<Node3D> InterfaceMarkers()
+    {
+        if (_selectRing != null) yield return _selectRing;
+        if (_focusRing != null) yield return _focusRing;
+    }
     private (int Target, float Seconds, float T)? _charge; // the launcher winding up: its target, wind-up length, elapsed (seconds)
     private float _time; // seconds since the planet was built (drives the idle animations)
 

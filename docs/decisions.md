@@ -2531,3 +2531,39 @@ as FileScape while naming remains open.
   `BenchJumpTests`; forward intent and the catch's rules of AD-97.
 - **Revisit if:** DJ finds steering feels too immediate against the easing view (the heading leads the picture by
   ≈ 0.13 s while turning), or a wall you mean to slide along at 65–75° feels sticky.
+
+## AD-100 A screenshot's frame is made clean and still by one switch and a freeze: canvas cull mask 0, the 3D markers hidden, play frozen, input buffered and replayed (2026-11-29, SHOT-01..04, SHOT-11)
+
+- **Context:** DJ's brief asks for a clean picture of the view (no toolbar, HUD, panels, menus, tooltips, labels, toasts
+  or capture feedback), with player and camera still for the capture instant, restored promptly even on failure, and
+  music never interrupted, in every view.
+- **Decision:** every 2D CanvasItem is interface: for the captured draw the root viewport's `CanvasCullMask` is 0
+  (one switch, no visibility or focus side effects; embedded popups carry the default layer and are culled too). The
+  3D interface markers (selection and hover boxes, beam, "you are here" ring and label, the overview's ring, the
+  tutorial beacon, the planets' rings) are hidden by list. The game clock, the world update and the legacy camera rig
+  stop until the frame is read on `FramePostDraw`; input in between is buffered (Core `CaptureInputPolicy`) and replayed
+  in order before any newer input. Every change is pushed on a `CaptureRestore` and undone in reverse, each step even if
+  one throws, from every path (success, read error, timeout, shutdown). F12 is taken in `_Input` before the GUI, after
+  the ownership table, so a showing tooltip does not eat it (as AD-68 found for Esc).
+- **Consequences:** the telescope's eyepiece vignette, the hazard tint and the warp flash are 2D and therefore not in
+  captures. The frame gap that spans a capture is not counted as a play hitch (TEST-03 diagnostics).
+- **Alternatives:** hiding each panel (many, easy to miss one, focus side effects); a second viewport rendering the
+  scene (doubles the cost, diverges from what is on screen).
+- **Revisit if:** a 2D effect should be in pictures (it would need its own layer bit), or a free-camera photo mode comes.
+
+## AD-101 Screenshot output: one STA worker, FIFO, PNG encoded in Core, the same pixels for file and clipboard, a destination policy with disclosed fallback, and a feedback ledger (2026-11-29, SHOT-05..10, SHOT-12, SHOT-13)
+
+- **Context:** the picture must reach a unique PNG and the clipboard as a real image without stalling play, survive a
+  rapid burst with honest feedback, and close cleanly.
+- **Decision:** the main thread only reads the frame back; `ScreenshotWorker` (one background STA thread) encodes the
+  PNG (`PngEncoder`) and the DIB from the same RGBA, saves through `ScreenshotWriter` (CreateNew partial, move without
+  overwrite, numbered suffix, stale partials judged by the folder's clock) and sets the clipboard ("PNG" + CF_DIB, both
+  blocks allocated before the clipboard is emptied). `ScreenshotDestination` resolves the preference, else
+  `<Pictures>\FileScape\Screenshots`, else a disclosed `<LocalApplicationData>` fallback; a chosen folder is never
+  redirected. `CaptureLedger` bounds unfinished captures to 4 and decides the feedback (never a stale one). Closing
+  drains for at most 2 s with a non-pumping wait.
+- **Consequences:** peak memory at 4K is ≈ 250 MB in the worst case (four RGBA buffers plus the job in progress), bounded.
+- **Alternatives:** Godot's `SavePngToBuffer` on the main thread (a stall; not testable in Core); WinForms/WPF clipboard
+  (not referenced by FileScape); a thread pool (no FIFO, no single STA).
+- **Revisit if:** another platform ships (the clipboard is Windows-only), or 4K bursts need to drain faster
+  (`PngEncoder.Level`).
