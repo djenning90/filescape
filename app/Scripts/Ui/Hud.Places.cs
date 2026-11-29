@@ -11,7 +11,7 @@ namespace FileScape.App.Ui;
 /// </summary>
 public partial class Hud
 {
-    public const string PlacesHintText = "{↑}{↓} walk · {←}{→} turn · {W A S D} · hold right mouse to look · {Space} jump · {Shift} run · {T} fly · {J} destinations · {K} key · {F1} help";
+    public const string PlacesHintText = "{↑}{↓} walk · {←}{→} turn · {W A S D} · hold right mouse to look · {Space} jump · {Shift} run · {T} fly · {J} destinations · {K} key · {F12} picture · {F1} help";
 
     public event Action<int>? BreadcrumbRequested;
     public event Action? UpRequested;

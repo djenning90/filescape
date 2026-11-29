@@ -710,6 +710,7 @@ public partial class Hud : CanvasLayer
         _flightButton.Visible = true;
         _soundButton.Visible = planets; // Hud.Sound.cs: the legacy views make no sound (AD-60)
         if (planets) SetPlanetsOverview(open: false);
+        SetPlanetsTelescope(false);
     }
 
     public void SetQuality(string text) => _quality.Text = "Quality: " + text;
@@ -839,7 +840,7 @@ public partial class Hud : CanvasLayer
     private bool _movedOnce, _flewOnce;
     private double _flyHighlightUntil;
 
-    /// <summary>The Planets quick controls (on foot and at the telescope; the overview has its own, Hud.QuickControls.cs).</summary>
+    /// <summary>The Planets quick controls on foot (the overview has its own and the telescope its caption's, Hud.QuickControls.cs).</summary>
     public const string PlanetsHintText = "{W A S D} run · drag or {←} {→} look · {Space} jump (again: twirl) · on a launcher: {Space} to fly · {E} look closer · {Enter} open · {Backspace} back · {T} overview · {J} list · {N} sound · {F12} picture · {F1} help";
 
     /// <summary>The maps' quick controls (<see cref="UiText"/> markup, as the others).</summary>

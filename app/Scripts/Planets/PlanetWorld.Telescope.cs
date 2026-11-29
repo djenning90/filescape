@@ -272,6 +272,7 @@ public partial class PlanetWorld
         _hintTime = 0; // the overlook's hint would sit under the caption
         _scopePanel.Visible = true;
         _scopeField.Visible = true;
+        _s.Hud.SetPlanetsTelescope(true); // the quick controls strip steps aside for the caption's key line
         AimScope();
         GD.Print($"[planets] telescope: open by {how}, {_scope.Targets.Count} worlds framed" + (_scope.OmittedMoons > 0 ? $" (+{_scope.OmittedMoons} moons)" : "") + $" from {tree.DisplayName(_current.FolderId)}");
     }
@@ -293,6 +294,7 @@ public partial class PlanetWorld
         LastTelescopeExit = exit;
         _scopePanel.Visible = false;
         _scopeField.Visible = false;
+        _s.Hud.SetPlanetsTelescope(false);
         _scopePress = null;
         _avatar.Visible = true;
         _camera.Near = SurfaceNearMetres;

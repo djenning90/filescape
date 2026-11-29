@@ -13,10 +13,12 @@ namespace FileScape.App.Ui;
 /// <para>
 /// States: <see cref="QuickControls.Off"/>, <see cref="QuickControls.FirstRun"/>, <see cref="QuickControls.OnDemand"/>.
 /// An on-demand strip stays until its × or Hide; Help and the ascent chip only cover it while they are up. Per view: Planets
-/// on foot and the telescope show <see cref="PlanetsHintText"/>, Places <see cref="PlacesHintText"/>, the maps
-/// <see cref="HintText"/>. The overview has its own first-run hint at the top (PlanetWorld.UniverseNav), so a first-run
-/// strip is hidden there; on demand the strip shows the overview's controls instead
-/// (<see cref="Planets.PlanetWorld.UniverseHintMarkup"/>) and the top hint steps aside (one copy of the same text).
+/// on foot show <see cref="PlanetsHintText"/>, Places <see cref="PlacesHintText"/>, the maps <see cref="HintText"/>. The
+/// overview has its own first-run hint at the top (PlanetWorld.UniverseNav), so a first-run strip is hidden there; on
+/// demand the strip shows the overview's controls instead (<see cref="Planets.PlanetWorld.UniverseHintMarkup"/>) and the
+/// top hint steps aside (one copy of the same text). At the telescope the strip is hidden: the eyepiece's caption has
+/// its own key line (the keys there differ: W / S zoom, A / D swing, Enter travels, Esc or E steps back), and the Planets
+/// strip's "W A S D run" would be wrong (A4 review, 2026-11-29).
 /// </para>
 /// Preserve: every 2D item, so a clean capture never shows it (AD-100: the canvas cull mask); the panel ignores the mouse
 /// and only the × takes clicks; it is in <see cref="BlockingRects"/> while shown.
@@ -45,6 +47,12 @@ public partial class Hud
 
     /// <summary>The overview is open (SetPlanetsOverview).</summary>
     private bool _overviewOpen;
+
+    /// <summary>The telescope's eyepiece view is open (SetPlanetsTelescope): the strip steps aside for its caption's key line.</summary>
+    private bool _telescopeOpen;
+
+    /// <summary>The telescope's view opened or closed (PlanetWorld.Telescope).</summary>
+    public void SetPlanetsTelescope(bool open) => _telescopeOpen = open;
 
     /// <summary>Space between the strip's text and its ×, viewport units.</summary>
     private const float QuickControlsCloseGap = 6f;
@@ -97,12 +105,13 @@ public partial class Hud
         if (_quickControls == QuickControls.FirstRun && (nowS - _hintShownAt > HintTimeoutSeconds || _ascentPanel.Visible)) DismissHint(); // the ascent chip: one bottom line at a time
 
         var overview = _planetsMode && _overviewOpen;
+        var telescope = _planetsMode && _telescopeOpen;
         var markup = overview ? Planets.PlanetWorld.UniverseHintMarkup : _viewHintMarkup;
         if (markup != _hintMarkup) SetHintMarkup(markup);
         _hintPanel.Visible = _quickControls switch
         {
-            QuickControls.FirstRun => !_help.Visible && !overview, // the overview teaches with its own first-run hint
-            QuickControls.OnDemand => !_help.Visible && !_ascentPanel.Visible,
+            QuickControls.FirstRun => !_help.Visible && !overview && !telescope, // the overview teaches with its own first-run hint
+            QuickControls.OnDemand => !_help.Visible && !_ascentPanel.Visible && !telescope,
             _ => false,
         };
     }
