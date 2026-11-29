@@ -74,10 +74,42 @@ A small but convincing functional environment can test appearance, readable dest
 performance, and asset production. Convincing natural environments can coexist with the whimsical traveller and
 lantern. Preserve the successful current style as an available experience.
 
+## 5. Portability investigation and preparation for community ports
+
+Added by David on November 29, 2026. Investigate how portable FileScape actually is, then make focused refactors
+that let contributors develop native Linux and macOS ports without untangling Windows behavior throughout the app.
+This work prepares ports; it does not implement, package, or claim support for those ports. WSL access from the
+Windows application and tests running under WSL do not establish a working native Linux desktop application.
+
+Begin with an evidence-based dependency and capability audit: separate portable filesystem/game/music logic,
+Godot integration, Windows-specific services, and build/test/distribution assumptions. Assess path and identity
+semantics (case sensitivity, volumes/mounts, UNC paths, symlinks and permissions), filesystem discovery, shell/file
+opening and reveal, terminal/editor launch, thumbnails/previews, clipboard images, screenshot/user-data directories,
+native dialogs, input/window integration, and any direct platform interop or external tool dependencies.
+
+Create the right interfaces at demonstrated OS boundaries, reusing existing abstractions where they fit. Keep
+Windows implementations behind adapters and compose the appropriate services at the application boundary. Make
+portable code buildable/testable without loading Windows-only APIs; define explicit capability reporting and
+understandable fallback behavior where an OS feature has no equivalent. Keep OS portability distinct from renderer
+or engine replacement: making Linux/macOS ports approachable must not require an engine migration or a generalized
+plugin framework. Preserve the current Windows experience, performance, shutdown behavior, and audio reliability.
+
+Deliver a contributor-facing portability assessment and porting guide: architecture boundaries and adapter contracts,
+the concrete Linux/macOS work remaining, platform-specific assumptions and unknowns, build/export prerequisites,
+and how a contributor can start and verify an implementation. Use contract tests and fakes to exercise the boundaries
+without pretending that mocks prove native OS behavior. Document which checks actually ran on each host, and provide
+clear follow-up validation steps for maintainers with Linux and macOS machines.
+
+Success: an outside contributor can identify the services to implement and the remaining host-specific work, reuse
+the explorer and world logic, and validate progress without redesigning the application. The audit must drive the
+refactor; do not add speculative interfaces for every class. Scope and scheduling remain open; screenshot capture
+and then the independent synth project remain the immediate priorities.
+
 ## Sequence and authority
 
 Immediate: screenshot capture. Next: scope and undertake the separate synth project with David. Then develop the
-surface/nature and realistic-world experiments as separately reviewable work. Independent streams can run in parallel
+surface/nature and realistic-world experiments as separately reviewable work. The portability investigation and
+preparation is an additional long-term track, with timing to be agreed. Independent streams can run in parallel
 where ownership and shared interfaces are clear; David welcomes ambitious workloads and substantial autonomy.
 
 Standing authorization, November 29, 2026: Claude may commit and push completed, appropriately verified work to the
