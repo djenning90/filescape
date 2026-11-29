@@ -148,10 +148,29 @@
   out); G: that folder kept after a normal close and a relaunch without touching the preferences; three F12 then an
   immediate close (exits by itself, code 0, every PNG decodes).
 
-  .\tools\os-planets-probe.ps1 -Exe "...\FileScape.exe" -Out C:\dir [-ReproOnly | -Route | -Tutorial | -Hazard [-Recovery] | -Play | -Audio | -Landmarks | -Dialogs | -OverviewEnter | -Depart | -Gallery [-GalleryRoot <dir>] | -Screenshot [-SkipChooser] | -Look [-LookPrefs default|usual|reversed] | -Discovery -DiscoveryRoot <dir> | -InputFocus [-ReaderRoot \\wsl.localhost\…] [-RealOpen]]
+  -ShotCheck default|reveal|clipboard|close-burst (Milestone A, A4/A5/A6/A8, 2026-11-29): one focused screenshot check per
+  run, each with its own launch, Godot log (-Out\godot.log) and nothing else of -Screenshot.
+    default: a launch with no screenshot folder in its preferences and the recording test shell; one F12 must land in
+      exactly MyPictures\FileScape\Screenshots (source Default). Only Test-Path of those two folders is read before (never
+      a listing); the one file is deleted after its name pattern and its hash (the recorded clipboard's) match, and each
+      folder is removed (non-recursively) only if it did not exist before. A Pictures folder under OneDrive is logged.
+    reveal: the real shell. F12 into the run's Unicode folder under -Out, a real click on the feedback's Show in folder,
+      then F4 and a real click on Settings > Show folder. Each must open a NEW File Explorer window on that folder (the
+      file selected, for the first), found by comparing Shell.Application.Windows() before and after (other windows'
+      paths are never logged); only that window is closed (Quit). A tab added to a window that was already open is left
+      open and logged.
+    clipboard: the cleanup (Restore-Shot-Clipboard, "I") with owned data: an owned fixture text first, a capture, the
+      cleanup must put the fixture back (read back equal); a capture then a second owned marker copied by the probe, the
+      cleanup must leave the marker. Only booleans and lengths are logged. The person's text is put back at the end.
+    close-burst: a launch at -ShotWindow (default 3840x2160; the size the desktop gave is logged), four real F12 about
+      60 ms apart and the window's close at once: the closing overlay shows (a window shot against the frame before), the
+      process exits by itself with code 0 within the bound, and all four PNGs exist at the window's size, decode, and no
+      .partial is left; the exit's milliseconds and the app's [exit] lines are logged.
+
+  .\tools\os-planets-probe.ps1 -Exe "...\FileScape.exe" -Out C:\dir [-ReproOnly | -Route | -Tutorial | -Hazard [-Recovery] | -Play | -Audio | -Landmarks | -Dialogs | -OverviewEnter | -Depart | -Gallery [-GalleryRoot <dir>] | -Screenshot [-SkipChooser] | -ShotCheck default|reveal|clipboard|close-burst [-ShotWindow WxH] | -Look [-LookPrefs default|usual|reversed] | -Discovery -DiscoveryRoot <dir> | -InputFocus [-ReaderRoot \\wsl.localhost\…] [-RealOpen]]
 #>
 param([string]$Exe, [string]$Out, [switch]$ReproOnly, [switch]$Route, [switch]$Tutorial, [switch]$Hazard, [switch]$Recovery, [switch]$Play, [switch]$Audio, [switch]$Landmarks, [string]$HearthWorld = 'Constellations', [string]$AudioRoot = 'sample', [string]$AudioWindow = '1600x900',
-  [switch]$InputFocus, [string]$ReaderRoot = '', [switch]$RealOpen, [switch]$Discovery, [string]$DiscoveryRoot = '', [switch]$Look, [ValidateSet('default', 'usual', 'reversed')][string]$LookPrefs = 'default', [switch]$Dialogs, [switch]$OverviewEnter, [switch]$Depart, [switch]$Gallery, [string]$GalleryRoot = '', [switch]$AirIntent, [switch]$Screenshot, [switch]$SkipChooser, [switch]$Steps, [int]$StateIntervalMs = -1)
+  [switch]$InputFocus, [string]$ReaderRoot = '', [switch]$RealOpen, [switch]$Discovery, [string]$DiscoveryRoot = '', [switch]$Look, [ValidateSet('default', 'usual', 'reversed')][string]$LookPrefs = 'default', [switch]$Dialogs, [switch]$OverviewEnter, [switch]$Depart, [switch]$Gallery, [string]$GalleryRoot = '', [switch]$AirIntent, [switch]$Screenshot, [switch]$SkipChooser, [ValidateSet('default', 'reveal', 'clipboard', 'close-burst')][string]$ShotCheck, [string]$ShotWindow = '3840x2160', [switch]$Steps, [int]$StateIntervalMs = -1)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'os-input-probe.ps1')
 Add-Type -TypeDefinition @"
@@ -168,6 +187,7 @@ foreach ($c in [char[]]'ABCDEFGHIKLMNOPRUVXYZ') { $script:Vk[[string]$c] = [int]
 # Input safety (Guard, Guard-Pointer, held-key release, an Alt-free Focus-Window, focus loss to the probe's own window)
 # lives in os-input-probe.ps1 (2026-11-14).
 if ($AirIntent) { $Hazard = $true } # its leaps run in the Hazard block, after Event Horizon is entered
+if ($ShotCheck) { $Screenshot = $true } # the -Screenshot setup (its helpers, the Unicode folder, the person's clipboard) and one focused check
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $state = Join-Path $Out 'state.json'
 $log = New-Object System.Collections.Generic.List[string]
@@ -312,6 +332,13 @@ public static class FsShot {
     for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) { int oa = (j * a.Width + i) * 3, ob = (j * b.Width + i) * 3; for (int c = 0; c < 3; c++) sum += Math.Abs(ra[oa + c] - rb[ob + c]); }
     return sum / (3.0 * w * h);
   }
+  // A part of the client area as the screen shows it (A4: a 4K full shot takes about 2 s, too slow to see a closing overlay).
+  public static Bitmap ClientRegion(IntPtr h, int x, int y, int w, int hh) {
+    var p = new POINT { X = x, Y = y }; ClientToScreen(h, ref p);
+    var b = new Bitmap(w, hh, PixelFormat.Format32bppArgb);
+    using (var g = Graphics.FromImage(b)) g.CopyFromScreen(p.X, p.Y, 0, 0, b.Size);
+    return b;
+  }
   // What the screen shows in the window's client area (the interface included): the reference with the feedback or tooltip.
   public static Bitmap ClientShot(IntPtr h) {
     RECT r; GetClientRect(h, out r); var p = new POINT(); ClientToScreen(h, ref p);
@@ -324,7 +351,8 @@ public static class FsShot {
   # The Unicode folder (built from code points: Windows PowerShell reads this file as ANSI). Fresh each run, made by the app.
   $script:ShotDir = Join-Path $Out ('Bilder ' + [char]0x00FC + ' ' + [char]0x5199 + [char]0x771F)
   if (Test-Path -LiteralPath $script:ShotDir) { Remove-Item -LiteralPath $script:ShotDir -Recurse -Force }
-  [IO.File]::WriteAllText($prefs, ('{ "version": 1, "showWelcome": false, "screenshotFolder": ' + (ConvertTo-Json $script:ShotDir) + ' }'), (New-Object Text.UTF8Encoding $false))
+  if ($ShotCheck -eq 'default') { [IO.File]::WriteAllText($prefs, '{ "version": 1, "showWelcome": false }', (New-Object Text.UTF8Encoding $false)) } # A5: no folder chosen
+  else { [IO.File]::WriteAllText($prefs, ('{ "version": 1, "showWelcome": false, "screenshotFolder": ' + (ConvertTo-Json $script:ShotDir) + ' }'), (New-Object Text.UTF8Encoding $false)) }
   # The person's clipboard: text is kept (never logged) for the end; anything else is never overwritten, so the run then
   # records the clipboard (--test-shell=record) and every real-clipboard check is a logged SKIP.
   $script:ShotClip = 'real'; $script:ShotClipText = $null; $script:ShotClipHadText = $false
@@ -335,11 +363,14 @@ public static class FsShot {
     if ($other.Count -gt 0) { $script:ShotClip = 'skip'; Log "SKIP OS clipboard checks: the clipboard holds non-text data ($($other.Count) format(s)); it is left untouched and this run records the clipboard instead" }
     else { $script:ShotClipHadText = [System.Windows.Forms.Clipboard]::ContainsText(); if ($script:ShotClipHadText) { $script:ShotClipText = [System.Windows.Forms.Clipboard]::GetText() }; Log "clipboard: $(if ($script:ShotClipHadText) { 'the person''s text is kept (never logged)' } else { 'empty' }); put back at the end if a probe picture is still there" }
   } catch { $script:ShotClip = 'skip'; Log "SKIP OS clipboard checks: the clipboard could not be read ($($_.Exception.GetType().Name)); this run records the clipboard instead" }
+  if ($ShotCheck -eq 'default') { $script:ShotClip = 'record'; Log "A5: this run records the clipboard and the shell (--test-shell=record); the destination still resolves as a person's launch" }
+  if ($ShotCheck -eq 'close-burst') { $script:LaunchWindow = $ShotWindow }
 }
 function Launch {
   # A person's launch for -Tutorial (no folder, no view); the sample world in Planets otherwise.
   $root = if ($script:LaunchRoot) { $script:LaunchRoot } elseif ($Audio) { $AudioRoot } else { 'sample' }
-  $a = if ($Tutorial) { @('--', '--window=1600x900', '--ui-scale=1', "`"--state-file=$state`"", "`"--prefs=$prefs`"") } else { @('--', "`"--root=$root`"", '--vis=planets', "--window=$(if ($Audio) { $AudioWindow } else { '1600x900' })", '--ui-scale=1', "`"--state-file=$state`"", "`"--prefs=$prefs`"") }
+  $winArg = if ($script:LaunchWindow) { $script:LaunchWindow } elseif ($Audio) { $AudioWindow } else { '1600x900' }
+  $a = if ($Tutorial) { @('--', '--window=1600x900', '--ui-scale=1', "`"--state-file=$state`"", "`"--prefs=$prefs`"") } else { @('--', "`"--root=$root`"", '--vis=planets', "--window=$winArg", '--ui-scale=1', "`"--state-file=$state`"", "`"--prefs=$prefs`"") }
   if ($Play -or $Landmarks -or $Discovery -or $Dialogs -or $OverviewEnter -or $Depart -or $Gallery -or ($InputFocus -and -not $script:RealShell)) { $a += '--test-shell=record' }
   if ($Screenshot -and $script:ShotClip -ne 'real') { $a += '--test-shell=record' } # SHOT-13: a non-text clipboard is never overwritten
   if ($Discovery) { $a += '--test-broad' } # PLANET-76: only discovery lists the fixture (as on a drive root)
@@ -349,6 +380,7 @@ function Launch {
   if ($interval -ge 0) { $a += "--state-interval-ms=$interval" }
   # -Audio: the app records what it mixed to a WAV (FILESCAPE_AUDIO_RECORD, SkyAudio) so gaps can be found in the output.
   if ($Audio) { $env:FILESCAPE_AUDIO_RECORD = (Join-Path $Out 'output.wav') } else { Remove-Item Env:FILESCAPE_AUDIO_RECORD -ErrorAction SilentlyContinue }
+  if ($ShotCheck) { $a = @('--log-file', "`"$(Join-Path $Out 'godot.log')`"") + $a } # engine argument (before --): this launch's own log
   if (Test-Path $state) { Remove-Item $state }
   return Start-Process -FilePath $Exe -ArgumentList $a -PassThru
 }
@@ -416,6 +448,11 @@ if ($Discovery) {
   if (-not $DiscoveryRoot) { throw "-Discovery needs -DiscoveryRoot <the deep fixture's Deep Atlas folder>" }
   $script:LaunchRoot = $DiscoveryRoot
 }
+if ($ShotCheck -eq 'default') {
+  # A5: whether the two default folders exist, before the launch (Test-Path only: never a listing).
+  $pics0 = [Environment]::GetFolderPath([Environment+SpecialFolder]::MyPictures)
+  $script:A5HadApp = Test-Path -LiteralPath (Join-Path $pics0 'FileScape'); $script:A5HadShots = Test-Path -LiteralPath (Join-Path $pics0 'FileScape\Screenshots')
+}
 $p = Launch
 try {
   Await-Window $p
@@ -476,12 +513,252 @@ try {
         $sized = $c.HasPng -and $winSize -and ("$($c.W)x$($c.H)" -eq ($winSize -replace '\s', ''))
         if ($c.HasPng -and (($ours -contains $c.PngHash) -or $sized)) {
           if ($script:ShotClipHadText) { [System.Windows.Forms.Clipboard]::SetText($script:ShotClipText) } else { [System.Windows.Forms.Clipboard]::Clear() }
-          # Read back: the restore is checked, not just logged.
-          $back = if ($script:ShotClipHadText) { [System.Windows.Forms.Clipboard]::ContainsText() -and [System.Windows.Forms.Clipboard]::GetText() -eq $script:ShotClipText } else { -not [System.Windows.Forms.Clipboard]::ContainsData('PNG') -and -not [System.Windows.Forms.Clipboard]::ContainsText() }
+          # Read back: the restore is checked, not just logged. Up to 5 reads 200 ms apart (2026-11-29, A8: a read right
+          # after the set sometimes saw no text yet, and the next one the text; a wrong text is still a failure).
+          $back = $false
+          for ($i = 0; $i -lt 5 -and -not $back; $i++) {
+            if ($i) { Start-Sleep -Milliseconds 200 }
+            $back = if ($script:ShotClipHadText) { [System.Windows.Forms.Clipboard]::ContainsText() -and [System.Windows.Forms.Clipboard]::GetText() -ceq $script:ShotClipText } else { -not [System.Windows.Forms.Clipboard]::ContainsData('PNG') -and -not [System.Windows.Forms.Clipboard]::ContainsText() }
+          }
           Check $back "I: clipboard restored to the person's $(if ($script:ShotClipHadText) { 'text' } else { 'empty clipboard' }) and read back equal (it held a probe picture$(if (-not ($ours -contains $c.PngHash)) { ', recognised by its size' }))"
         } else { Log "I: clipboard left as it is (it does not hold a picture of this run)" }
       } catch { $script:fails++; Log "FAIL OS I: the clipboard could not be restored ($($_.Exception.GetType().Name))" }
       $script:ShotClipText = $null
+    }
+    if ($ShotCheck) {
+      # Milestone A's focused checks (2026-11-29, -ShotCheck in the header): one per launch. The person's clipboard (text
+      # kept in memory at the setup, never logged) is put back by the finally when a picture of this run is still there.
+      $person = @{ HadText = $script:ShotClipHadText; Text = $script:ShotClipText }
+      $nameRx = '^FileScape \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.\d{3}( \(\d+\))?\.png$'
+      function Close-FileScape([int]$ms = 15000) {
+        $sw = [Diagnostics.Stopwatch]::StartNew(); [void]$p.CloseMainWindow(); $done = $p.WaitForExit($ms)
+        return @{ Exited = $done; Ms = $sw.ElapsedMilliseconds; Code = $(if ($done) { $p.ExitCode } else { $null }) }
+      }
+      function Exit-Lines { $g = Join-Path $Out 'godot.log'; if (Test-Path -LiteralPath $g) { @(Get-Content -LiteralPath $g -Encoding UTF8 | Where-Object { $_ -like '`[exit`]*' -or $_ -like '`[screenshot`]*' }) } else { @() } }
+      # File Explorer's views (Shell.Application): window handle, folder and selection. Only this run's folder is ever logged.
+      $shellApp = $null
+      function Explorer-Views {
+        $r = @()
+        foreach ($v in @($shellApp.Windows())) {
+          try {
+            $doc = $v.Document; if (-not $doc -or -not $doc.Folder) { continue }
+            $sel = @(); foreach ($i in @($doc.SelectedItems())) { $sel += $i.Path }
+            $r += [pscustomobject]@{ Item = $v; Hwnd = [long]$v.HWND; Path = [string]$doc.Folder.Self.Path; Selected = $sel }
+          } catch { }
+        }
+        return $r
+      }
+      function Same($a, $b) { $a.TrimEnd('\') -ieq $b.TrimEnd('\') }
+      # A new view on $folder (a window handle and folder pair that was not there before), within $seconds.
+      function Await-View($before, $folder, [double]$seconds = 10) {
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        do {
+          foreach ($v in @(Explorer-Views)) {
+            $isNew = -not ($before | Where-Object { $_.Hwnd -eq $v.Hwnd -and (Same $_.Path $v.Path) })
+            if ($isNew -and (Same $v.Path $folder)) { return $v }
+          }
+          Start-Sleep -Milliseconds 150
+        } while ($sw.Elapsed.TotalSeconds -lt $seconds)
+        return $null
+      }
+      # Closes only a window this run opened; a tab added to a window that was already open is left and logged.
+      function Close-View($v, $known, $what) {
+        if (-not $v) { return }
+        if ($known -contains $v.Hwnd) { Log "A6: $what opened as a tab in a File Explorer window that was already open: left open"; return }
+        try { $v.Item.Quit(); Log "A6: $what - the new File Explorer window was closed (Quit)" } catch { $script:fails++; Log "FAIL OS A6: $what - the new window could not be closed ($($_.Exception.GetType().Name))" }
+        Start-Sleep -Milliseconds 600
+      }
+      # Evidence of the new view: its right part only (the left holds the navigation pane, which names the person's
+      # pinned and cloud folders).
+      function View-Shot($hwnd, $name) {
+        $ex = [FsShot]::ClientShot([IntPtr]$hwnd)
+        try { $x = [int]($ex.Width * 0.3); $part = $ex.Clone((New-Object System.Drawing.Rectangle $x, 0, ($ex.Width - $x), $ex.Height), $ex.PixelFormat); $part.Save((Join-Path $Out $name), [System.Drawing.Imaging.ImageFormat]::Png); $part.Dispose() } finally { $ex.Dispose() }
+      }
+      # The clipboard's text equals $expected, read up to 5 times 200 ms apart (2026-11-29, A8: on this desktop a read right
+      # after a set sometimes sees no text yet, and the next read the text; a different text is still a failure).
+      function Clip-Text-Is($expected) {
+        for ($i = 0; $i -lt 5; $i++) { if ($i) { Start-Sleep -Milliseconds 200 }; if ([System.Windows.Forms.Clipboard]::ContainsText() -and [System.Windows.Forms.Clipboard]::GetText() -ceq $expected) { return $true } }
+        return $false
+      }
+      function Back-To-FileScape {
+        $sw = [Diagnostics.Stopwatch]::StartNew(); while ([FsInput]::GetForegroundWindow() -ne $script:w -and $sw.ElapsedMilliseconds -lt 1500) { Start-Sleep -Milliseconds 100 }
+        if ([FsInput]::GetForegroundWindow() -ne $script:w -and -not (Focus-Window $script:w)) { throw "could not bring FileScape back to the front: stopping before any input" }
+        Start-Sleep -Milliseconds 500
+      }
+      try {
+        $c0 = Cap
+        $win = $c0.windowSize; $script:ShotWin = $win
+        switch ($ShotCheck) {
+          'default' {
+            # A5. Only these two folders are looked at, and only with Test-Path, before the launch's first capture.
+            $pics = [Environment]::GetFolderPath([Environment+SpecialFolder]::MyPictures)
+            $appDir = Join-Path $pics 'FileScape'; $shotDir = Join-Path $appDir 'Screenshots'
+            $hadApp = $script:A5HadApp; $hadShots = $script:A5HadShots
+            $od = @($env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial) | Where-Object { $_ } | Where-Object { $pics.StartsWith($_.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) }
+            Log "A5: MyPictures is $(if ($od) { 'under a OneDrive root (DJ authorised one file created and deleted there for this measurement)' } else { 'not under OneDrive' }); before the launch Pictures\FileScape existed: $hadApp, Pictures\FileScape\Screenshots existed: $hadShots"
+            Check ($c0 -and (Same $c0.destination $shotDir) -and $c0.source -eq 'Default') "A5: with no folder chosen the destination is MyPictures\FileScape\Screenshots (source $($c0.source); Settings line names it: $($c0.destinationLine -like '*Screenshots*'))"
+            $launchedAt = $p.StartTime
+            $acc = [int]$c0.accepted
+            Press-F12
+            $c = Wait-Shots ($acc + 1)
+            $file = $c.lastPath
+            $ok = $file -and (Same (Split-Path $file -Parent) $shotDir) -and ((Split-Path $file -Leaf) -match $nameRx) -and (Test-Path -LiteralPath $file)
+            Check $ok "A5: one real F12 saved $(if ($file) { Split-Path $file -Leaf }) in MyPictures\FileScape\Screenshots (saved $($c.saved); feedback '$($c.feedbackText)')"
+            $rec = @(($c.clipboardLog -split ',') | Where-Object { $_ })[-1]
+            $recHash = if ($rec) { ($rec -split ':')[-1] } else { '' }
+            $fileHash = if ($ok) { [FsShot]::BytesHash([IO.File]::ReadAllBytes($file)) } else { '' }
+            $mine = $ok -and $recHash -and ($fileHash -ieq $recHash) -and ((Get-Item -LiteralPath $file).LastWriteTime -ge $launchedAt)
+            Check $mine "A5: the file is this run's capture (sha256 $fileHash, the recorded clipboard copy $recHash; written after the launch)"
+            if ($ok) { Keep $file 'A5-default-destination.png' }
+            $cl = Close-FileScape
+            Check ($cl.Exited -and $cl.Code -eq 0) "A5: a normal close exits (code $($cl.Code), $($cl.Ms) ms)"
+            # Clean up exactly what this run made: the one file (name and hash checked), then each folder only if it was
+            # not there before, non-recursively (it fails, safely, if anything else is in it).
+            if ($mine) {
+              Remove-Item -LiteralPath $file
+              Check (-not (Test-Path -LiteralPath $file)) "A5: this run's file was deleted (nothing else touched)"
+            } else { Log "A5: the file was NOT deleted (it could not be shown to be this run's)" }
+            foreach ($d in @(@{ P = $shotDir; Had = $hadShots; N = 'Pictures\FileScape\Screenshots' }, @{ P = $appDir; Had = $hadApp; N = 'Pictures\FileScape' })) {
+              if ($d.Had) { Log "A5: $($d.N) existed before: kept"; continue }
+              try { [IO.Directory]::Delete($d.P, $false); Log "A5: $($d.N) did not exist before: removed (it was empty)" }
+              catch { Log "A5: $($d.N) did not exist before but was not removed ($($_.Exception.GetType().Name)): left as it is" }
+            }
+            Check ((Test-Path -LiteralPath $appDir) -eq $hadApp -and (Test-Path -LiteralPath $shotDir) -eq $hadShots) "A5: Pictures\FileScape and its Screenshots folder are as they were before the run ($((Test-Path -LiteralPath $appDir)), $((Test-Path -LiteralPath $shotDir)))"
+          }
+          'reveal' {
+            # A6. The real shell (no --test-shell=record): the probe's own Unicode folder only, never Pictures.
+            if (-not $real) { Log "SKIP OS A6: this run records the shell (the clipboard holds non-text data, which is never overwritten)"; break }
+            $shellApp = New-Object -ComObject Shell.Application
+            Check ($c0 -and (Same $c0.destination $script:ShotDir) -and $c0.source -eq 'Configured') "A6: the destination is the run's Unicode folder under -Out (source $($c0.source))"
+            $acc = [int]$c0.accepted
+            Press-F12
+            $c = Wait-Shots ($acc + 1)
+            $file = $c.lastPath
+            Check ($file -and (Test-Path -LiteralPath $file) -and (Same (Split-Path $file -Parent) $script:ShotDir) -and $c.feedbackVisible) "A6: F12 saved $(Split-Path $file -Leaf) and the feedback shows ('$($c.feedbackText)')"
+            Keep $file 'A6-revealed.png'
+            $before = @(Explorer-Views); $known = @($before | ForEach-Object { $_.Hwnd })
+            Log "A6: File Explorer views open before: $($before.Count) (not listed; none is closed)"
+            Click-At $c.reveal
+            $v = Await-View $before $script:ShotDir
+            $sel = if ($v) { @($v.Selected | Where-Object { Same $_ $file }).Count -eq 1 } else { $false }
+            Check ($null -ne $v) "A6: a real click on the feedback's Show in folder opens File Explorer on the Unicode folder ($(if ($v) { if ($known -contains $v.Hwnd) { 'a tab in an existing window' } else { 'a new window' } } else { 'no view within 10 s' }))"
+            if ($v) { Check $sel "A6: Show in folder selects the new picture in it ($(@($v.Selected).Count) item(s) selected)" }
+            if ($v) { View-Shot $v.Hwnd 'A6-explorer-show-in-folder.png' }
+            Close-View $v $known 'Show in folder'
+            Back-To-FileScape
+            # Settings > Show folder: Open on the folder itself (nothing selected).
+            $script:Vk['F4'] = 0x73
+            Hold-Key 'F4' 40
+            $sw = [Diagnostics.Stopwatch]::StartNew(); do { Start-Sleep -Milliseconds 100; $c = Cap } while (-not ($c -and $c.settingsOpen) -and $sw.ElapsedMilliseconds -lt 3000)
+            Check ($c -and $c.settingsOpen -and $c.showFolderButton) "A6: F4 opens Settings with its Show folder button (at $($c.showFolderButton -join ', '))"
+            Start-Sleep -Milliseconds 400
+            $before = @(Explorer-Views); $known = @($before | ForEach-Object { $_.Hwnd })
+            Click-At $c.showFolderButton
+            $v = Await-View $before $script:ShotDir
+            Check ($null -ne $v) "A6: a real click on Settings > Show folder opens File Explorer on the Unicode folder ($(if ($v) { if ($known -contains $v.Hwnd) { 'a tab in an existing window' } else { 'a new window' } } else { 'no view within 10 s' }))"
+            if ($v) { View-Shot $v.Hwnd 'A6-explorer-settings-show-folder.png' }
+            Close-View $v $known 'Settings > Show folder'
+            Back-To-FileScape
+            if ((Cap).settingsOpen) { Hold-Key 'Escape' 40; Start-Sleep -Milliseconds 300 }
+            $cl = Close-FileScape
+            Check ($cl.Exited -and $cl.Code -eq 0) "A6: a normal close exits (code $($cl.Code), $($cl.Ms) ms)"
+          }
+          'clipboard' {
+            # A8. The cleanup under test is Restore-Shot-Clipboard ("I"), given owned text as "the person's".
+            if (-not $real) { Log "SKIP OS A8: the clipboard holds non-text data, which is never overwritten"; break }
+            $fixture = 'FileScape probe fixture ' + [guid]::NewGuid().ToString('N')
+            [System.Windows.Forms.Clipboard]::SetText($fixture)
+            Check (Clip-Text-Is $fixture) "A8: the probe's owned fixture text is on the clipboard (length $($fixture.Length))"
+            # Case 1: a capture replaces it; the cleanup puts the fixture back.
+            $acc = [int]$c0.accepted
+            Press-F12
+            $c = Wait-Shots ($acc + 1)
+            $f1 = $c.lastPath; Keep $f1 'A8-case1.png'
+            Clip-Is $f1 'A8 case 1 (the capture is on the clipboard)'
+            $script:ShotClipHadText = $true; $script:ShotClipText = $fixture
+            Restore-Shot-Clipboard
+            $back = (Clip-Text-Is $fixture) -and -not [System.Windows.Forms.Clipboard]::ContainsData('PNG')
+            Check $back "A8 case 1: after the cleanup the clipboard holds the fixture again, read back equal (no picture left: $(-not [System.Windows.Forms.Clipboard]::ContainsData('PNG')))"
+            # Case 2: a capture, then "someone" (the probe) copies a second owned marker; the cleanup must leave it.
+            $acc = [int](Cap).accepted
+            Press-F12
+            $c = Wait-Shots ($acc + 1)
+            $f2 = $c.lastPath; Keep $f2 'A8-case2.png'
+            Clip-Is $f2 'A8 case 2 (the capture is on the clipboard)'
+            $marker = 'FileScape probe marker ' + [guid]::NewGuid().ToString('N')
+            [System.Windows.Forms.Clipboard]::SetText($marker)
+            Check (Clip-Text-Is $marker) "A8 case 2: the probe copied its second owned marker after the capture (length $($marker.Length))"
+            $script:ShotClipHadText = $true; $script:ShotClipText = $fixture
+            Restore-Shot-Clipboard
+            $kept = Clip-Text-Is $marker
+            Check $kept "A8 case 2: the cleanup left the marker copied after the capture (read back equal: $kept; length $($marker.Length))"
+            $cl = Close-FileScape
+            Check ($cl.Exited -and $cl.Code -eq 0) "A8: a normal close exits (code $($cl.Code), $($cl.Ms) ms)"
+            # The person's own clipboard back (the marker is ours): text, or empty.
+            if ($person.HadText) { [System.Windows.Forms.Clipboard]::SetText($person.Text) } else { [System.Windows.Forms.Clipboard]::Clear() }
+            # Read back a few times (2026-11-29: the first run's single read right after the set did not match; lengths only).
+            $restored = $false; $lens = @()
+            for ($i = 0; $i -lt 5 -and -not $restored; $i++) {
+              if ($i) { Start-Sleep -Milliseconds 200 }
+              $now = [System.Windows.Forms.Clipboard]::GetText(); $lens += $now.Length
+              $restored = if ($person.HadText) { $now -ceq $person.Text } else { -not [System.Windows.Forms.Clipboard]::ContainsText() }
+            }
+            Check $restored "A8: the person's clipboard ($(if ($person.HadText) { "text of length $($person.Text.Length)" } else { 'empty' })) is back, read back equal (read lengths $($lens -join ', '))"
+            $script:ShotClipHadText = $person.HadText; $script:ShotClipText = $person.Text
+          }
+          'close-burst' {
+            # A4 at a large window: four real F12 and the window's close at once.
+            $wr = New-Object FsInput+RECT; [void][FsInput]::GetWindowRect($script:w, [ref]$wr)
+            Log "A4: window asked $ShotWindow, the desktop gave $win (UI scale 1); window rectangle on screen ($($wr.Left), $($wr.Top))-($($wr.Right), $($wr.Bottom))"
+            Check ($c0 -and (Same $c0.destination $script:ShotDir)) "A4: the destination is the run's Unicode folder (source $($c0.source))"
+            Start-Sleep -Milliseconds 1500
+            $pre = [FsShot]::ClientShot($script:w); $pre.Save((Join-Path $Out 'A4-before-close.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+            $acc = [int](Cap).accepted
+            $sw = [Diagnostics.Stopwatch]::StartNew(); $at = @()
+            for ($i = 0; $i -lt 4; $i++) { $at += $sw.ElapsedMilliseconds; Press-F12; Start-Sleep -Milliseconds 20 }
+            $closeAt = $sw.ElapsedMilliseconds
+            [void]$p.CloseMainWindow()
+            $cAtClose = Cap # the last state written before the close (closing stops the state file)
+            Log "A4: presses at $($at -join ', ') ms, the close at $closeAt ms (state before the close: accepted +$([int]$cAtClose.accepted - $acc), saved $($cAtClose.saved), queued $($cAtClose.queued), worker pending $($cAtClose.workerPending))"
+            # The overlay: shots of the client area's centre third while the process lives, from 200 ms after the close (the
+            # overlay is drawn from the next frame on), against the same region of the frame before the close.
+            $w3 = [int]($pre.Width / 3); $h3 = [int]($pre.Height / 3)
+            $preC = $pre.Clone((New-Object System.Drawing.Rectangle $w3, $h3, $w3, $h3), $pre.PixelFormat); $pre.Dispose()
+            # The FIRST shot that differs is kept (2026-11-29: the largest difference came from the window's fade at the exit,
+            # which showed another application's window through it; such a shot is never saved).
+            $best = 0.0; $shots = 0; $bestAt = -1; $firstAt = -1; $diffs = @()
+            Start-Sleep -Milliseconds 200
+            while (-not $p.HasExited -and $shots -lt 12) {
+              try {
+                $t0 = $sw.ElapsedMilliseconds - $closeAt
+                $o = [FsShot]::ClientRegion($script:w, $w3, $h3, $w3, $h3); $shots++
+                $d = [Math]::Round([FsShot]::RegionDiff($o, $preC, 0, 0, $w3, $h3), 1)
+                $diffs += "$t0 ms: $d"
+                if ($d -gt $best) { $best = $d; $bestAt = $t0 }
+                if ($firstAt -lt 0 -and $d -gt 10) { $firstAt = $t0; $o.Save((Join-Path $Out 'A4-closing-overlay-centre.png'), [System.Drawing.Imaging.ImageFormat]::Png) }
+                $o.Dispose()
+              } catch { break }
+              Start-Sleep -Milliseconds 100
+            }
+            $preC.Dispose()
+            $exited = $p.WaitForExit(15000); $exitMs = $sw.ElapsedMilliseconds - $closeAt
+            Log "A4: centre third against the frame before the close, by when each grab began: $($diffs -join '; ')"
+            Check ($firstAt -ge 0) "A4: the closing overlay showed (first seen in a grab begun $firstAt ms after the close; $shots grab(s), largest difference $best at $bestAt ms)"
+            Check ($exited -and $p.ExitCode -eq 0 -and $exitMs -le 8000) "A4: FileScape exited by itself $exitMs ms after the close with code $(if ($exited) { $p.ExitCode } else { 'still running' }) (bound: 6 s wait + 1 s message)"
+            $new = @(Pngs) # the folder is made at this run's first capture
+            $bad = @(); foreach ($f in $new) { try { $b = Load-Bmp $f.FullName; if ("$($b.Width)x$($b.Height)" -ne $win) { $bad += $f.Name }; $b.Dispose() } catch { $bad += $f.Name } }
+            $partials = @(Get-ChildItem -LiteralPath $script:ShotDir -Force -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*.partial' })
+            Check ($new.Count -eq 4 -and $bad.Count -eq 0 -and $partials.Count -eq 0) "A4: all 4 pictures exist and decode at $win ($($new.Count) PNG, $($bad.Count) bad, $($partials.Count) .partial)"
+            $k = 0; foreach ($f in $new) { $k++; Log "A4: $($f.Name) $([Math]::Round($f.Length / 1MB, 1)) MB"; Keep $f.FullName "A4-burst-$k.png" }
+            foreach ($l in Exit-Lines) { Log "A4 app: $l" }
+          }
+        }
+      }
+      finally {
+        Release-All-Held
+        Restore-Shot-Clipboard
+      }
+      exit $fails
     }
     try {
       $c0 = Cap
