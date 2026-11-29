@@ -4,6 +4,7 @@ Established with David Jennings on November 28–29, 2026. This document preserv
 handoffs and context compaction. These are product intentions and a proposed sequence, not completed features
 (except §1, now implemented).
 Read it alongside requirements, architecture, decisions, and implementation status.
+Pending observations to include in future assignments are in [playtest feedback](playtest-feedback.md).
 
 ## Guiding intent
 
