@@ -131,11 +131,13 @@ public partial class PlanetsProbe
     }
 
     /// <summary>
-    /// A4: the window's close right after a burst of four captures [direct: four requests in one frame, then the close
-    /// request as the window manager sends it]. With captures still in the worker the close waits visibly ("Saving N
-    /// screenshots…") and quits once they are saved; every accepted capture is a file, nothing partial is left, the quit
-    /// is asked for once with exit code 0 and the exit reported. The app's quit is replaced by a probe hook so the log is
-    /// written; this is the run's last step (FileScape is closing afterwards).
+    /// A4: the window's close in the same frame as a burst of four captures [direct: four requests in one frame, then the
+    /// close request as the window manager sends it], so three of them are still waiting for their frame and none has been
+    /// saved: the close must wait (the check fails if nothing was pending, A4 review 2026-11-29), visibly ("Saving 4
+    /// screenshots…"), take the waiting ones, and quit once all are saved; every accepted capture is a file, nothing
+    /// partial is left, the quit is asked for once with exit code 0 and the exit reported. The app's quit is replaced by a
+    /// probe hook so the log is written; this is the run's last step (FileScape is closing afterwards). Not covered here:
+    /// "Close now", a second close, the timeout or stall message (one close per run; the policy is Core's ClosingDrain).
     /// </summary>
     private async Task CloseDuringBurst()
     {
@@ -145,18 +147,18 @@ public partial class PlanetsProbe
         var quits = new List<int>();
         App.ProbeQuitInstead = quits.Add;
         var taken = Enumerable.Range(0, CaptureLedger.MaxOutstandingCaptures).Count(_ => App.RequestScreenshot("probe"));
-        await Until(() => !App.ScreenshotFrozen && App.ScreenshotQueued == 0, 10);
-        var pendingAtClose = App.ScreenshotWorkerPending;
-        App.Notification((int)NotificationWMCloseRequest); // [direct] what the window's × sends
+        var queuedAtClose = App.ScreenshotQueued; // still waiting for their frame (the first is being acquired)
+        App.Notification((int)NotificationWMCloseRequest); // [direct] what the window's × sends, in the same frame
         var waited = App.ClosingWaitActive;
+        var pendingAtClose = App.ClosingPendingAtClose;
         var overlay = App.Hud.ClosingVisible ? App.Hud.ClosingText : "";
         await Until(() => quits.Count > 0, 20);
         await Frames(3);
         var files = ShotFiles(CurrentShotFolder).Count - before;
-        Log($"close during a burst: {taken} taken, {pendingAtClose} still in the worker at the close, waited {waited} (“{overlay}”), quit asked {quits.Count}× with {string.Join(",", quits)}");
+        Log($"close during a burst: {taken} taken, {queuedAtClose} still waiting for their frame and {pendingAtClose} unfinished at the close, waited {waited} (“{overlay}”), quit asked {quits.Count}× with {string.Join(",", quits)}");
         Check(taken == CaptureLedger.MaxOutstandingCaptures && l.Accepted - accepted0 == taken, $"four requests in one frame, all accepted ({taken})");
-        Check(pendingAtClose == 0 || (waited && overlay.StartsWith("Saving ", StringComparison.Ordinal)),
-            $"with {pendingAtClose} capture(s) still being saved, the close waited with the overlay up (“{overlay}”)");
+        Check(queuedAtClose > 0 && pendingAtClose == taken && waited && overlay.StartsWith(F($"Saving {taken} "), StringComparison.Ordinal),
+            $"the close came with {queuedAtClose} capture(s) still waiting for their frame and {pendingAtClose} unfinished: it waited with the overlay up (“{overlay}”)");
         Check(quits.SequenceEqual([0]) && App.ExitReported && !App.ClosingWaitActive, $"then it quit once, exit code 0, the exit reported ({string.Join(",", quits)}; reported {App.ExitReported})");
         Check(files == taken && l.Saved - saved0 == taken && !System.IO.Directory.GetFiles(CurrentShotFolder).Any(f => f.EndsWith(".partial", StringComparison.Ordinal)),
             $"every accepted capture was saved before the quit ({files} files, {l.Saved - saved0} saved of {taken}), no partial file");

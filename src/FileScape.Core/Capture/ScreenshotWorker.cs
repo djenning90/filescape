@@ -67,8 +67,9 @@ public sealed class ScreenshotWorker : IDisposable
     /// <summary>Why an unstarted job ended when the close stopped waiting (the feedback's and the log's words).</summary>
     public const string CancelledReason = "FileScape closed before it was saved";
 
-    /// <summary>Why an earlier capture of a closing burst skipped the clipboard.</summary>
-    public const string SkippedCopyReason = "a newer picture went to the clipboard while closing";
+    /// <summary>Why an earlier capture of a closing burst skipped the clipboard. It states the policy, not that the newest was
+    /// copied: the newest may itself fail or be cancelled (A4 review, 2026-11-29).</summary>
+    public const string SkippedCopyReason = "while closing, only the newest picture is copied";
 
     /// <param name="clipboard">Where pictures are copied (see <see cref="IImageClipboard"/> for which one).</param>
     /// <param name="localAppData">The fallback's parent folder (<see cref="ScreenshotDestination.OsLocalAppData"/>).</param>
@@ -83,6 +84,16 @@ public sealed class ScreenshotWorker : IDisposable
 
     /// <summary>Jobs submitted and not yet finished (queued or in progress).</summary>
     public int Pending => Volatile.Read(ref _pending);
+
+    /// <summary>1 while a job is preparing its folder or writing its file (this thread; saves are serial, so at most one).</summary>
+    private int _saving;
+
+    /// <summary>
+    /// A save is under way now: its folder is being prepared or its file written (closing's log: "1 still being written").
+    /// After <see cref="CancelUnstarted"/> has returned, a job that is not saving now never writes: the flag is set (a full
+    /// fence) before the save looks at the cancellation, so either the save sees the cancel or the caller sees the flag.
+    /// </summary>
+    public bool SaveInProgress => Volatile.Read(ref _saving) != 0;
 
     /// <summary>Queues <paramref name="job"/>; false once draining or disposed (the caller reports it as not taken).</summary>
     public bool Submit(CaptureJob job)
@@ -263,22 +274,32 @@ public sealed class ScreenshotWorker : IDisposable
         }
 
         var png = encoded.Png;
-        if (_cancel.IsCancellationRequested)
-        {
-            // The close stopped waiting before this save began: nothing is written (no folder, no .partial).
-            return new(job.Sequence, null, CancelledReason, false, CancelledReason, job.Destination, job.Width, job.Height, encoded.Took + sw.Elapsed);
-        }
-
         string? path = null, saveError;
-        var (dest, prepareError) = ScreenshotDestination.Prepare(job.Destination, _localAppData);
-        if (prepareError != null)
+        ScreenshotDestination dest;
+        Interlocked.Exchange(ref _saving, 1); // before the cancel check: see SaveInProgress
+        try
         {
-            saveError = prepareError;
+            if (_cancel.IsCancellationRequested)
+            {
+                // The close stopped waiting before this save began: nothing is written (no folder, no .partial).
+                return new(job.Sequence, null, CancelledReason, false, CancelledReason, job.Destination, job.Width, job.Height, encoded.Took + sw.Elapsed);
+            }
+
+            string? prepareError;
+            (dest, prepareError) = ScreenshotDestination.Prepare(job.Destination, _localAppData);
+            if (prepareError != null)
+            {
+                saveError = prepareError;
+            }
+            else
+            {
+                var saved = ScreenshotWriter.Save(dest.Folder, png, job.Local);
+                (path, saveError) = (saved.Path, saved.Error);
+            }
         }
-        else
+        finally
         {
-            var saved = ScreenshotWriter.Save(dest.Folder, png, job.Local);
-            (path, saveError) = (saved.Path, saved.Error);
+            Interlocked.Exchange(ref _saving, 0);
         }
 
         ClipboardResult copied;

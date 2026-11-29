@@ -157,6 +157,100 @@ public class ScreenshotClosingTests(ITestOutputHelper output)
         worker.Pending.Should().Be(0);
     }
 
+    private static CaptureOutcome Outcome(long seq, bool saved) =>
+        new(seq, saved ? $"/shots/{seq}.png" : null, saved ? null : "not saved", saved, saved ? null : "not copied",
+            new ScreenshotDestination("/shots", DestinationSource.Configured, null), 6, 4, TimeSpan.Zero);
+
+    /// <summary>
+    /// A4 review (2026-11-29): a burst of four with one finished before the close, its outcome already read; the close is for
+    /// the other three. One is saved, one fails, one is never finished: "1 saved, 2 not saved", never the earlier capture
+    /// counted as saved during the wait, never a negative count.
+    /// </summary>
+    [Fact]
+    public void The_closing_counts_cover_only_the_captures_unfinished_at_the_close()
+    {
+        var ledger = new CaptureLedger();
+        var seq = new long[4];
+        for (var i = 0; i < 4; i++) ledger.TryAccept(out seq[i]).Should().Be(AcceptResult.Accepted);
+        for (var i = 0; i < 4; i++) ledger.AcquireSucceeded(seq[i]);
+        ledger.Completed(Outcome(seq[0], saved: true)); // finished before the close (the app reads queued outcomes first)
+
+        var t = new ClosingTally(ledger);
+        t.PendingAtClose.Should().Be(3);
+        (t.Pending, t.Finished, t.Saved, t.NotSaved()).Should().Be((3, 0, 0, 3));
+
+        ledger.Completed(Outcome(seq[1], saved: true));
+        ledger.Completed(Outcome(seq[1], saved: true)); // a repeat is ignored by the ledger, so here too
+        ledger.Completed(Outcome(seq[2], saved: false));
+        (t.Pending, t.Finished, t.Saved, t.NotSaved()).Should().Be((1, 2, 1, 2));
+        t.NotSaved(stillWriting: 1).Should().Be(1, "the last one may still be written");
+        t.NotSaved(stillWriting: 5).Should().Be(1, "at most the unfinished ones can still be writing");
+
+        ledger.Completed(Outcome(seq[3], saved: true));
+        (t.Pending, t.Finished, t.Saved, t.NotSaved()).Should().Be((0, 3, 2, 1));
+        t.NotSaved(stillWriting: 1).Should().Be(1, "nothing is unfinished, so nothing can still be writing");
+    }
+
+    /// <summary>
+    /// Requests accepted but still waiting for their frame at the close are in the count (the app takes them during the
+    /// wait); one whose frame then fails is finished and not saved.
+    /// </summary>
+    [Fact]
+    public void Requests_still_waiting_for_their_frame_count_as_unfinished()
+    {
+        var ledger = new CaptureLedger();
+        ledger.TryAccept(out var a);
+        ledger.TryAccept(out var b);
+        ledger.AcquireStarted(a);
+        var t = new ClosingTally(ledger);
+        t.PendingAtClose.Should().Be(2);
+        ledger.AcquireSucceeded(a);
+        ledger.AcquireFailed(b, "FileScape is closing");
+        (t.Pending, t.Finished, t.Saved).Should().Be((1, 1, 0));
+        ledger.Completed(Outcome(a, saved: true));
+        (t.Pending, t.Finished, t.Saved, t.NotSaved()).Should().Be((0, 2, 1, 1));
+    }
+
+    /// <summary>
+    /// <see cref="ScreenshotWorker.SaveInProgress"/> (the closing log's "1 still being written"): true while a save is
+    /// preparing its folder, false otherwise; after <see cref="ScreenshotWorker.CancelUnstarted"/> the jobs not saving end
+    /// with no file. The save is held in the fallback lookup: a default destination that is a file falls back to local
+    /// app data, whose lookup the test gates.
+    /// </summary>
+    [Fact]
+    public void A_save_in_progress_is_reported_and_the_rest_end_without_a_file_once_cancelled()
+    {
+        using var t = new ScreenshotTempFolder();
+        var blocked = t.Sub("blocked");
+        File.WriteAllText(blocked, "a file where the default folder would be");
+        using var gate = new ManualResetEventSlim(false);
+        using var inLookup = new ManualResetEventSlim(false);
+        var clip = new GatedClipboard();
+        clip.Gate.Set();
+        using var worker = new ScreenshotWorker(clip, () =>
+        {
+            inLookup.Set();
+            gate.Wait(Generous);
+            return t.Sub("appdata");
+        });
+        worker.SaveInProgress.Should().BeFalse();
+        worker.Submit(new CaptureJob(1, ScreenshotPngDecoder.Picture(6, 4, 1), 6, 4, When, new ScreenshotDestination(blocked, DestinationSource.Default, null))).Should().BeTrue();
+        inLookup.Wait(Generous).Should().BeTrue();
+        worker.SaveInProgress.Should().BeTrue("job 1 is preparing its folder");
+        worker.Submit(Job(2, t.Sub("later"))).Should().BeTrue();
+        worker.BeginClosing();
+        worker.CancelUnstarted();
+        worker.SaveInProgress.Should().BeTrue("job 1's save had begun before the cancel");
+        gate.Set();
+
+        var o = Collect(worker, 2);
+        o[0].SavedPath.Should().NotBeNull("a save already under way finishes");
+        o[1].SaveError.Should().Be(ScreenshotWorker.CancelledReason);
+        Directory.Exists(t.Sub("later")).Should().BeFalse();
+        WaitFor(() => !worker.SaveInProgress);
+        worker.Pending.Should().Be(0);
+    }
+
     /// <summary>
     /// A4's measurement: four 3840×2160 captures (the ledger's bound) through the worker to disk, three ways — the normal
     /// mode (Optimal, one at a time), Fastest one at a time (encode, DIB, save, as the worker does), and the closing mode

@@ -39,7 +39,8 @@ namespace FileScape.App;
 /// <para>
 /// Closing (SHOT-12, A4 2026-11-29): the window's close with captures still being saved starts a frame-driven, bounded wait
 /// (<see cref="StartClosingWait"/>, <see cref="ClosingFrame"/>, Core <see cref="ClosingDrain"/>) with a visible overlay and
-/// "Close now"; the worker finishes the rest in its closing mode. Other quits keep the synchronous
+/// "Close now"; requests still waiting for their frame are taken first (accepted captures are kept), then the worker
+/// finishes the rest in its closing mode; the counts come from the ledger (Core <see cref="ClosingTally"/>). Other quits keep the synchronous
 /// <see cref="ScreenshotWorker.ShutdownDrain"/>.
 /// </para>
 /// Preserve: music is never paused (nothing here touches audio; SkyAudio has its own thread); the freeze lasts one draw;
@@ -514,9 +515,9 @@ public partial class Main
     }
 
     /// <summary>
-    /// SHOT-12, from BeginShutdown: a capture holding the frame is put back, queued requests end as not taken (they have no
-    /// pixels yet) and no buffered input is replayed. Whatever the worker already holds is accepted work, finished by the
-    /// closing wait or the bounded drain.
+    /// SHOT-12, for every quit but the window's close (<see cref="ShutdownScreenshots"/>), and when the closing wait stops:
+    /// a capture holding the frame is put back, queued requests end as not taken (they have no pixels yet) and no buffered
+    /// input is replayed. Whatever the worker already holds is accepted work, finished by the closing wait or the bounded drain.
     /// </summary>
     private void StopCapturing()
     {
@@ -542,10 +543,10 @@ public partial class Main
 
     // ---------------------------------------------------------------- closing while captures are saved (A4)
 
-    /// <summary>The closing wait (null: none): its policy, its clock, and what it has seen finish.</summary>
+    /// <summary>The closing wait (null: none): its policy, its counts (from the ledger, Core <see cref="ClosingTally"/>) and its clock.</summary>
     private ClosingDrain? _closingWait;
+    private ClosingTally? _closingTally;
     private readonly Stopwatch _closingClock = new();
-    private int _closingFinished, _closingSaved;
 
     /// <summary>When the wait ran out: the moment the overlay's last message has been up long enough to read, then FileScape quits.</summary>
     private TimeSpan? _closingQuitAt;
@@ -562,33 +563,45 @@ public partial class Main
     /// <summary>The closing wait is running (probes, the state file).</summary>
     public bool ClosingWaitActive => _closingWait != null;
 
+    /// <summary>The captures the closing wait was for, counted at the close (probes; 0 before a wait).</summary>
+    public int ClosingPendingAtClose { get; private set; }
+
     /// <summary>
-    /// The window's close request with captures still being saved (from BeginShutdown, main thread): instead of a blocking
-    /// drain, the worker switches to its closing mode and the frame loop keeps drawing an overlay until they are saved, the
-    /// deadline or a stall (Core <see cref="ClosingDrain"/>), "Close now" or a second close. False when nothing is pending
-    /// (the caller quits at once).
+    /// The window's close request with captures accepted and unfinished (from BeginShutdown, main thread): instead of a
+    /// blocking drain, the frame loop keeps drawing an overlay until they are finished, the deadline or a stall (Core
+    /// <see cref="ClosingDrain"/>), "Close now" or a second close. Requests still waiting for their frame are taken during
+    /// the wait (<see cref="ClosingCaptures"/>: they were accepted, so they are kept), then the worker switches to its
+    /// closing mode. False when nothing is unfinished (the caller quits at once).
+    /// <para>
+    /// The counts come from the ledger (<see cref="ClosingTally"/>), after the outcomes already queued have been read: the
+    /// worker's Pending drops before its outcome is queued, so counting from it once mixed up captures finished before
+    /// the close with those finished during the wait (A4 review, 2026-11-29).
+    /// </para>
     /// </summary>
     private bool StartClosingWait()
     {
-        StopCapturing();
-        if (_shotWorker is not { Pending: > 0 } worker) return false;
+        TakeQueuedOutcomes();
+        if (_shots.Outstanding == 0) return false;
         _closingClock.Restart();
-        _closingWait = new ClosingDrain(worker.Pending, TimeSpan.Zero);
-        worker.BeginClosing();
+        _closingTally = new ClosingTally(_shots);
+        ClosingPendingAtClose = _closingTally.PendingAtClose;
+        _closingWait = new ClosingDrain(_closingTally.PendingAtClose, TimeSpan.Zero);
+        var toTake = _shotQueue.Count + (_shotAcquiring != 0 ? 1 : 0);
+        BeginWorkerClosingOnceTaken();
         _hud.HideCaptureFeedback();
-        _hud.ShowClosing(ClosingWaitText(_closingWait.PendingAtClose), offerCloseNow: true);
-        GD.Print($"[exit] waiting for {_closingWait.PendingAtClose} screenshot(s) being saved (at most {_closingWait.Deadline.TotalSeconds:0.#} s)");
+        _hud.ShowClosing(ClosingWaitText(_closingTally.PendingAtClose), offerCloseNow: true);
+        GD.Print($"[exit] waiting for {_closingTally.PendingAtClose} screenshot(s) being saved{(toTake > 0 ? $", {toTake} of them still to be taken" : "")} (at most {_closingWait.Deadline.TotalSeconds:0.#} s)");
         return true;
     }
 
     private static string ClosingWaitText(int pending) =>
         $"Saving {pending} screenshot{(pending == 1 ? "" : "s")}… FileScape closes when {(pending == 1 ? "it's" : "they're")} saved.";
 
-    /// <summary>One frame of the closing wait (Main._Process while closing): outcomes, the overlay, and the quit when it is time.</summary>
+    /// <summary>One frame of the closing wait (Main._Process while closing): outcomes, the captures still to take, the overlay, and the quit when it is time.</summary>
     private void ClosingFrame()
     {
-        if (_closingWait == null || _shotWorker == null) return;
-        TakeClosingOutcomes();
+        if (_closingWait == null || _closingTally == null) return;
+        TakeQueuedOutcomes();
         var now = _closingClock.Elapsed;
         if (_closingQuitAt is { } at)
         {
@@ -597,7 +610,8 @@ public partial class Main
             return;
         }
 
-        var step = _closingWait.Step(now, _shotWorker.Pending, _closingFinished);
+        ClosingCaptures();
+        var step = _closingWait.Step(now, _closingTally.Pending, _closingTally.Finished);
         switch (step)
         {
             case ClosingStep.AllFinished:
@@ -607,56 +621,73 @@ public partial class Main
                 _closingEndReason = step == ClosingStep.Stalled
                     ? $"no progress for {ClosingDrain.StallBound.TotalSeconds:0} s"
                     : $"closing timed out after {now.TotalSeconds:0.0} s";
-                _shotWorker.CancelUnstarted(); // what has not begun saving now ends without a file
+                StopCapturing(); // requests still waiting for their frame end as not taken
+                _shotWorker?.CancelUnstarted(); // what has not begun saving now ends without a file
                 _closingQuitAt = now + ClosingMessageTime;
                 _hud.ShowClosing(ClosingTimedOutText(), offerCloseNow: false);
                 return;
             default:
-                _hud.ShowClosing(ClosingWaitText(_shotWorker.Pending), offerCloseNow: true);
+                _hud.ShowClosing(ClosingWaitText(_closingTally.Pending), offerCloseNow: true);
                 return;
         }
+    }
+
+    /// <summary>
+    /// The closing wait's share of <see cref="ScreenshotFrame"/>: accepted requests still waiting for their frame are taken
+    /// as during play (one at a time, <see cref="BurstSpacingFrames"/> apart, the same frame timeout), from the world as
+    /// it stands (closing has stopped its updates); the canvas cull mask leaves the overlay out of them. No input is
+    /// replayed: nothing acts once closing has begun.
+    /// </summary>
+    private void ClosingCaptures()
+    {
+        _shotTick++;
+        _shotReplay.Clear();
+        if (_shotFrozen && _shotSince.Elapsed > FrameAcquireTimeout) EndAcquire(null, 0, 0, "the window wasn't drawn (is it minimised or hidden?)");
+        if (!_shotFrozen && _shotQueue.Count > 0 && _shotTick - _shotEndedAtTick >= BurstSpacingFrames) BeginAcquire();
+        BeginWorkerClosingOnceTaken();
+    }
+
+    /// <summary>Once every accepted request has its frame, the worker stops accepting and finishes the rest in its closing mode.</summary>
+    private void BeginWorkerClosingOnceTaken()
+    {
+        if (_shotAcquiring == 0 && _shotQueue.Count == 0 && _shotWorker is { Closing: false } worker) worker.BeginClosing();
     }
 
     /// <summary>The message once the wait has run out: counts from the outcomes only, so it never claims a file was saved.</summary>
     private string ClosingTimedOutText()
     {
-        var notSaved = (_closingWait?.PendingAtClose ?? 0) - _closingSaved;
-        return $"{_closingSaved} saved. {notSaved} screenshot{(notSaved == 1 ? "" : "s")} couldn't be saved before closing.";
+        var saved = _closingTally?.Saved ?? 0;
+        var notSaved = _closingTally?.NotSaved() ?? 0;
+        return $"{saved} saved. {notSaved} screenshot{(notSaved == 1 ? "" : "s")} couldn't be saved before closing.";
     }
 
-    private void TakeClosingOutcomes()
+    /// <summary>The worker's finished captures, to the ledger (the closing counts read them there).</summary>
+    private void TakeQueuedOutcomes()
     {
-        while (_shotWorker != null && _shotWorker.TryTakeOutcome(out var o))
-        {
-            Completed(o);
-            _closingFinished++;
-            if (o.SavedPath != null) _closingSaved++;
-        }
+        while (_shotWorker != null && _shotWorker.TryTakeOutcome(out var o)) Completed(o);
     }
 
     /// <summary>"Close now" on the overlay, or the window's close requested again: stop waiting and quit.</summary>
-    private void CloseNow(string why)
-    {
-        if (_closingWait == null) return;
-        _shotWorker?.CancelUnstarted();
-        FinishClose(why);
-    }
+    private void CloseNow(string why) => FinishClose(why);
 
     /// <summary>
-    /// Ends the closing wait: a save already writing gets <see cref="ClosingFinalDrain"/> (or, with <paramref name="drain"/>,
-    /// the full <see cref="ScreenshotWorker.ShutdownDrain"/>), the outcome is logged truthfully — saved, not saved, still
-    /// writing — then the exit is reported once and the tree quits.
+    /// Ends the closing wait: requests still without a frame end as not taken, a save already writing gets
+    /// <see cref="ClosingFinalDrain"/> (or, with <paramref name="drain"/>, the full <see cref="ScreenshotWorker.ShutdownDrain"/>),
+    /// then whatever has not begun saving is cancelled, so the log is truthful — saved, not saved, and at most one still
+    /// being written (<see cref="ScreenshotWorker.SaveInProgress"/>; the rest will end without a file) — then the exit is
+    /// reported once and the tree quits.
     /// </summary>
     private void FinishClose(string how, TimeSpan? drain = null, bool quit = true)
     {
-        if (_closingWait == null) return;
+        if (_closingWait == null || _closingTally == null) return;
+        StopCapturing();
         var worker = _shotWorker;
         if (worker is { Pending: > 0 }) worker.Drain(drain ?? ClosingFinalDrain);
-        TakeClosingOutcomes();
-        var total = _closingWait.PendingAtClose;
-        var writing = worker?.Pending ?? 0;
-        var notSaved = total - _closingSaved - writing;
-        GD.Print($"[exit] screenshots: {_closingSaved} saved, {notSaved} not saved{(writing > 0 ? $", {writing} still being written (at most a .partial is left)" : "")} ({how}, {_closingClock.Elapsed.TotalMilliseconds:0} ms)");
+        worker?.CancelUnstarted(); // the process exits next: nothing may begin a file it cannot finish
+        TakeQueuedOutcomes();
+        var t = _closingTally;
+        var writing = t.Pending > 0 && worker?.SaveInProgress == true ? 1 : 0;
+        GD.Print($"[exit] screenshots: {t.Saved} saved, {t.NotSaved(writing)} not saved{(writing > 0 ? ", 1 still being written (at most a .partial is left)" : "")} ({how}, {_closingClock.Elapsed.TotalMilliseconds:0} ms)");
         _closingWait = null;
         ReportExitOnce();
         if (!quit) return;
