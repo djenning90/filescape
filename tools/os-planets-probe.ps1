@@ -239,6 +239,37 @@ public static class FsShot {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] struct GTI { public int cbSize, flags; public IntPtr active, focus, capture, menuOwner, moveSize, caret; public RECT caretRect; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GTI info);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
+  // The window that has the keyboard focus in the thread owning this window (Win32, no input).
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, System.Text.StringBuilder l);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  // An Edit window's text (WM_GETTEXTLENGTH, WM_GETTEXT; no input).
+  public static string TextOf(IntPtr h) { int n = (int)SendMessage(h, 0x000E, IntPtr.Zero, IntPtr.Zero); var b = new System.Text.StringBuilder(n + 1); SendMessage(h, 0x000D, (IntPtr)(n + 1), b); return b.ToString(); }
+  public static IntPtr FocusOf(IntPtr h) { var g = new GTI(); g.cbSize = Marshal.SizeOf(typeof(GTI)); return GetGUIThreadInfo(GetWindowThreadProcessId(h, IntPtr.Zero), ref g) ? g.focus : IntPtr.Zero; }
+  // A descendant window of a class with a control id (the chooser's folder box: an Edit with id 1152), and for the log the
+  // ids of every Edit (ids only: no window text, which could name the person's folders).
+  public static IntPtr FindChild(IntPtr parent, string cls, int id) {
+    IntPtr found = IntPtr.Zero;
+    EnumChildWindows(parent, (h, l) => {
+      var c = new System.Text.StringBuilder(256); GetClassName(h, c, 256);
+      if (c.ToString() == cls && GetDlgCtrlID(h) == id && IsWindowVisible(h)) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static string EditIds(IntPtr parent) {
+    var ids = new System.Collections.Generic.List<string>();
+    EnumChildWindows(parent, (h, l) => {
+      var c = new System.Text.StringBuilder(256); GetClassName(h, c, 256);
+      if (c.ToString() == "Edit") ids.Add(GetDlgCtrlID(h) + (IsWindowVisible(h) ? "" : " (hidden)"));
+      return true;
+    }, IntPtr.Zero);
+    return string.Join(", ", ids);
+  }
   public static IntPtr FindTop(int pid, string cls, string title) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, l) => {
@@ -408,8 +439,10 @@ try {
       return (Cap)
     }
     function Pngs { @(Get-ChildItem -LiteralPath $script:ShotDir -Filter *.png -File -ErrorAction SilentlyContinue | Sort-Object Name) }
-    $script:ShotDirs = @($script:ShotDir) # every folder this run captured into (J adds the chosen one)
-    function All-Pngs { @($script:ShotDirs | ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter *.png -File -ErrorAction SilentlyContinue }) }
+    # Every PNG under -Out: the clipboard is put back when it holds any picture of this run, whichever folder the app used
+    # (2026-11-29: a run whose J check failed while the app had switched folders matched only the old folder, so the
+    # person's text was not put back).
+    function All-Pngs { @(Get-ChildItem -LiteralPath $Out -Filter *.png -File -Recurse -ErrorAction SilentlyContinue) }
     function Load-Bmp($path) { $fs = [IO.File]::OpenRead($path); try { $b0 = New-Object System.Drawing.Bitmap $fs; try { return (New-Object System.Drawing.Bitmap $b0) } finally { $b0.Dispose() } } finally { $fs.Dispose() } }
     function File-Info($path) { $b = Load-Bmp $path; try { return @{ W = $b.Width; H = $b.Height; Hash = [FsShot]::RgbHash($b); Bytes = [FsShot]::BytesHash([IO.File]::ReadAllBytes($path)) } } finally { $b.Dispose() } }
     function Clip-Read {
@@ -597,29 +630,34 @@ try {
           if ([FsInput]::GetForegroundWindow() -ne $dlg) { throw "J: the chooser is not the foreground window ($(Foreground-Name) is): no input sent" }
           $script:w = $dlg # Guard now protects the chooser
           Start-Sleep -Milliseconds 1200 # the dialog finishes building its view
-          $ae = [System.Windows.Automation.AutomationElement]::FromHandle($dlg)
-          $isEdit = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Edit)
-          $edits = @($ae.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isEdit))
-          $box = @($edits | Where-Object { $_.Current.AutomationId -eq '1152' }) | Select-Object -First 1
-          Log "J: the chooser has $($edits.Count) edit box(es) (ids: $((@($edits | ForEach-Object { $_.Current.AutomationId })) -join ', ')); the folder box (1152) $(if ($box) { 'found' } else { 'not found' })"
-          if (-not $box) { throw 'J: the chooser has no folder box' }
-          $box.SetFocus(); Start-Sleep -Milliseconds 300
-          $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
-          if (-not $focused -or $focused.Current.AutomationId -ne '1152') { throw "J: the folder box did not take the keyboard focus (focused id '$($focused.Current.AutomationId)')" }
+          # The folder box: the Win32 Edit with control id 1152 (the common item dialog's name box), looked for until it is built.
+          $boxH = [IntPtr]::Zero; $sw = [Diagnostics.Stopwatch]::StartNew()
+          do { $boxH = [FsShot]::FindChild($dlg, 'Edit', 1152); if ($boxH -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 200 } } while ($boxH -eq [IntPtr]::Zero -and $sw.ElapsedMilliseconds -lt 6000)
+          Log "J: the chooser's Edit windows (control ids): $([FsShot]::EditIds($dlg)); the folder box (1152) $(if ($boxH -ne [IntPtr]::Zero) { 'found' } else { 'not found' }) after $($sw.ElapsedMilliseconds) ms"
+          if ($boxH -eq [IntPtr]::Zero) { throw 'J: the chooser has no folder box' }
+          $box = [System.Windows.Automation.AutomationElement]::FromHandle($boxH)
+          # The chooser opens with its folder box focused; if not, UI Automation is asked to focus it (no input).
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          while ([FsShot]::FocusOf($dlg) -ne $boxH -and $sw.ElapsedMilliseconds -lt 4000) { try { $box.SetFocus() } catch { }; Start-Sleep -Milliseconds 300 }
+          $hadFocus = ([FsShot]::FocusOf($dlg) -eq $boxH)
+          Log "J: the folder box has the keyboard focus: $hadFocus (after $($sw.ElapsedMilliseconds) ms)"
+          if (-not $hadFocus) { throw 'J: the folder box did not take the keyboard focus' }
           Key-Down 'Ctrl'; try { Hold-Key 'A' 40 } finally { Key-Up 'Ctrl' }
           Start-Sleep -Milliseconds 150
           foreach ($ch in $newDir.ToCharArray()) { Guard; [void][FsShot]::TypeChar($ch); Start-Sleep -Milliseconds 12 }
           Start-Sleep -Milliseconds 500
-          $typed = $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+          $typed = [FsShot]::TextOf($boxH)
           Check ($typed -eq $newDir) "J: the new Unicode folder's path was typed into the chooser's folder box (it reads back the same: $($typed -eq $newDir))"
           if ($typed -ne $newDir) { throw 'J: the folder box does not hold the typed path' }
           Hold-Key 'Enter' 40
           $sw = [Diagnostics.Stopwatch]::StartNew(); while ([FsShot]::IsWindow($dlg) -and $sw.ElapsedMilliseconds -lt 5000) { Start-Sleep -Milliseconds 100 }
           if ([FsShot]::IsWindow($dlg)) {
-            # Enter may have opened the typed folder in the chooser instead: an empty box then selects the folder shown.
-            $left = $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
-            Log "J: the chooser is still open after Enter (its box now $(if ($left) { 'holds text' } else { 'empty' }))"
-            if ($left) { throw 'J: the chooser stayed open with text in its box' }
+            # Enter may have opened the typed folder in the chooser (its box then names that folder, which a second Enter
+            # selects) or closed an autocomplete list (the box still holds the path). Anything else: fail closed.
+            $left = [FsShot]::TextOf($boxH)
+            $what = if ($left -eq $newDir) { 'the typed path' } elseif ($left -eq (Split-Path $newDir -Leaf)) { 'the new folder''s name (the chooser opened it)' } elseif (-not $left) { 'nothing' } else { 'other text' }
+            Log "J: the chooser is still open after Enter; its box holds $what"
+            if ($what -eq 'other text') { throw 'J: the chooser stayed open with unexpected text in its box' }
             Hold-Key 'Enter' 40
             $sw = [Diagnostics.Stopwatch]::StartNew(); while ([FsShot]::IsWindow($dlg) -and $sw.ElapsedMilliseconds -lt 5000) { Start-Sleep -Milliseconds 100 }
           }
@@ -642,7 +680,7 @@ try {
         $c = Cap
         if ($c.settingsOpen) { Hold-Key 'Escape' 40; Start-Sleep -Milliseconds 400 }
         if ($picked -and $c.destination.TrimEnd('\') -eq $newDir) {
-          $script:ShotDir = $newDir; $script:ShotDirs += $newDir
+          $script:ShotDir = $newDir
           $acc = [int]$c.accepted
           Press-F12
           $c = Wait-Shots ($acc + 1)
