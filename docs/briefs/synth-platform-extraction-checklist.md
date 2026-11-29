@@ -51,6 +51,7 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 | Stream | Before | After | What the range contains | Docs-only commits |
 |---|---|---|---|---|
 | Baseline (pre-refactor) | `bf802fc` | — | the assignment as received; behaviour baseline captured here | — |
+| C phase 1 — platform layer (branch `stream/c-platform`) | `d5968f3` (`review/c-phase1-before`) | `1015f0d` (`review/c-phase1-after`) | FileScape.Platform.Windows (moved interop, unchanged bodies), seams, PlatformServices/PlatformChoice, AppPlatform, boundary test; per-slice: `f87d335` test · `8d68015` move · `02589af` seams · `2790b0f` composition · `65eb7bc` call sites · `9ce1cdb` CA1416 · review fixes `45788ac`..`2540a9b` | `9bc66e1`, `1015f0d` (docs/porting.md) |
 
 ## Checklist
 
@@ -101,5 +102,6 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 | D4 | Final report: checklist with evidence, repo URLs + commits, commands/paths, timings, limitations, decisions for David | open |
 
 ## Log (newest last)
+- 2026-11-29: C phase 1 done on `stream/c-platform` (Windows 1284/34, WSL 1286/32, baseline identical, 10 journeys pass); phase 2 waits for A.
 - 2026-11-29: audits done (`scratchpad p8/audit-*.md`); A on main and B in `../filescape-wt-synth` running; C phase 1 started in `../filescape-wt-platform`.
 - 2026-11-29: assignment read; GitHub credential has repo scope; `djenning90/filescape-synth` is free (404).
