@@ -37,6 +37,10 @@ namespace FileScape.App;
 /// Settings reach the recording shell with the file and the folder; Use default is the real Settings button; Classic from
 /// the Legacy views menu; the top bar with the camera button measured at 1600×900 UI 1.0 and 1.25 (Planets and Places) and at 1280×720
 /// UI 1.5; and the picture viewer, reached on the picture meadow, keeps F12 while open.</item>
+/// <item>Polish (A2, A3, A7, 2026-11-29; PlanetsProbe.ScreenshotPolish.cs): District from the Legacy views menu; the quick
+/// controls strip brought back from Help, left by Esc, absent from a capture, showing the overview's controls there,
+/// covered by Help, hidden by its × and by Help's Hide; a grove's name label, in view, absent from a capture
+/// (judged against a frame drawn without it) and the state's infoTextHidden.</item>
 /// </list>
 /// Why: the capture freezes play, hides all 2D and the 3D markers for one draw and puts everything back; only the
 /// running app shows that the pixels are clean and that nothing is left changed. Pictures are compared by region with a
@@ -119,16 +123,22 @@ public partial class PlanetsProbe
         return [.. ShotFiles(folder).Except(before)];
     }
 
-    /// <summary>The next drawn frame as an image; with <paramref name="clean"/>, drawn with the canvas culled (the probe's own clean reference).</summary>
-    private async Task<Image> GrabFrame(bool clean)
+    /// <summary>
+    /// The next drawn frame as an image; with <paramref name="clean"/>, drawn with the canvas culled (the probe's own clean
+    /// reference); with <paramref name="noInfoText"/> also without the floating informational 3D text (A3's reference).
+    /// </summary>
+    private async Task<Image> GrabFrame(bool clean, bool noInfoText = false)
     {
         var vp = App.GetViewport();
         var mask = vp.CanvasCullMask;
+        var cam = vp.GetCamera3D();
+        var cull = cam?.CullMask ?? 0;
         if (clean) vp.CanvasCullMask = 0;
+        if (noInfoText && cam != null) cam.CullMask = cull & ~Visual.CaptureLayers.InfoText;
         try
         {
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            if (clean) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); // a whole draw with the mask
+            if (clean || noInfoText) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); // a whole draw with the mask
             var img = vp.GetTexture().GetImage();
             if (img.GetFormat() != Image.Format.Rgb8) img.Convert(Image.Format.Rgb8);
             return img;
@@ -136,6 +146,7 @@ public partial class PlanetsProbe
         finally
         {
             vp.CanvasCullMask = mask;
+            if (noInfoText && cam != null && IsInstanceValid(cam)) cam.CullMask = cull;
         }
     }
 
@@ -252,8 +263,11 @@ public partial class PlanetsProbe
         await CaptureFailures();
         await CaptureRefusedByModal();
         await CaptureRefusedByViewer();
+        await QuickControlsStrip(); // PlanetsProbe.ScreenshotPolish.cs (A2)
+        await GroveLabelCapture(); // PlanetsProbe.ScreenshotPolish.cs (A3)
         Check(_shotFeedbackEarly == 0, $"the feedback never showed while a capture was frozen or unfinished ({_shotFeedbackEarly} frames did)");
         Check(App.ScreenshotRestoreFailures == 0, $"every restore step ran without failing ({App.ScreenshotRestoreFailures} failed)");
+        await CloseDuringBurst(); // PlanetsProbe.ScreenshotPolish.cs (A4): last, FileScape is closing after it
     }
 
     /// <summary>Check 1: one F12 in Planets, then the camera button.</summary>
@@ -565,6 +579,32 @@ public partial class PlanetsProbe
 
         await WaitSettled();
         Check(App.Experience == Experience.Planets, "back in Planets from Classic");
+
+        // ---- District, the third legacy view (A7: it was "unknown"), from the menu; back with V.
+        await Until(() => !P.Busy && !P.UniverseOpen, 10);
+        await OpenLegacyView(2);
+        await Until(() => App.Experience == Experience.District, 5);
+        await Seconds(1.5);
+        if (Check(App.Experience == Experience.District, $"the Legacy views menu opens District ({App.Experience})"))
+        {
+            var withUi = await GrabFrame(clean: false);
+            var cleanRef = await GrabFrame(clean: true);
+            await Shot("screenshot-district-with-interface");
+            var files = await CaptureByKey(_shotFolder);
+            Check(files.Count == 1 && App.Experience == Experience.District && App.ScreenshotCullMaskAtAcquire == 0,
+                $"F12 in District: a picture ({files.Count}), still in District; {App.ScreenshotMarkersHidden} markers hidden, cull mask {App.ScreenshotCullMaskAtAcquire} at the read");
+            if (files.Count == 1)
+            {
+                Log($"district capture: {files[0]}");
+                CheckClean("F12 in District", files[0], withUi, cleanRef, ("toolbar", App.Hud.TopBarRect));
+            }
+
+            await Key(Godot.Key.V);
+            await Until(() => App.Experience == Experience.Planets && P.Composition != null, 10);
+        }
+
+        await WaitSettled();
+        Check(App.Experience == Experience.Planets, "back in Planets from District");
     }
 
     private async Task TelescopeCapture()

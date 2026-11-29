@@ -659,8 +659,22 @@ public partial class Main
         GD.Print($"[exit] screenshots: {_closingSaved} saved, {notSaved} not saved{(writing > 0 ? $", {writing} still being written (at most a .partial is left)" : "")} ({how}, {_closingClock.Elapsed.TotalMilliseconds:0} ms)");
         _closingWait = null;
         ReportExitOnce();
-        if (quit) GetTree().Quit(_exitCode);
+        if (!quit) return;
+        if (ProbeQuitInstead is { } probe) probe(_exitCode); // planets-screenshot: the probe checks the close, then ends the run itself
+        else GetTree().Quit(_exitCode);
     }
+
+    /// <summary>
+    /// Probe hook (planets-screenshot, A4): when set, the closing wait's quit calls this with the exit code instead of
+    /// quitting, so the probe can check the close and write its log; the probe then quits as usual (the exit is already
+    /// reported, so not twice). Nothing in the app sets it.
+    /// </summary>
+    public Action<int>? ProbeQuitInstead { get; set; }
+
+    /// <summary>Requests waiting for their frame, and the worker's unfinished jobs (probes).</summary>
+    public int ScreenshotQueued => _shotQueue.Count;
+
+    public int ScreenshotWorkerPending => _shotWorker?.Pending ?? 0;
 
     /// <summary>The tree is going away during the closing wait (another quit): the ordinary synchronous bound, no second quit.</summary>
     private void FinishCloseOnPredelete() => FinishClose("quit during the closing wait", ScreenshotWorker.ShutdownDrain, quit: false);

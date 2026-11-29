@@ -398,6 +398,11 @@ public partial class PlanetVisual : Node3D
         foreach (var (index, mesh, slot) in slots) _scenery[index] = (multis[mesh], slot, groups[mesh][slot]);
     }
 
+    private readonly List<Label3D> _infoLabels = [];
+
+    /// <summary>The grove name labels, on <see cref="CaptureLayers.InfoText"/> (probes: planets-screenshot finds one in view).</summary>
+    public IReadOnlyList<Label3D> InfoLabels => _infoLabels;
+
     /// <summary>The grove names on the ground (billboarded Label3Ds; launchers are named elsewhere). Informational text, not a
     /// sign on an object: drawn on <see cref="CaptureLayers.InfoText"/>, so a clean capture leaves it out (A3).</summary>
     private void BuildSigns(PlanetSurface surf)
@@ -429,6 +434,7 @@ public partial class PlanetVisual : Node3D
                 Layers = CaptureLayers.InfoText,
             };
             AddChild(label);
+            _infoLabels.Add(label);
         }
     }
 

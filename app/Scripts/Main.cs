@@ -2060,7 +2060,9 @@ public partial class Main : Node3D
             }
 
             BeginShutdown("window closed", mayWait: true);
-            if (!ClosingWaitActive) GetTree().Quit(_exitCode);
+            if (ClosingWaitActive) return;
+            if (ProbeQuitInstead is { } probe) probe(_exitCode); // planets-screenshot (A4)
+            else GetTree().Quit(_exitCode);
         }
         else if (what == NotificationPredelete)
         {
