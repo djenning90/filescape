@@ -795,7 +795,8 @@ public partial class Main
         ReportShell(_shotShell.Open(d.Folder));
     }
 
-    /// <summary>The state file's "screenshot" object (probes, SHOT-13): totals, the last capture, what the frame hid, the feedback.</summary>
+    /// <summary>The state file's "screenshot" object (probes, SHOT-13): totals, the last capture, what the frame hid, the feedback,
+    /// and where the feedback's and Settings' buttons are (window pixels: os-planets-probe.ps1 clicks them).</summary>
     private string StateJsonScreenshot()
     {
         var scale = GetWindow().ContentScaleFactor;
@@ -809,6 +810,6 @@ public partial class Main
             $"\"lastPath\":\"{JsonEscape(LastScreenshotPath ?? "")}\",\"lastFreezeMs\":{LastScreenshotFreezeMs:0.0},\"lastSize\":\"{LastScreenshotSize.X}x{LastScreenshotSize.Y}\",\"windowSize\":\"{win.X}x{win.Y}\",\"viewportSize\":\"{vp.X * scale:0}x{vp.Y * scale:0}\",\"lastError\":\"{JsonEscape(_shotLastAcquireError ?? "")}\",") + FormattableString.Invariant(
             $"\"cullMaskAtAcquire\":{(_shotCullMaskAtAcquire == uint.MaxValue ? -1 : _shotCullMaskAtAcquire)},\"markersHidden\":{_shotMarkersHidden},\"infoTextHidden\":{B(ScreenshotInfoTextHidden)},\"embeddedAtAcquire\":{_shotEmbeddedVisible},\"embeddedNames\":\"{JsonEscape(_shotEmbeddedNames)}\",\"restoreFailures\":{_shotRestoreFailures},\"droppedInputs\":{ScreenshotDroppedInputs},\"replayedInputs\":{ScreenshotReplayedInputs},") + FormattableString.Invariant(
             $"\"feedbackVisible\":{B(_hud.CaptureFeedbackVisible)},\"feedbackText\":\"{JsonEscape(_hud.CaptureFeedbackText)}\",\"feedbackRect\":[{_hud.CaptureFeedbackRect.Position.X * scale:0},{_hud.CaptureFeedbackRect.Position.Y * scale:0},{_hud.CaptureFeedbackRect.Size.X * scale:0},{_hud.CaptureFeedbackRect.Size.Y * scale:0}],\"reveal\":{Px(_hud.CaptureRevealRect.GetCenter())},\"button\":{Px(_hud.ScreenshotButtonRect.GetCenter())},\"buttonVisible\":{B(_hud.ScreenshotButtonVisible)},") + FormattableString.Invariant(
-            $"\"destination\":\"{JsonEscape(d.Folder)}\",\"source\":\"{d.Source}{(d.ForTestRun ? "/test" : "")}\",\"destinationLine\":\"{JsonEscape(_hud.ScreenshotFolderText)}\",\"chooserOpen\":{B(_shotChooserOpen || _shotDialog?.Visible == true)},\"settingsOpen\":{B(_hud.SettingsVisible)},\"chooseButton\":{Px(_hud.ScreenshotChooseRect.GetCenter())},\"clipboardLog\":\"{JsonEscape(ScreenshotClipboardRecord?.Describe() ?? "")}\",\"shellLog\":{ScreenshotShellLog.Count}}},");
+            $"\"destination\":\"{JsonEscape(d.Folder)}\",\"source\":\"{d.Source}{(d.ForTestRun ? "/test" : "")}\",\"destinationLine\":\"{JsonEscape(_hud.ScreenshotFolderText)}\",\"chooserOpen\":{B(_shotChooserOpen || _shotDialog?.Visible == true)},\"settingsOpen\":{B(_hud.SettingsVisible)},\"chooseButton\":{Px(_hud.ScreenshotChooseRect.GetCenter())},\"showFolderButton\":{Px(_hud.ScreenshotShowFolderRect.GetCenter())},\"clipboardLog\":\"{JsonEscape(ScreenshotClipboardRecord?.Describe() ?? "")}\",\"shellLog\":{ScreenshotShellLog.Count}}},");
     }
 }
