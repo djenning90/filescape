@@ -113,6 +113,9 @@ is done and the independent synth project is the immediate priority.
 
 ## Sequence and authority
 
+The next compound assignment combines the screenshot finishing pass, synth extraction, and platform preparation:
+[autonomous implementation brief](briefs/synth-platform-extraction.md). It is ready to assign; it is not a completion claim.
+
 Done: screenshot capture (2026-11-29). Next: scope and undertake the separate synth project with David. Then develop the
 surface/nature and realistic-world experiments as separately reviewable work. The portability investigation and
 preparation is an additional long-term track, with timing to be agreed. Independent streams can run in parallel
