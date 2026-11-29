@@ -22,7 +22,11 @@ Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** 
 SHOT-01..13, AD-100, AD-101; the request is the [brief](briefs/screenshot-capture.md) and DJ's assignment (default folder
 `<OS Pictures>\FileScape\Screenshots`). Per-requirement status with its evidence: requirements.md "Screenshot capture".
 
-Final candidate: (integrator fills in)
+Final candidate: **`7f947b92ac5b`** (commit `7f947b9`), staged, not installed, at
+`%LOCALAPPDATA%\FileScape\staging-20261129-213456-492715\FileScape.exe` (smoke ok). On it: Core 1,264 passed on WSL and
+1,261 on Windows (0 failed); `planets-screenshot` 130/0, `planets-dialog-keys` 139/0, `planets-destinations-keys` 48/0
+(`checks\journeys-20261129-213530`, 31 s of desktop). The real-input `-Screenshot` 47/0 ran on `637440fcd2a9`; since then
+only its clipboard clean-up changed (read back and checked; not yet run). No release or tag.
 
 **Evidence (the final logs; every number below is from them unless named otherwise):**
 - In-app journey `planets-screenshot`: **130 PASS, 0 FAIL, 0 SKIP** on staged build `637440fcd2a9`
