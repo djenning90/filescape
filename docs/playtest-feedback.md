@@ -17,3 +17,22 @@ back the strip, with a discoverable way to dismiss it again. A persistent/pinned
 has not yet specified that preference. Respect input ownership and screenshot-interface hiding.
 
 Status: recorded; implementation pending. Include in the next consolidated Claude prompt.
+
+## Screenshot capture owner playtest — 2026-11-29
+
+David performed a quick, superficial manual check and reports that capture looks good:
+
+- The camera button is visible and usable.
+- Screenshot files were saved in the screenshots folder.
+- The capture feedback provides a useful way to reach the file quickly.
+- Pasting a captured screenshot into Paint worked.
+- A capture taken during a dynamic interplanetary jump/transfer worked.
+
+These are owner-reported passes for the exercised flows, not a comprehensive acceptance run. The exact build and
+save path were not stated. This does not independently establish Pictures redirection, opening a real Explorer
+window, high-resolution shutdown behavior, or rapid-burst edge cases.
+
+Optional visual polish: the camera glyph is tiny and difficult to recognize. David would welcome a larger, clearer
+camera icon, potentially a proper image/vector icon rather than an emoji. Right-aligning it near a corner is another
+possibility, not a settled layout requirement. David does not feel strongly about the specific treatment.
+Keep this separate from functional completion and the request to summon the compact controls strip again.
