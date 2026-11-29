@@ -49,6 +49,12 @@ public partial class PlanetsProbe
     /// </summary>
     private const double ShotSameRegion = 6, ShotDifferentRegion = 12;
 
+    /// <summary>
+    /// Wall-clock milliseconds from one burst press to the next: a fast person's tapping (about seven presses a second).
+    /// The bound itself (<see cref="CaptureLedger.MaxOutstandingCaptures"/>) is tested apart, by eight requests in one frame.
+    /// </summary>
+    private const double BurstTapMs = 140;
+
     /// <summary>How long a capture's save and copy may take in the worker, seconds (wall clock: real work).</summary>
     private const double ShotWorkTimeout = 20;
 
@@ -324,11 +330,15 @@ public partial class PlanetsProbe
         var hiddenAtFirst = false;
         for (var i = 0; i < 5; i++)
         {
+            var tap = System.Diagnostics.Stopwatch.StartNew();
             Key1(Godot.Key.F12, true);
             await Frames(1);
             if (i == 0) hiddenAtFirst = !App.ScreenshotFeedbackVisible;
             Key1(Godot.Key.F12, false);
             await Frames(2);
+            // Wall clock: the worker's save and copy are real work (≈ 150–220 ms each at 1600×900), so presses spaced in
+            // simulated frames alone (≈ 8 ms of wall time at 6× real time) outrun any person and meet the bound.
+            while (tap.Elapsed.TotalMilliseconds < BurstTapMs) await Frames(1);
         }
 
         Check(hiddenAtFirst, "the feedback was hidden at the first accepted press");
@@ -477,17 +487,19 @@ public partial class PlanetsProbe
 
         var r = c.Shape.Radius;
         var away = NVector3.UnitY - ov.Direction * NVector3.Dot(NVector3.UnitY, ov.Direction);
-        var start = PlanetFrame.Move(ov.Direction, NVector3.Normalize(away), ov.Radius + 6f, r);
-        P.Walker.Teleport(c.Surface, start, ov.Direction - start); // [direct] beside the overlook
+        var start = PlanetFrame.Move(ov.Direction, NVector3.Normalize(away), ov.Radius + 14f, r);
+        P.Walker.Teleport(c.Surface, start, ov.Direction - start); // [direct] 14 m out, facing the overlook, as planets-lookouts
         P.FaceCameraAlong(NVector3.Normalize(ov.Direction - start * NVector3.Dot(ov.Direction, start)));
         await Seconds(1.0);
+        await WalkToward(ov.StepFoot, ov.Steps[0].Radius + 0.9f, 15); // real keys, to the foot of the stones
+        await Seconds(0.6);
         await Key(Godot.Key.E);
         await Until(() => P.OnOverlook && P.Walker.Grounded, 4);
         await Seconds(0.8);
         await Key(Godot.Key.E);
         await Until(() => P.TelescopeViewOpen, 2);
         await Seconds(1.8);
-        if (!Check(P.TelescopeViewOpen, "E, E: looking through the telescope")) return;
+        if (!Check(P.TelescopeViewOpen, $"walk up, E, E: looking through the telescope (on the overlook {P.OnOverlook}, prompt “{P.PromptText}”)")) return;
         var withUi = await GrabFrame(clean: false);
         var cleanRef = await GrabFrame(clean: true);
         var target = P.TelescopeTargetId;
