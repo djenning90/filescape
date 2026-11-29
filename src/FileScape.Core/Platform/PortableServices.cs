@@ -7,7 +7,9 @@ namespace FileScape.Core.Platform;
 /// The services on a host FileScape has no adapter for (Linux and macOS today; Windows without its adapter): what
 /// FileScape has always done there, now said deliberately. Locations are "/" only; there are no known folders, picture
 /// libraries, system thumbnails, reparse tags, terminals or editors; every shell action is refused as unsupported with a
-/// message naming the platform. Nothing here calls the OS. docs/porting.md lists the adapters a port writes in its place.
+/// message naming the platform. docs/porting.md lists the adapters a port writes in its place.
+/// Preserve: nothing here calls the OS or throws (PlatformChoiceTests calls every capability on Linux), and nothing
+/// names a FileScape.Platform.Windows type; a refusal says it is FileScape's missing adapter, not the OS, that is short.
 /// </summary>
 public static class PortableServices
 {

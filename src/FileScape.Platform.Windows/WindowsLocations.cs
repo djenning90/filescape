@@ -15,7 +15,10 @@ namespace FileScape.Platform.Windows;
 [SupportedOSPlatform("windows")]
 public sealed class WindowsLocations : ILocationProvider
 {
-    /// <summary>Drives and registered WSL distributions on Windows; "/" elsewhere.</summary>
+    /// <summary>
+    /// Drives and registered WSL distributions. The "/" answer off Windows is kept from the moved code only as a guard:
+    /// this type is composed on Windows alone (PlatformChoice), and POSIX hosts use <c>PosixLocations</c>.
+    /// </summary>
     public IReadOnlyList<LocationSeed> Discover()
     {
         if (!OperatingSystem.IsWindows())

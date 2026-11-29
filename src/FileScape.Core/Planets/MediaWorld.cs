@@ -49,7 +49,8 @@ public sealed record MediaVerdict(MediaCharacter Character, MediaReason Reason, 
 /// into OneDrive), the Camera Roll, Screenshots and Saved Pictures known folders, and OneDrive's own Pictures. A folder
 /// at or under one of them is "in a picture library". Paths match whole folders: case-insensitively for Windows paths,
 /// exactly for POSIX ones, with or without a trailing separator. The platform's standard folders supply this PC's
-/// libraries (<c>IStandardFolders.PictureLibraries</c>; on Windows the known folders); tests pass paths. Preserve: no folder is listed or read here (path strings only).
+/// libraries (<c>IStandardFolders.PictureFolders()</c>; on Windows the known folders); tests pass paths.
+/// Preserve: no folder is listed or read here (path strings only).
 /// </summary>
 public sealed class PictureLibraries
 {

@@ -23,6 +23,7 @@ public interface IStandardFolders
 /// Standard folders on a platform FileScape has no adapter for yet: none, as FileScape has always behaved off Windows
 /// (no known-folder prominence, no picture-library galleries; galleries by contents and markers still work). A port's
 /// adapter reads XDG user dirs (<c>~/.config/user-dirs.dirs</c>) on Linux, <c>~/Pictures</c> and friends on macOS.
+/// Preserve: empty answers, no I/O, so a POSIX host behaves exactly as before Milestone C.
 /// </summary>
 public sealed class NoStandardFolders : IStandardFolders
 {

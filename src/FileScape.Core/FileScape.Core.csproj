@@ -9,11 +9,8 @@
     <PathMap>$(MSBuildThisFileDirectory)=/_/src/FileScape.Core/</PathMap>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
-  <ItemGroup>
-    <!-- Milestone C (docs/porting.md): Core is portable, so the platform analyzer (CA1416, an error under
-         TreatWarningsAsErrors) checks it against Linux and macOS as well: any call to a Windows-only API must be
-         guarded or live in FileScape.Platform.Windows. -->
-    <SupportedPlatform Include="Linux" />
-    <SupportedPlatform Include="macOS" />
-  </ItemGroup>
+  <!-- Milestone C (docs/porting.md): Core is portable. The platform analyzer (CA1416, an error under
+       TreatWarningsAsErrors) already checks it against Linux, macOS and Windows by the SDK's defaults
+       (Microsoft.NET.SupportedPlatforms.props), so an unguarded Windows-only call fails the build; a guarded one does
+       not, which is why PlatformBoundaryTests, not CA1416, is what keeps Windows interop out of Core. -->
 </Project>
