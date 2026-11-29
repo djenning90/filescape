@@ -1,6 +1,5 @@
 using FileScape.App.Planets;
 using FileScape.Core.Shell;
-using FileScape.Platform.Windows;
 using Godot;
 
 namespace FileScape.App;
@@ -25,7 +24,7 @@ public partial class Main : IDeveloperSession
     {
         get
         {
-            if (!_windowsTerminalLooked) { _windowsTerminal = OperatingSystem.IsWindows() ? WindowsDeveloperTools.FindWindowsTerminal() : null; _windowsTerminalLooked = true; }
+            if (!_windowsTerminalLooked) { _windowsTerminal = AppPlatform.Services.FindWindowsTerminal(); _windowsTerminalLooked = true; }
             return _windowsTerminal;
         }
     }

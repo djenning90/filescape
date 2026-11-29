@@ -2,7 +2,6 @@ using FileScape.App.Places;
 using FileScape.Core.Model;
 using FileScape.Core.Places;
 using FileScape.Core.Scanning;
-using FileScape.Platform.Windows;
 using Godot;
 
 namespace FileScape.App;
@@ -37,7 +36,7 @@ public partial class Main
     public int PendingRequests => _pendingFollow.Count + _pendingGoTo.Count;
 
     /// <summary>This host's location discovery (drives and WSL on Windows, "/" elsewhere).</summary>
-    private static ILocationProvider HostLocations => OperatingSystem.IsWindows() ? new WindowsLocations() : PosixLocations.Instance;
+    private static ILocationProvider HostLocations => AppPlatform.Services.Locations;
 
     /// <summary>Starts exploring the live filesystem with <paramref name="path"/> as the arrival root.</summary>
     public void StartLive(string? path)
@@ -47,7 +46,7 @@ public partial class Main
         {
             DefaultDistribution = HostLocations.DefaultWslDistribution(),
             LocationProvider = HostLocations,
-            ReadReparseTag = OperatingSystem.IsWindows() ? WindowsReparse.ReadTag : null,
+            ReadReparseTag = AppPlatform.Services.ReadReparseTag,
             Background = _testBroad ? false : null, // --test-broad: as on a drive root, only visits and discovery list
             // SHUT-01 instrument only: an uncancellable stall before each listing, like an unresponsive share.
             // PLANET-39 instrument: --test-list-delay-match limits the stall to matching paths ("still listing" in a probe).

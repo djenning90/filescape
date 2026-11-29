@@ -2,9 +2,7 @@ using FileScape.App.Places;
 using FileScape.Core.Model;
 using FileScape.Core.Places;
 using FileScape.Core.Shell;
-using FileScape.Platform.Windows;
 using Godot;
-using Environment = System.Environment;
 
 namespace FileScape.App;
 
@@ -20,7 +18,7 @@ public partial class Main
     private long _prominenceVersion = -1;
     private ProminenceContext? _prominenceCtx;
     private IReadOnlyList<EditorOption> _editorOptions = [];
-    private Dictionary<string, string>? _knownFolders;
+    private IReadOnlyDictionary<string, string>? _knownFolders;
 
     /// <summary>Last README shown (for probes): its path and whether it was cut at the size bound.</summary>
     public ReadmeText? LastReadme { get; private set; }
@@ -63,31 +61,9 @@ public partial class Main
         _place = null; // recompose so gates, signs and rows show the change at once
     }
 
-    /// <summary>Folders Windows itself names (the profile, Desktop, Documents, Downloads, Pictures, Music, Videos).</summary>
-    private Dictionary<string, string> KnownFolders()
-    {
-        if (_knownFolders != null) return _knownFolders;
-        var map = new Dictionary<string, string>(ProminenceContext.PathComparer);
-        if (OperatingSystem.IsWindows())
-        {
-            void Add(Environment.SpecialFolder f, string name)
-            {
-                var path = Environment.GetFolderPath(f, Environment.SpecialFolderOption.DoNotVerify);
-                if (!string.IsNullOrEmpty(path)) map.TryAdd(path.TrimEnd('\\'), name);
-            }
-
-            Add(Environment.SpecialFolder.UserProfile, "Home");
-            Add(Environment.SpecialFolder.Desktop, "Desktop");
-            Add(Environment.SpecialFolder.MyDocuments, "Documents");
-            Add(Environment.SpecialFolder.MyPictures, "Pictures");
-            Add(Environment.SpecialFolder.MyMusic, "Music");
-            Add(Environment.SpecialFolder.MyVideos, "Videos");
-            if (WindowsKnownFolders.DownloadsFolder() is { } downloads) map.TryAdd(downloads.TrimEnd('\\'), "Downloads");
-        }
-
-        _knownFolders = map;
-        return map;
-    }
+    /// <summary>Folders the OS itself names (on Windows the profile, Desktop, Documents, Downloads, Pictures, Music, Videos;
+    /// none where FileScape has no adapter), asked once per session (<see cref="AppPlatform"/>).</summary>
+    private IReadOnlyDictionary<string, string> KnownFolders() => _knownFolders ??= AppPlatform.Services.Folders.KnownFolders();
 
     // ------------------------------------------------------------------ the card
 
@@ -125,7 +101,7 @@ public partial class Main
     }
 
     /// <summary>VS Code's executable if it is installed for this user or machine (looked up, never installed).</summary>
-    private static string? VsCode() => OperatingSystem.IsWindows() ? WindowsDeveloperTools.FindVsCode() : null;
+    private static string? VsCode() => AppPlatform.Services.FindVsCode();
 
     /// <summary>P: pin or unpin the project target (live folders only); saved in the preferences, shown at once.</summary>
     private void TogglePin()

@@ -37,7 +37,7 @@ public partial class PlanetsProbe
 
         // ---- the Windows look on the fixture (probe-only override), the gateway
         await StandIn(WorldKind.WindowsRoot);
-        var winTerm = TerminalLaunch.For(winDir, OperatingSystem.IsWindows() ? FileScape.Platform.Windows.WindowsDeveloperTools.FindWindowsTerminal() : null)!;
+        var winTerm = TerminalLaunch.For(winDir, AppPlatform.Services.FindWindowsTerminal())!;
         await MarkVisit("windows", expectTerminal: $"start {winTerm.Program} {WindowsCommandLine.Join(winTerm.Args)}",
             expectCopies: [winDir, PathForms.MountPath(winDir)!], expectPlaces: ["Home", "Documents"]);
         Log($"the Windows terminal would be: {winTerm.Program} {WindowsCommandLine.Join(winTerm.Args)}");

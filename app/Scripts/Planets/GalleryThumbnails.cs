@@ -8,7 +8,7 @@ namespace FileScape.App.Planets;
 /// <summary>
 /// Where the gallery's pictures come from (PLANET-131, AD-86): one service for the easels, the preview and the viewer.
 /// A request goes, in order, to the session's cache of decoded thumbnails (<see cref="Cache"/>, bounded by
-/// <see cref="CacheBytes"/>), to Windows' thumbnail cache and handlers (<see cref="FileScape.Platform.Windows.ShellThumbnails"/>: the same
+/// <see cref="CacheBytes"/>), to the system's thumbnails (<see cref="FileScape.Core.Platform.IThumbnailProvider"/>; on Windows its cache and handlers: the same
 /// thumbnails Explorer shows, and for a cloud-only photo the provider's thumbnail without downloading the file), and only
 /// then to FileScape's own bounded decoder (<see cref="Thumbnails"/>) for a picture it decodes and may read
 /// (<see cref="GalleryRules.Verdict"/>). Each answer says where it came from and how long it took, for the state file
@@ -57,7 +57,7 @@ public static class GalleryThumbnails
         return Task.Run(async () =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            if (OperatingSystem.IsWindows() && await FileScape.Platform.Windows.ShellThumbnails.GetAsync(path, pixels).ConfigureAwait(false) is { } shell)
+            if (await AppPlatform.Services.Thumbnails.GetAsync(path, pixels).ConfigureAwait(false) is { } shell)
             {
                 var img = Image.CreateFromData(shell.Width, shell.Height, false, Image.Format.Rgba8, shell.Rgba);
                 img.GenerateMipmaps();
@@ -66,11 +66,12 @@ public static class GalleryThumbnails
 
             if (!mayDecode)
             {
+                var system = AppPlatform.Services.Thumbnails.Name; // "Windows" there, so the wording is as before
                 var why = verdict switch
                 {
-                    GalleryRules.PictureVerdict.TooLarge => $"it is {FileScape.Core.Interaction.SizeFormat.Short(n.Size)} and Windows has no thumbnail of it",
-                    GalleryRules.PictureVerdict.Download => "it is only in the cloud and Windows has no thumbnail of it yet (E fetches it)",
-                    _ => "Windows has no thumbnail of it, and FileScape does not decode this kind of picture",
+                    GalleryRules.PictureVerdict.TooLarge => $"it is {FileScape.Core.Interaction.SizeFormat.Short(n.Size)} and {system} has no thumbnail of it",
+                    GalleryRules.PictureVerdict.Download => $"it is only in the cloud and {system} has no thumbnail of it yet (E fetches it)",
+                    _ => $"{system} has no thumbnail of it, and FileScape does not decode this kind of picture",
                 };
                 return Note(new Answer(null, "none", 0, 0, why, sw.Elapsed.TotalMilliseconds));
             }
