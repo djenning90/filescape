@@ -23,8 +23,11 @@ public sealed class WindowsShellActions : IShellActions
     /// <summary>Start what the person opens through the desktop shell, outside FileScape's job (set when FileScape runs in one).</summary>
     public bool OutsideJob { get; init; }
 
-    /// <summary>Open, reveal with the item selected, and start, in File Explorer's name.</summary>
-    public ShellCapabilities Capabilities => ShellCapabilities.Windows;
+    /// <summary>
+    /// Open, reveal with the item selected, and start, in File Explorer's name; nothing off Windows, where every action
+    /// below answers Unsupported (phase 1 of Milestone C still builds this shell on every OS from Main.StartScan).
+    /// </summary>
+    public ShellCapabilities Capabilities => OperatingSystem.IsWindows() ? ShellCapabilities.Windows : ShellCapabilities.None;
 
     /// <summary>"shell:" names (This PC) are not files: the existence check does not apply to them.</summary>
     private static bool IsShellName(string path) => path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase);

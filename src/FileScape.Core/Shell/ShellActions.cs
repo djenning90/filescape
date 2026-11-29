@@ -68,14 +68,16 @@ public sealed class MockShellActions : IShellActions
 /// Test instrument (<c>--test-shell=record</c>): records what would be opened, revealed or started and launches nothing,
 /// so a journey can open a real file deliberately without starting another program on the desktop.
 /// </summary>
-public sealed class RecordingShellActions : IShellActions
+/// <param name="standsInFor">The capabilities of the OS shell this recorder replaces (default: Windows', whose wording
+/// the messages keep); it records every action whatever they say, so a probe sees what the UI would have asked for.</param>
+public sealed class RecordingShellActions(ShellCapabilities? standsInFor = null) : IShellActions
 {
     private readonly List<string> _log = [];
 
     public IReadOnlyList<string> Log => _log;
 
-    /// <summary>Accepts every action (and records it), worded as the Windows shell it stands in for.</summary>
-    public ShellCapabilities Capabilities => ShellCapabilities.Windows;
+    /// <summary>What the replaced OS shell could do (<c>standsInFor</c>): Windows' by default, none on a host without a shell adapter.</summary>
+    public ShellCapabilities Capabilities { get; } = standsInFor ?? ShellCapabilities.Windows;
 
     /// <summary>
     /// A Win32 error code the next <see cref="Open"/> fails with, as Windows would (then cleared): how a probe checks

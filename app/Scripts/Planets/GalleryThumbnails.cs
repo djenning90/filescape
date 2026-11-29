@@ -66,12 +66,12 @@ public static class GalleryThumbnails
 
             if (!mayDecode)
             {
-                var system = AppPlatform.Services.Thumbnails.Name; // "Windows" there, so the wording is as before
+                var none = AppPlatform.Services.Thumbnails.NoThumbnailClause; // Windows: "Windows has no thumbnail of it", as before
                 var why = verdict switch
                 {
-                    GalleryRules.PictureVerdict.TooLarge => $"it is {FileScape.Core.Interaction.SizeFormat.Short(n.Size)} and {system} has no thumbnail of it",
-                    GalleryRules.PictureVerdict.Download => $"it is only in the cloud and {system} has no thumbnail of it yet (E fetches it)",
-                    _ => $"{system} has no thumbnail of it, and FileScape does not decode this kind of picture",
+                    GalleryRules.PictureVerdict.TooLarge => $"it is {FileScape.Core.Interaction.SizeFormat.Short(n.Size)} and {none}",
+                    GalleryRules.PictureVerdict.Download => $"it is only in the cloud and {none} yet (E fetches it)",
+                    _ => $"{none}, and FileScape does not decode this kind of picture",
                 };
                 return Note(new Answer(null, "none", 0, 0, why, sw.Elapsed.TotalMilliseconds));
             }

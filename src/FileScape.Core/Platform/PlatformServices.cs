@@ -64,8 +64,15 @@ public sealed record PlatformServices
     /// <summary>The flag <see cref="NewShell()"/> passes to <see cref="OsShell"/> (Windows: FileScape runs in a job).</summary>
     public bool DetachLaunches { get; init; }
 
-    /// <summary>A shell for real items: a fresh recorder under <see cref="RecordShell"/>, else the OS shell.</summary>
-    public IShellActions NewShell() => RecordShell ? new RecordingShellActions() : OsShell(DetachLaunches);
+    /// <summary>
+    /// A shell for real items: a fresh recorder under <see cref="RecordShell"/> (reporting the OS shell's capabilities, so
+    /// record mode on Linux says what Linux would), else the OS shell.
+    /// </summary>
+    public IShellActions NewShell()
+    {
+        var os = OsShell(DetachLaunches);
+        return RecordShell ? new RecordingShellActions(os.Capabilities) : os;
+    }
 
     /// <summary>A shell for a tree: <see cref="NewShell()"/> for live data, <see cref="MockShellActions"/> for synthetic data (UX-06).</summary>
     public IShellActions NewShell(bool liveData) => liveData ? NewShell() : new MockShellActions();

@@ -18,8 +18,15 @@ public readonly record struct ThumbnailCounts(int CacheHits, int Extracted, int 
 /// </summary>
 public interface IThumbnailProvider
 {
-    /// <summary>The system's name in reasons shown to the person ("Windows has no thumbnail of it").</summary>
+    /// <summary>The thumbnail source's name for diagnostics ("Windows thumbnails: 3 from the cache…" in the gallery probe).</summary>
     string Name { get; }
+
+    /// <summary>
+    /// The clause a reason shown to the person uses when no thumbnail came back, true of this platform: "Windows has no
+    /// thumbnail of it" where the system was asked; "FileScape does not read Linux's thumbnails" where FileScape has no
+    /// adapter (the desktop may well keep thumbnails; FileScape just cannot read them yet). Callers may append " yet".
+    /// </summary>
+    string NoThumbnailClause { get; }
 
     /// <summary>False when this platform has no thumbnail source: every request answers null at once.</summary>
     bool IsSupported { get; }
@@ -32,13 +39,16 @@ public interface IThumbnailProvider
 }
 
 /// <summary>
-/// No system thumbnails (Linux and macOS today): every request is null, so the gallery decodes what it may itself. A
-/// Linux adapter would read the freedesktop cache (<c>~/.cache/thumbnails/…/md5(uri).png</c>) read-only; macOS needs
-/// QuickLook (docs/porting.md).
+/// No system thumbnails read (Linux and macOS today): every request is null, so the gallery decodes what it may itself.
+/// The desktop may keep thumbnails; FileScape has no adapter for them yet, and the reason says so. A Linux adapter would
+/// read the freedesktop cache (<c>~/.cache/thumbnails/…/md5(uri).png</c>) read-only; macOS needs QuickLook
+/// (docs/porting.md). Preserve: no I/O and no exception, whatever the path.
 /// </summary>
 public sealed class NoThumbnails(string platformName) : IThumbnailProvider
 {
     public string Name { get; } = platformName;
+
+    public string NoThumbnailClause => $"FileScape does not read {Name}'s thumbnails";
 
     public bool IsSupported => false;
 

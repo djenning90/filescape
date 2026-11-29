@@ -97,6 +97,8 @@ public class PlatformChoiceTests
 
         // Every capability, as the app would use it on this host.
         var shell = p.NewShell(liveData: true);
+        shell.Capabilities.Should().Be(ShellCapabilities.None, "capabilities agree with the results below");
+        (p with { RecordShell = true }).NewShell(liveData: true).Capabilities.Should().Be(ShellCapabilities.None, "record mode says what this OS's shell could do");
         shell.Open(Path.GetTempPath()).Unsupported.Should().BeTrue();
         shell.RevealInExplorer(Path.GetTempPath()).Unsupported.Should().BeTrue();
         shell.Start("/bin/true", []).Unsupported.Should().BeTrue();
@@ -106,6 +108,7 @@ public class PlatformChoiceTests
         _ = p.Folders.KnownFolders();
         _ = p.Folders.PictureFolders();
         (await p.Thumbnails.GetAsync(Path.Combine(Path.GetTempPath(), "missing.png"), 64)).Should().BeNull();
+        p.Thumbnails.NoThumbnailClause.Should().Be($"FileScape does not read {p.HostName}'s thumbnails", "the missing piece is FileScape's adapter, not the desktop's thumbnails");
         _ = p.FindWindowsTerminal();
         _ = p.FindVsCode();
         TerminalLaunch.For("/home/someone", p.FindWindowsTerminal()).Should().BeNull("a POSIX folder has no terminal adapter yet (docs/porting.md)");
