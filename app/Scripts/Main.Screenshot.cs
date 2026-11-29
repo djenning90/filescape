@@ -19,7 +19,8 @@ namespace FileScape.App;
 /// synchronously, so the very next draw is the clean one.</item>
 /// <item><see cref="BeginAcquire"/>: freezes play (the game clock and the world's update are skipped in Main._Process, the
 /// legacy camera rig stops), forgets a pending planets click, hides the 3D interface markers, sets the root viewport's
-/// canvas cull mask to 0 (every 2D item — HUD, panels, labels, toasts, the feedback itself — is not drawn) and buffers
+/// canvas cull mask to 0 (every 2D item — HUD, panels, labels, toasts, the feedback itself — is not drawn), clears the
+/// floating informational 3D text's layer from the active camera (<see cref="Visual.CaptureLayers"/>) and buffers
 /// input. Each change is pushed on a <see cref="CaptureRestore"/> with its undo.</item>
 /// <item>The first <c>FramePostDraw</c> of a draw that began after that (<c>FramePreDraw</c> seen) reads the root viewport's
 /// texture (output resolution, no window border), runs the restore — every step, even if one throws — and submits the job.
@@ -102,6 +103,12 @@ public partial class Main
     private int _shotMarkersHidden, _shotEmbeddedVisible;
     private string _shotEmbeddedNames = "";
     private int _shotRestoreFailures;
+
+    /// <summary>The last acquisition cleared the info text layer from the camera (A3), and the camera still had it cleared when the frame was read.</summary>
+    private bool _shotInfoTextHidden, _shotInfoTextHiddenAtRead;
+
+    /// <summary>The last capture's frame was read with floating informational 3D text culled (probes, A3).</summary>
+    public bool ScreenshotInfoTextHidden => _shotInfoTextHidden && _shotInfoTextHiddenAtRead;
     private string? _shotLastAcquireError;
 
     /// <summary>A capture holds the frame still now (Main._Process skips the world; input is buffered).</summary>
@@ -318,6 +325,16 @@ public partial class Main
             var mask = vp.CanvasCullMask;
             vp.CanvasCullMask = 0; // AD-100: every CanvasItem is interface; one switch, no visibility or focus side effects
             r.Push("canvas cull mask", () => vp.CanvasCullMask = mask);
+            // A3: floating informational 3D text (grove names, Places' annotations) is on its own render layer; the active
+            // camera skips it for this frame. One switch, as for the canvas: the labels' own visibility is never touched.
+            _shotInfoTextHidden = false;
+            if (vp.GetCamera3D() is { } cam && IsInstanceValid(cam))
+            {
+                var cull = cam.CullMask;
+                cam.CullMask = cull & ~Visual.CaptureLayers.InfoText;
+                _shotInfoTextHidden = true;
+                r.Push("info text layer", () => { if (IsInstanceValid(cam)) cam.CullMask = cull; });
+            }
             RenderingServer.FramePreDraw += _shotPreDraw;
             RenderingServer.FramePostDraw += _shotPostDraw;
             r.Push("frame signals", () =>
@@ -358,6 +375,7 @@ public partial class Main
         {
             var vp = GetViewport();
             _shotCullMaskAtAcquire = vp.CanvasCullMask;
+            _shotInfoTextHiddenAtRead = vp.GetCamera3D() is { } cam && (cam.CullMask & Visual.CaptureLayers.InfoText) == 0;
             _shotEmbeddedVisible = 0;
             var names = new List<string>();
             foreach (var win in vp.GetEmbeddedSubwindows())
@@ -744,7 +762,7 @@ public partial class Main
         return FormattableString.Invariant(
             $"\"screenshot\":{{\"requests\":{ScreenshotRequests},\"accepted\":{_shots.Accepted},\"refused\":{_shots.Refused},\"saved\":{_shots.Saved},\"copied\":{_shots.Copied},\"failed\":{_shots.Failed},\"outstanding\":{_shots.Outstanding},\"queued\":{_shotQueue.Count},\"acquiring\":{_shotAcquiring},\"frozen\":{B(_shotFrozen)},\"workerPending\":{_shotWorker?.Pending ?? 0},") + FormattableString.Invariant(
             $"\"lastPath\":\"{JsonEscape(LastScreenshotPath ?? "")}\",\"lastFreezeMs\":{LastScreenshotFreezeMs:0.0},\"lastSize\":\"{LastScreenshotSize.X}x{LastScreenshotSize.Y}\",\"windowSize\":\"{win.X}x{win.Y}\",\"viewportSize\":\"{vp.X * scale:0}x{vp.Y * scale:0}\",\"lastError\":\"{JsonEscape(_shotLastAcquireError ?? "")}\",") + FormattableString.Invariant(
-            $"\"cullMaskAtAcquire\":{(_shotCullMaskAtAcquire == uint.MaxValue ? -1 : _shotCullMaskAtAcquire)},\"markersHidden\":{_shotMarkersHidden},\"embeddedAtAcquire\":{_shotEmbeddedVisible},\"embeddedNames\":\"{JsonEscape(_shotEmbeddedNames)}\",\"restoreFailures\":{_shotRestoreFailures},\"droppedInputs\":{ScreenshotDroppedInputs},\"replayedInputs\":{ScreenshotReplayedInputs},") + FormattableString.Invariant(
+            $"\"cullMaskAtAcquire\":{(_shotCullMaskAtAcquire == uint.MaxValue ? -1 : _shotCullMaskAtAcquire)},\"markersHidden\":{_shotMarkersHidden},\"infoTextHidden\":{B(ScreenshotInfoTextHidden)},\"embeddedAtAcquire\":{_shotEmbeddedVisible},\"embeddedNames\":\"{JsonEscape(_shotEmbeddedNames)}\",\"restoreFailures\":{_shotRestoreFailures},\"droppedInputs\":{ScreenshotDroppedInputs},\"replayedInputs\":{ScreenshotReplayedInputs},") + FormattableString.Invariant(
             $"\"feedbackVisible\":{B(_hud.CaptureFeedbackVisible)},\"feedbackText\":\"{JsonEscape(_hud.CaptureFeedbackText)}\",\"feedbackRect\":[{_hud.CaptureFeedbackRect.Position.X * scale:0},{_hud.CaptureFeedbackRect.Position.Y * scale:0},{_hud.CaptureFeedbackRect.Size.X * scale:0},{_hud.CaptureFeedbackRect.Size.Y * scale:0}],\"reveal\":{Px(_hud.CaptureRevealRect.GetCenter())},\"button\":{Px(_hud.ScreenshotButtonRect.GetCenter())},\"buttonVisible\":{B(_hud.ScreenshotButtonVisible)},") + FormattableString.Invariant(
             $"\"destination\":\"{JsonEscape(d.Folder)}\",\"source\":\"{d.Source}{(d.ForTestRun ? "/test" : "")}\",\"destinationLine\":\"{JsonEscape(_hud.ScreenshotFolderText)}\",\"chooserOpen\":{B(_shotChooserOpen || _shotDialog?.Visible == true)},\"settingsOpen\":{B(_hud.SettingsVisible)},\"chooseButton\":{Px(_hud.ScreenshotChooseRect.GetCenter())},\"clipboardLog\":\"{JsonEscape(ScreenshotClipboardRecord?.Describe() ?? "")}\",\"shellLog\":{ScreenshotShellLog.Count}}},");
     }

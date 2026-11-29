@@ -398,7 +398,8 @@ public partial class PlanetVisual : Node3D
         foreach (var (index, mesh, slot) in slots) _scenery[index] = (multis[mesh], slot, groups[mesh][slot]);
     }
 
-    /// <summary>The grove names on the ground (billboarded Label3Ds; launchers are named elsewhere).</summary>
+    /// <summary>The grove names on the ground (billboarded Label3Ds; launchers are named elsewhere). Informational text, not a
+    /// sign on an object: drawn on <see cref="CaptureLayers.InfoText"/>, so a clean capture leaves it out (A3).</summary>
     private void BuildSigns(PlanetSurface surf)
     {
         foreach (var s in _comp.Signs)
@@ -425,6 +426,7 @@ public partial class PlanetVisual : Node3D
                 NoDepthTest = false,
                 DoubleSided = true,
                 LineSpacing = -6,
+                Layers = CaptureLayers.InfoText,
             };
             AddChild(label);
         }

@@ -245,7 +245,9 @@ public partial class PlaceWorld : Node3D
         var spires = new InstanceBatch();
         var signIndex = 0;
 
-        Label3D Sign(string text, Vector3 at, float pixel, Color color, float range, int priority, bool billboard = true, float? facingYaw = null)
+        // Every sign is informational (floats or turns to face you: hidden in clean captures, CaptureLayers) unless the caller
+        // says it is signage fixed to a built object (A3): the gate plates and the overlook's panel.
+        Label3D Sign(string text, Vector3 at, float pixel, Color color, float range, int priority, bool billboard = true, float? facingYaw = null, bool signage = false)
         {
             if (signIndex >= _signs.Count)
             {
@@ -274,6 +276,7 @@ public partial class PlaceWorld : Node3D
             l.Billboard = billboard && facingYaw == null ? BaseMaterial3D.BillboardModeEnum.FixedY : BaseMaterial3D.BillboardModeEnum.Disabled;
             l.Rotation = new Vector3(0, facingYaw ?? 0, 0);
             l.Visible = true;
+            l.Layers = signage ? CaptureLayers.Scene : CaptureLayers.InfoText; // pooled: set every time
             l.DoubleSided = true; // pooled labels: undo what a plate set
             l.AlphaCut = Label3D.AlphaCutMode.Disabled;
             l.VerticalAlignment = VerticalAlignment.Bottom;
@@ -285,7 +288,7 @@ public partial class PlaceWorld : Node3D
         {
             // Fixed (not billboarded), facing into the place, just in front of the membrane: read while walking up to it.
             var inward = -Gd(g.Outward);
-            var plate = Sign(text, Gd(g.Position) + inward * PlateInsetMetres + new Vector3(0, PlateHeight, 0), PlatePixelSize, color, PlateRange, PlatePriority, facingYaw: Mathf.Atan2(inward.X, inward.Z));
+            var plate = Sign(text, Gd(g.Position) + inward * PlateInsetMetres + new Vector3(0, PlateHeight, 0), PlatePixelSize, color, PlateRange, PlatePriority, facingYaw: Mathf.Atan2(inward.X, inward.Z), signage: true);
             plate.DoubleSided = false;
             plate.AlphaCut = Label3D.AlphaCutMode.OpaquePrepass; // crisp in front of the translucent membrane
             plate.VerticalAlignment = VerticalAlignment.Center;
@@ -297,7 +300,9 @@ public partial class PlaceWorld : Node3D
         BuildLandmark(c.Landmark, accent);
         var folder = tree[c.FolderId];
         LandmarkSign = tree.DisplayName(c.FolderId);
-        // The folder's name is a plaque at eye level in front of the landmark, facing the way you arrive.
+        // The folder's name is a plaque at eye level in front of the landmark, facing the way you arrive. There is no plaque
+        // object (the text turns to face you), so it counts as informational and a clean capture leaves it out (A3: a
+        // decision for DJ, recorded in the report; to keep it, pass signage: true to the two Sign calls below).
         var plaque = new Vector3(0, 0, c.Landmark.Radius * PlaqueLandmarkRadii);
         // Sized for a walker (eye 1.75 m): readable from the arrival terrace, hidden when you stand next to it.
         var nameSign = Sign(PlaceText.Fit(LandmarkSign, PlaqueNameMaxChars), plaque + new Vector3(0, PlaqueNameHeightMetres, 0), PlaqueNamePixelSize, accent.Lightened(0.55f), AnyRangeMetres, 0);
@@ -430,9 +435,9 @@ public partial class PlaceWorld : Node3D
         // Bottom-aligned text grows upwards from its anchor: the title goes above the summary's full height.
         var summary = PlaceText.OverlookText(tree, folder, c);
         var lines = summary.Count(ch => ch == '\n') + 1;
-        var ovText = Sign(summary, panelAt, 0.0034f, new Color(0.84f, 0.9f, 1f), 40, 2, facingYaw: faceYaw);
+        var ovText = Sign(summary, panelAt, 0.0034f, new Color(0.84f, 0.9f, 1f), 40, 2, facingYaw: faceYaw, signage: true);
         // lines × the text's line height (64 px × 0.0034 m/px × 1.3 line spacing) + a 0.12 m gap.
-        var ovTitle = Sign($"OVERLOOK · {tree.DisplayName(c.FolderId)}", panelAt + new Vector3(0, lines * SignFontSizePixels * 0.0034f * 1.3f + 0.12f, 0), 0.005f, accent.Lightened(0.6f), 40, 2, facingYaw: faceYaw);
+        var ovTitle = Sign($"OVERLOOK · {tree.DisplayName(c.FolderId)}", panelAt + new Vector3(0, lines * SignFontSizePixels * 0.0034f * 1.3f + 0.12f, 0), 0.005f, accent.Lightened(0.6f), 40, 2, facingYaw: faceYaw, signage: true);
         _nearHide[ovTitle] = OverlookNearHideMetres;
         _nearHide[ovText] = OverlookNearHideMetres;
         var rampSign = ov.RampFoot + System.Numerics.Vector2.Normalize(new System.Numerics.Vector2(ov.Top.X, ov.Top.Z) - ov.RampFoot) * 2.2f;
