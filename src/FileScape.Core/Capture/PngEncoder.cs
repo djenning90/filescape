@@ -27,9 +27,16 @@ public static class PngEncoder
     /// worker, so this is worker time, not a stall): a smooth gradient with light noise took 842 ms for 5.1 MB with Optimal
     /// against 245 ms for 9.8 MB with Fastest; pure noise 962 ms / 24.9 MB against 815 ms / 26.2 MB. Optimal halves the
     /// files people keep and share for well under a second per 4K capture; Fastest is the lever if a burst of 4K captures
-    /// should drain faster (<see cref="ScreenshotWorker.ShutdownDrain"/>).
+    /// should drain faster: it is used only while FileScape is closing (<see cref="ClosingLevel"/>).
     /// </summary>
     internal const CompressionLevel Level = CompressionLevel.Optimal;
+
+    /// <summary>
+    /// The zlib level while FileScape is closing with captures still queued (SHOT-12, A4 2026-11-29): Fastest, so a 4K
+    /// burst fits the closing bound (<see cref="ClosingDrain"/>); those files are about twice the size of an ordinary
+    /// capture's, which is the price of keeping them at all. Normal play never uses it.
+    /// </summary>
+    public const CompressionLevel ClosingLevel = CompressionLevel.Fastest;
 
     /// <summary>The largest IDAT chunk written (1 MiB): the stream is split into chunks of this size, as encoders
     /// conventionally do, so no reader needs a single multi-megabyte chunk buffer.</summary>
@@ -37,8 +44,11 @@ public static class PngEncoder
 
     private static readonly uint[] CrcTable = MakeCrcTable();
 
-    /// <summary>The PNG of <paramref name="rgba"/>: top-down rows of <paramref name="width"/> RGBA pixels (alpha ignored).</summary>
-    public static byte[] EncodeRgb(ReadOnlySpan<byte> rgba, int width, int height)
+    /// <summary>The PNG of <paramref name="rgba"/>: top-down rows of <paramref name="width"/> RGBA pixels (alpha ignored), at <see cref="Level"/>.</summary>
+    public static byte[] EncodeRgb(ReadOnlySpan<byte> rgba, int width, int height) => EncodeRgb(rgba, width, height, Level);
+
+    /// <summary>The PNG of <paramref name="rgba"/> at the zlib <paramref name="level"/> (the pixels decode the same at every level).</summary>
+    public static byte[] EncodeRgb(ReadOnlySpan<byte> rgba, int width, int height, CompressionLevel level)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
@@ -46,7 +56,7 @@ public static class PngEncoder
 
         var stride = width * 3;
         using var compressed = new MemoryStream(capacity: Math.Max(1024, stride * height / 4));
-        using (var z = new ZLibStream(compressed, Level, leaveOpen: true))
+        using (var z = new ZLibStream(compressed, level, leaveOpen: true))
         {
             var prev = new byte[stride];
             var cur = new byte[stride];

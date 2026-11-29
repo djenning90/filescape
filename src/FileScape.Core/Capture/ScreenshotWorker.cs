@@ -29,9 +29,18 @@ public sealed record CaptureOutcome(long Sequence, string? SavedPath, string? Sa
 /// the clipboard end with the latest capture (SHOT-09). The bound on buffers lives in <see cref="CaptureLedger"/> (the app
 /// accepts a capture there before it reads a frame), not here.
 /// </para>
+/// <para>
+/// Closing mode (SHOT-12, A4 2026-11-29: a four-capture 4K burst took longer than the old 2 s drain): after
+/// <see cref="BeginClosing"/> the jobs not yet started are encoded at <see cref="PngEncoder.ClosingLevel"/> (Fastest),
+/// in parallel on the thread pool (only then: during play the cores belong to the game and the audio thread), and only
+/// the newest capture still goes to the clipboard (the earlier ones would be replaced at once). Saves and the clipboard
+/// stay first-in-first-out on this thread. <see cref="CancelUnstarted"/> (the close ran out of time, or "Close now") makes
+/// every job that has not begun its save end as not saved, without creating a file.
+/// </para>
 /// Preserve: one job's failure (encoding, saving, the clipboard) never stops the thread or the next job, and a save failure
 /// never skips the clipboard, nor the other way round; the thread is a background thread, so a drain that times out cannot
-/// keep the process alive; <see cref="Drain"/> stops accepting before it waits.
+/// keep the process alive; <see cref="Drain"/> stops accepting before it waits; an outcome says "saved" only for a file
+/// that <see cref="ScreenshotWriter.Save"/> moved to its final name.
 /// </summary>
 public sealed class ScreenshotWorker : IDisposable
 {
@@ -46,6 +55,20 @@ public sealed class ScreenshotWorker : IDisposable
     private readonly Thread _thread;
     private int _pending;
     private bool _disposed;
+
+    /// <summary>Set by <see cref="BeginClosing"/> (read by the worker when it takes a job).</summary>
+    private volatile bool _closing;
+
+    /// <summary>The highest sequence ever submitted: while closing, only that capture goes to the clipboard.</summary>
+    private long _newestSequence;
+
+    private readonly CancellationTokenSource _cancel = new();
+
+    /// <summary>Why an unstarted job ended when the close stopped waiting (the feedback's and the log's words).</summary>
+    public const string CancelledReason = "FileScape closed before it was saved";
+
+    /// <summary>Why an earlier capture of a closing burst skipped the clipboard.</summary>
+    public const string SkippedCopyReason = "a newer picture went to the clipboard while closing";
 
     /// <param name="clipboard">Where pictures are copied (see <see cref="IImageClipboard"/> for which one).</param>
     /// <param name="localAppData">The fallback's parent folder (<see cref="ScreenshotDestination.OsLocalAppData"/>).</param>
@@ -67,7 +90,15 @@ public sealed class ScreenshotWorker : IDisposable
         Interlocked.Increment(ref _pending);
         try
         {
-            if (_jobs.TryAdd(job)) return true;
+            if (_jobs.TryAdd(job))
+            {
+                for (var seen = Volatile.Read(ref _newestSequence); job.Sequence > seen; seen = Volatile.Read(ref _newestSequence))
+                {
+                    if (Interlocked.CompareExchange(ref _newestSequence, job.Sequence, seen) == seen) break;
+                }
+
+                return true;
+            }
         }
         catch (InvalidOperationException)
         {
@@ -76,6 +107,42 @@ public sealed class ScreenshotWorker : IDisposable
 
         Interlocked.Decrement(ref _pending);
         return false;
+    }
+
+    /// <summary>True after <see cref="BeginClosing"/>.</summary>
+    public bool Closing => _closing;
+
+    /// <summary>
+    /// The window is closing with captures still pending (main thread): stop accepting jobs and finish the queued ones in
+    /// closing mode (see the class summary). Does not wait; the caller polls <see cref="Pending"/> and outcomes each frame.
+    /// </summary>
+    public void BeginClosing()
+    {
+        _closing = true;
+        try
+        {
+            _jobs.CompleteAdding();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// The close stops waiting (main thread): every job that has not started saving ends as not saved
+    /// (<see cref="CancelledReason"/>) and leaves no file. A save already writing cannot be interrupted; it either
+    /// finishes or the process exits under it (then at most a .partial is left, deleted by a later capture).
+    /// </summary>
+    public void CancelUnstarted()
+    {
+        _closing = true;
+        try
+        {
+            _cancel.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     /// <summary>The next finished capture, in submission order (call from the main thread).</summary>
@@ -121,37 +188,85 @@ public sealed class ScreenshotWorker : IDisposable
     {
         foreach (var job in _jobs.GetConsumingEnumerable())
         {
-            CaptureOutcome outcome;
-            try
+            if (!_closing)
             {
-                outcome = Process(job);
-            }
-            catch (Exception e)
-            {
-                // An exception escaping a background thread would end the process: report it as this capture's failure.
-                var why = "something went wrong (" + e.Message + ")";
-                outcome = new(job.Sequence, null, why, false, why, job.Destination, job.Width, job.Height, TimeSpan.Zero);
+                Finish(job, () => Process(job, Encode(job, PngEncoder.Level, withDib: true), copy: true));
+                continue;
             }
 
-            // Pending drops before the outcome appears, so "nothing pending" is true by the time the last one is read.
-            Interlocked.Decrement(ref _pending);
-            _outcomes.Enqueue(outcome);
+            // Closing: this job and every one still queued (adding is complete, so the set is final) are encoded side by
+            // side, then saved and copied in order as each encode is ready.
+            var batch = new List<CaptureJob> { job };
+            while (_jobs.TryTake(out var more)) batch.Add(more);
+            var newest = Volatile.Read(ref _newestSequence);
+            var encodes = batch.Select(j => Task.Run(() => _cancel.IsCancellationRequested ? null : Encode(j, PngEncoder.ClosingLevel, withDib: j.Sequence == newest))).ToArray();
+            for (var i = 0; i < batch.Count; i++)
+            {
+                var j = batch[i];
+                Finish(j, () =>
+                {
+                    var encoded = encodes[i].GetAwaiter().GetResult();
+                    return encoded == null || _cancel.IsCancellationRequested
+                        ? new(j.Sequence, null, CancelledReason, false, CancelledReason, j.Destination, j.Width, j.Height, TimeSpan.Zero)
+                        : Process(j, encoded, copy: j.Sequence == newest);
+                });
+            }
         }
     }
 
-    private CaptureOutcome Process(CaptureJob job)
+    /// <summary>Runs one job's remaining work, turns an escaping exception into its failure, and publishes the outcome.</summary>
+    private void Finish(CaptureJob job, Func<CaptureOutcome> work)
     {
-        var sw = Stopwatch.StartNew();
-        byte[] png, dib;
+        CaptureOutcome outcome;
         try
         {
-            png = PngEncoder.EncodeRgb(job.Rgba, job.Width, job.Height);
-            dib = DibImage.FromRgba(job.Rgba, job.Width, job.Height);
+            outcome = work();
+        }
+        catch (Exception e)
+        {
+            // An exception escaping a background thread would end the process: report it as this capture's failure.
+            var why = "something went wrong (" + e.Message + ")";
+            outcome = new(job.Sequence, null, why, false, why, job.Destination, job.Width, job.Height, TimeSpan.Zero);
+        }
+
+        // Pending drops before the outcome appears, so "nothing pending" is true by the time the last one is read.
+        Interlocked.Decrement(ref _pending);
+        _outcomes.Enqueue(outcome);
+    }
+
+    /// <summary>A job's PNG (and DIB when it will be copied) at <paramref name="level"/>, or the reason it couldn't be prepared; with the time it took.</summary>
+    private sealed record Encoded(byte[]? Png, byte[]? Dib, string? Error, TimeSpan Took);
+
+    private static Encoded Encode(CaptureJob job, System.IO.Compression.CompressionLevel level, bool withDib)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var png = PngEncoder.EncodeRgb(job.Rgba, job.Width, job.Height, level);
+            var dib = withDib ? DibImage.FromRgba(job.Rgba, job.Width, job.Height) : null;
+            return new(png, dib, null, sw.Elapsed);
         }
         catch (Exception e) when (e is ArgumentException or OutOfMemoryException)
         {
-            var why = "the picture couldn't be prepared (" + e.Message + ")";
-            return new(job.Sequence, null, why, false, why, job.Destination, job.Width, job.Height, sw.Elapsed);
+            return new(null, null, "the picture couldn't be prepared (" + e.Message + ")", sw.Elapsed);
+        }
+    }
+
+    /// <summary>Saves and copies one encoded job (this thread). <paramref name="copy"/> false: a closing burst's earlier capture skips the clipboard.</summary>
+    private CaptureOutcome Process(CaptureJob job, Encoded encoded, bool copy)
+    {
+        var sw = Stopwatch.StartNew();
+        if (encoded.Png == null)
+        {
+            var why = encoded.Error ?? "the picture couldn't be prepared";
+            return new(job.Sequence, null, why, false, why, job.Destination, job.Width, job.Height, encoded.Took + sw.Elapsed);
+        }
+
+        var png = encoded.Png;
+        if (_cancel.IsCancellationRequested)
+        {
+            // The close stopped waiting before this save began: nothing is written (no folder, no .partial).
+            return new(job.Sequence, null, CancelledReason, false, CancelledReason, job.Destination, job.Width, job.Height, encoded.Took + sw.Elapsed);
         }
 
         string? path = null, saveError;
@@ -166,17 +281,24 @@ public sealed class ScreenshotWorker : IDisposable
             (path, saveError) = (saved.Path, saved.Error);
         }
 
-        ClipboardResult copy;
-        try
+        ClipboardResult copied;
+        if (!copy || encoded.Dib == null)
         {
-            copy = _clipboard.SetImage(png, dib, job.Width, job.Height, job.Sequence);
+            copied = new(false, SkippedCopyReason);
         }
-        catch (Exception e)
+        else
         {
-            // A clipboard implementation should report, not throw; if one does, the saved file still counts.
-            copy = new(false, "the clipboard failed (" + e.Message + ")");
+            try
+            {
+                copied = _clipboard.SetImage(png, encoded.Dib, job.Width, job.Height, job.Sequence);
+            }
+            catch (Exception e)
+            {
+                // A clipboard implementation should report, not throw; if one does, the saved file still counts.
+                copied = new(false, "the clipboard failed (" + e.Message + ")");
+            }
         }
 
-        return new(job.Sequence, path, path == null ? saveError ?? "not saved" : null, copy.Copied, copy.Copied ? null : copy.Error ?? "not copied", dest, job.Width, job.Height, sw.Elapsed);
+        return new(job.Sequence, path, path == null ? saveError ?? "not saved" : null, copied.Copied, copied.Copied ? null : copied.Error ?? "not copied", dest, job.Width, job.Height, encoded.Took + sw.Elapsed);
     }
 }
