@@ -22,8 +22,10 @@ public static class WorldMusic
 {
     /// <summary>
     /// AD-79: the game holds a world change until the music playing has sounded its first phrase, 3.5 s (quick hops hear
-    /// phrases, not fragments). SkyAudio sets it as the synth's <see cref="SkySynth.MinimumDwell"/>; offline renders and
-    /// the synth's own tests keep the immediate change.
+    /// phrases, not fragments). SkyAudio sets it as the synth's <see cref="SkySynth.MinimumDwell"/> (the library's default
+    /// is no dwell). This is the only definition FileScape has: the synth's own tests and demo scenes name the same 3.5 s
+    /// as their host value (upstream SkySynthKit.GameDwell and Scenes.GameDwell), so a change here is FileScape's alone,
+    /// pinned by WorldMusicTests and this repository's golden file.
     /// </summary>
     public static readonly TimeSpan GameMinimumDwell = TimeSpan.FromSeconds(3.5);
 
