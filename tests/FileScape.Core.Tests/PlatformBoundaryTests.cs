@@ -186,9 +186,6 @@ public class PlatformBoundaryTests
     private static readonly Dictionary<string, string> AdapterNamedIn = new(StringComparer.Ordinal)
     {
         ["app/Scripts/Platform/AppPlatform.cs"] = "the composition point",
-        ["app/Scripts/Platform/PhaseOneAliases.cs"] = "phase 1 alias for Main.cs and Main.Screenshot.cs; deleted in phase 2",
-        ["app/Scripts/Main.cs"] = "StartScan's shell choice (Milestone A owns Main.cs in phase 1); PlatformServices.NewShell(liveData) in phase 2",
-        ["app/Scripts/Main.Screenshot.cs"] = "SetupScreenshots' shell choice (Milestone A's in phase 1); PlatformServices.NewShell() in phase 2",
     };
 
     /// <summary>A use of the Windows adapter in code: its namespace or one of its public types.</summary>

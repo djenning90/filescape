@@ -193,6 +193,8 @@ public partial class Main : Node3D
         ConsoleLaunch.Detect();
         InputBindings.Register();
         var args = CommandLine.Parse(OS.GetCmdlineUserArgs());
+        // The platform services (Milestone C, docs/porting.md): composed once, here, for the whole run.
+        AppPlatform.Services = AppPlatform.Compose(recordShell: args.TestShellRecord, detachLaunches: ConsoleLaunch.InJob);
         // 96 dpi is Windows' 100 % scale; the UI follows the screen's scaling between 100 % and 300 % unless --ui-scale says otherwise.
         var dpiScale = Mathf.Clamp(DisplayServer.ScreenGetDpi() / 96f, 1f, 3f);
         GetWindow().ContentScaleFactor = args.UiScale ?? dpiScale;
@@ -595,7 +597,7 @@ public partial class Main : Node3D
         _session?.Dispose();
         _session = new ScanSession(source);
         _tree = new FsTree(_session.Source);
-        _shell = _tree.Source.IsLive ? (_recordShell ? new RecordingShellActions() : new WindowsShellActions { OutsideJob = ConsoleLaunch.InJob }) : new MockShellActions(); // OutsideJob: PLANET-89
+        _shell = AppPlatform.Services.NewShell(_tree.Source.IsLive); // mock for synthetic data, recorder under --test-shell=record, else the OS shell (outside the console's job: PLANET-89)
         _layout = null;
         _layoutTreeVersion = -1;
         _lastLayoutAt = TimeSpan.FromSeconds(-10);

@@ -169,7 +169,9 @@ public partial class Main
         _shotClipboard = record ? new RecordingImageClipboard()
             : OperatingSystem.IsWindows() ? new WindowsImageClipboard()
             : new UnsupportedImageClipboard();
-        _shotShell = record ? new RecordingShellActions() : new WindowsShellActions { OutsideJob = ConsoleLaunch.InJob }; // OutsideJob: PLANET-89
+        // Its own, wider record rule (any --automate run records too); the recorder reports the OS shell's capabilities.
+        var osShell = AppPlatform.Services.OsShell(ConsoleLaunch.InJob); // outside the console's job: PLANET-89
+        _shotShell = record ? new RecordingShellActions(osShell.Capabilities) : osShell;
         _shotPreDraw = OnShotPreDraw;
         _shotPostDraw = OnShotPostDraw;
         _hud.ScreenshotRequested += () => RequestScreenshot("button");

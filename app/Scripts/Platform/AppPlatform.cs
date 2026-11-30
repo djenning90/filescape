@@ -10,37 +10,24 @@ namespace FileScape.App;
 /// needs the OS (the shell, location discovery, known folders and picture libraries, thumbnails, the reparse-tag reader,
 /// terminal and editor discovery) takes it from <see cref="Services"/>; nothing else names an adapter type.
 /// <para>
-/// Phase 1 (2026-11-29): Main.cs is Milestone A's while this phase runs, so the object is built on first use, from the
-/// process's own command line (<c>--test-shell=record</c>) and the console's job state; Main.StartScan and
-/// Main.SetupScreenshots still construct the Windows shell themselves on every OS (app/Scripts/Platform/PhaseOneAliases.cs),
-/// so until phase 2 the app on Linux does load FileScape.Platform.Windows there and shows its "requires Windows" text.
+/// Main._Ready composes it once, right after <see cref="ConsoleLaunch.Detect"/> and the command line
+/// (<c>--test-shell=record</c>), before anything else can ask; reading it earlier is a programming error and throws.
 /// </para>
 /// <para>
 /// Preserve: <see cref="Compose"/> names the Windows adapter only inside <see cref="WindowsServices"/>, a separate method
 /// that is never inlined and is called only on Windows, so composing on another OS never makes the JIT resolve an adapter
 /// token (a method group or a direct call in Compose's own body would load the assembly when Compose is compiled).
-/// Building does no I/O. The lazy default is cached only once <see cref="ConsoleLaunch.Detect"/> has run, so an earlier
-/// read never freezes "not in a job".
+/// Building does no I/O.
 /// </para>
 /// </summary>
 public static class AppPlatform
 {
     private static PlatformServices? _services;
 
-    /// <summary>This host's services for this run.</summary>
-    /// TODO(phase 2): Main._Ready assigns this once, right after ConsoleLaunch.Detect(), as
-    /// <c>AppPlatform.Services = AppPlatform.Compose(recordShell: _recordShell, detachLaunches: ConsoleLaunch.InJob)</c>
-    /// (or keeps it in a Main field), and Main.StartScan / Main.SetupScreenshots use <c>NewShell(liveData)</c> /
-    /// <c>NewShell()</c>; then the lazy default below and PhaseOneAliases.cs go.
+    /// <summary>This host's services for this run (set once by Main._Ready).</summary>
     public static PlatformServices Services
     {
-        get
-        {
-            if (_services != null) return _services;
-            var composed = Compose(recordShell: CommandLine.Parse(Godot.OS.GetCmdlineUserArgs()).TestShellRecord, detachLaunches: ConsoleLaunch.InJob);
-            if (ConsoleLaunch.Detected) _services = composed; // before detection: a fresh, uncached object (no I/O to build)
-            return composed;
-        }
+        get => _services ?? throw new InvalidOperationException("AppPlatform.Services is read before Main._Ready composed it");
         set => _services = value;
     }
 
