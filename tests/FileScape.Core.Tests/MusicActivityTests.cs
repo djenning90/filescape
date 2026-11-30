@@ -1,12 +1,17 @@
-using FileScape.Core.Audio;
+using FileScape.Core.Music;
 using FileScape.Core.Planets;
+using FileScape.Synth;
+using FileScape.Synth.Compositions;
+using FileScape.Synth.Scores;
+using FileScape.Synth.Theory;
 
 namespace FileScape.Core.Tests;
 
 /// <summary>
 /// AD-85 (PLANET-128): which piece the music plays for what the player is doing, through the entry points the app calls —
 /// <see cref="MusicActivity"/> (what the app tells the music each frame: the overlook's hysteresis, the telescope, the
-/// overview, travel, the visits per place) and <see cref="SkySynth.PieceFor"/> (the piece an activity plays at a place).
+/// overview, travel, the visits per place) and <see cref="MusicActivity.PieceFor"/> (the piece an activity plays at a place,
+/// through the synth's <see cref="SkySynth.PieceFor"/>; the synth's own piece tests are upstream).
 /// Star Chart Dorian is the overview's one identity from every place; the Ionian star chart and the "second" variation
 /// are kept, note for note, as reserved arrangements; the Lydian overlook stays on the overlook and at the telescope.
 /// These replace the in-app music journey's long listening waits, its second climb and its quick hops (AD-85).
@@ -15,7 +20,7 @@ public class MusicActivityTests
 {
     private static readonly WorldCharacter Hub = new(WorldKind.Hub, 0, 0, -1);
 
-    /// <summary>Every kind of place, with its depth bands, inside a project or not (as SkySynthTests.Experience's Places).</summary>
+    /// <summary>Every kind of place, with its depth bands, inside a project or not (as the synth's experience tests' places were before the extraction).</summary>
     private static readonly WorldCharacter[] Places =
     [
         Hub, new(WorldKind.WindowsRoot, 0, 0, -1), new(WorldKind.WslRoot, 0, 0, -1), new(WorldKind.Repository, 3, 0, 42),
@@ -45,11 +50,11 @@ public class MusicActivityTests
         {
             foreach (var c in Places)
             {
-                var piece = SkySynth.PieceFor(MusicIdentity.Overview, theme, c);
+                var piece = MusicActivity.PieceFor(MusicExperience.Overview, theme, c);
                 piece.Should().NotBeNull();
                 piece!.Name.Should().Be("star-chart-dorian", $"{theme} {c}: Star Chart Dorian is the overview's identity everywhere (DJ, 2026-11-20)");
                 piece.Mode.Should().Be(DiatonicMode.Dorian);
-                SkySynth.ExperienceModeFor(MusicIdentity.Overview, theme, c).Should().Be(DiatonicMode.Dorian);
+                SkySynth.ExperienceModeFor(MusicIdentity.Overview).Should().Be(DiatonicMode.Dorian);
             }
         }
 
@@ -61,10 +66,11 @@ public class MusicActivityTests
     [Fact]
     public void The_Overview_in_the_synth_is_Dorian_on_the_places_root_from_an_Ionian_place()
     {
-        var s = new SkySynth(4, PlanetTheme.Library, SkySynth.DefaultSampleRateHz, Hub) { MinimumDwell = SkySynth.GameMinimumDwell };
+        var s = WorldMusic.NewSynth(4, PlanetTheme.Library, Hub);
+        s.MinimumDwell = WorldMusic.GameMinimumDwell;
         s.SetWorld(PlanetTheme.Library, Hub, 1);
         s.Render(new float[SkySynth.DefaultSampleRateHz / 2 * 2]);
-        var place = SkySynth.KeyFor(PlanetTheme.Library, Hub);
+        var place = WorldMusic.KeyFor(PlanetTheme.Library, Hub);
         place.Mode.Should().NotStartWith("dorian", "the hub is a major place: the case the old scheme gave Ionian");
         s.SetExperience(MusicExperience.Overview);
         var chunk = new float[SkySynth.DefaultSampleRateHz / 100 * 2];

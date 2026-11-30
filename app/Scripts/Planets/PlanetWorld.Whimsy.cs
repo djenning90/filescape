@@ -1,6 +1,6 @@
-using FileScape.Core.Audio;
 using FileScape.Core.Interaction;
 using FileScape.Core.Planets;
+using FileScape.Synth;
 using Godot;
 using CoreDecoration = FileScape.Core.Planets.DecorationKind;
 using NVector3 = System.Numerics.Vector3;

@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using FileScape.Core.Audio;
 using FileScape.Core.Units;
+using FileScape.Synth.Compositions;
 
 namespace FileScape.Core.Interaction;
 

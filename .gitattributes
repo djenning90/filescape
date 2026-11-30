@@ -1,0 +1,3 @@
+# The vendored synth snapshot is checked byte for byte against its SHA-256 manifest (SynthSnapshotTests), so git must
+# never convert its line endings (a Windows clone with core.autocrlf would otherwise fail the check).
+external/filescape-synth/** -text

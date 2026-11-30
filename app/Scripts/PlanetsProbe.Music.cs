@@ -1,7 +1,8 @@
 using FileScape.App.Planets;
-using FileScape.Core.Audio;
 using FileScape.Core.Interaction;
+using FileScape.Core.Music;
 using FileScape.Core.Planets;
+using FileScape.Synth;
 using Godot;
 using NVector3 = System.Numerics.Vector3;
 
@@ -10,8 +11,8 @@ namespace FileScape.App;
 /// <summary>
 /// <c>--automate=planets-music --root=sample --vis=planets --test-shell=record</c> (AD-79, AD-85): which music plays where,
 /// in the app — the wiring and the playback, not the choices (those are Core's: MusicActivityTests for activity → piece,
-/// the overlook's hysteresis, travel and visits; SkySynthTests.Experience for keys, variations, returns at a section and the
-/// minimum dwell through quick hops). Arriving on the Starter Sky, the world plays its own arrangement. Walking up to the
+/// the overlook's hysteresis, travel and visits; the synth's own SkySynthTests.Experience, upstream in FileScape Synth, for
+/// keys, variations, returns at a section and the minimum dwell through quick hops). Arriving on the Starter Sky, the world plays its own arrangement. Walking up to the
 /// overlook it plays on; E up beside the telescope: the Lydian overlook in the world's key, from its intro; E again looks
 /// through the telescope and the overlook plays on; Enter departs to the framed world (the flight's music is the world's)
 /// and it lands to that world's music; Backspace back. T: Star Chart Dorian on the Starter Sky's root (a major place);
@@ -68,12 +69,12 @@ public partial class PlanetsProbe
         var root = App.Navigator.Current;
         var theme = P.Composition!.Theme;
         var character = P.Character;
-        var placeId = SkySynth.IdentityOf(character);
-        var key = SkySynth.KeyFor(theme, character);
+        var placeId = WorldMusic.IdentityOf(character);
+        var key = WorldMusic.KeyFor(theme, character);
         var m = P.Audio.MusicState();
         Log($"the Starter Sky: {theme}, {character}, its music {placeId} ({key.Mode}, root {key.RootMidiNote}); recording for listening: {RecordingAudio}");
         Check(m.Experience == MusicExperience.World && m.Playing == placeId && m.Root == key.RootMidiNote, $"on arrival the world plays its own arrangement as before: {m.Playing} in {m.Mode} on {m.Root}");
-        Check(P.Audio.MinimumDwellSeconds == SkySynth.GameMinimumDwell.TotalSeconds, F($"the game's minimum dwell is set ({P.Audio.MinimumDwellSeconds:0.0} s; its behaviour through quick hops is Core's MusicActivityTests and SkySynthTests)"));
+        Check(P.Audio.MinimumDwellSeconds == WorldMusic.GameMinimumDwell.TotalSeconds, F($"the game's minimum dwell is set ({P.Audio.MinimumDwellSeconds:0.0} s; its behaviour through quick hops is Core's MusicActivityTests and the synth's own tests)"));
         Mark("world-arrival");
         await Listen(6, 0.5);
 
@@ -109,7 +110,7 @@ public partial class PlanetsProbe
         await Until(() => P.MusicExperience == MusicExperience.World, 2);
         Check(P.MusicExperience == MusicExperience.World, "the departure ends the overlook at once: the flight's music is the world's build and drop");
         await Until(() => !P.Busy && App.Navigator.Current == go, 12);
-        var goId = SkySynth.IdentityOf(P.Character);
+        var goId = WorldMusic.IdentityOf(P.Character);
         await UntilPlaying(goId, 8);
         Check(App.Navigator.Current == go && P.Audio.MusicState().Playing == goId, $"landed on {Tree.DisplayName(go)}: its own music ({goId})");
         Mark("telescope-landed");
