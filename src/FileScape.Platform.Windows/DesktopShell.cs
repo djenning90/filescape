@@ -1,7 +1,8 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
-namespace FileScape.Core.Shell;
+namespace FileScape.Platform.Windows;
 
 /// <summary>
 /// Starts something the way a double-click on the desktop does: the request is carried out by the desktop's own File
@@ -20,6 +21,7 @@ namespace FileScape.Core.Shell;
 /// Explorer, another shell): callers fall back to their own ShellExecuteEx.
 /// </para>
 /// </summary>
+[SupportedOSPlatform("windows")]
 public static class DesktopShell
 {
     /// <summary>Asks the desktop's Explorer to ShellExecute <paramref name="file"/> (default verb when <paramref name="verb"/> is empty).</summary>

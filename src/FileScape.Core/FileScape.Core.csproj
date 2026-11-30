@@ -14,4 +14,8 @@
          Core uses it in the music mapping (Music/) and for the starter-music preference only. -->
     <ProjectReference Include="..\..\external\filescape-synth\src\FileScape.Synth\FileScape.Synth.csproj" />
   </ItemGroup>
+  <!-- Milestone C (docs/porting.md): Core is portable. The platform analyzer (CA1416, an error under
+       TreatWarningsAsErrors) already checks it against Linux, macOS and Windows by the SDK's defaults
+       (Microsoft.NET.SupportedPlatforms.props), so an unguarded Windows-only call fails the build; a guarded one does
+       not, which is why PlatformBoundaryTests, not CA1416, is what keeps Windows interop out of Core. -->
 </Project>

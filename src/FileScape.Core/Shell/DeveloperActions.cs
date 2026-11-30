@@ -1,12 +1,11 @@
 using FileScape.Core.Interaction;
 using FileScape.Core.Scanning;
-using Microsoft.Win32;
 
 namespace FileScape.Core.Shell;
 
 /// <summary>
 /// One way to open a terminal in a folder (PLANET-45, AD-58), described before anything runs: the program, its separate
-/// arguments (joined with <see cref="WindowsShellActions.CommandLine"/> when started), and where it starts, as the
+/// arguments (joined with <see cref="WindowsCommandLine.Join"/> when started), and where it starts, as the
 /// terminal will show it.
 /// </summary>
 /// <param name="Label">The button's text ("Open terminal here").</param>
@@ -83,16 +82,6 @@ public static class TerminalLaunch
 
     /// <summary>A drive root keeps its separator (<c>C:\</c>; <c>C:</c> alone would mean "the current directory on C:").</summary>
     private static string WindowsDirectory(string path) => path.Length == 2 && path[1] == ':' ? path + "\\" : path;
-
-    /// <summary>Windows Terminal's execution alias for this user, if it is installed (<c>%LOCALAPPDATA%\Microsoft\WindowsApps\wt.exe</c>); null otherwise.</summary>
-    public static string? FindWindowsTerminal()
-    {
-        if (!OperatingSystem.IsWindows()) return null;
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrEmpty(local)) return null;
-        var alias = Path.Combine(local, "Microsoft", "WindowsApps", "wt.exe");
-        return File.Exists(alias) ? alias : null;
-    }
 }
 
 /// <summary>One spelling of a path to copy (PLANET-45): what it is for and the text.</summary>
@@ -183,7 +172,7 @@ public static class RootPlaces
 
 /// <summary>
 /// A WSL distribution's default user's home (PLANET-45): the user WSL logs in as (<c>DefaultUid</c> in the Lxss registry
-/// key, as <see cref="Locations.WslDistributions"/> reads names) looked up in the distribution's <c>/etc/passwd</c>, read
+/// key, read by the platform's <see cref="ILocationProvider.WslDefaultUid"/>) looked up in the distribution's <c>/etc/passwd</c>, read
 /// only when the person chooses "~" and bounded in size. Falls back to <c>/home</c>.
 /// </summary>
 public static class WslHome
@@ -203,33 +192,14 @@ public static class WslHome
         return null;
     }
 
-    /// <summary>The distribution's default user id from the registry (Windows only), or null when it is not recorded.</summary>
-    public static int? DefaultUid(string distro)
-    {
-        if (!OperatingSystem.IsWindows()) return null;
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss");
-            if (key == null) return null;
-            foreach (var sub in key.GetSubKeyNames())
-            {
-                using var d = key.OpenSubKey(sub);
-                if (d?.GetValue("DistributionName") is string n && n.Equals(distro, StringComparison.OrdinalIgnoreCase) && d.GetValue("DefaultUid") is int uid) return uid;
-            }
-        }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
-        {
-        }
-
-        return null;
-    }
-
     /// <summary>The Windows-side path of the distribution's default user's home (<c>\\wsl.localhost\Distro\home\dj</c>), or its <c>/home</c>.</summary>
-    public static string Resolve(string distro)
+    /// <param name="distro">The distribution's name.</param>
+    /// <param name="locations">Where the distribution's default user id comes from (<see cref="ILocationProvider.WslDefaultUid"/>).</param>
+    public static string Resolve(string distro, ILocationProvider locations)
     {
         var root = Locations.WslPrefix + distro;
         var fallback = root + @"\home";
-        if (DefaultUid(distro) is not { } uid) return fallback;
+        if (locations.WslDefaultUid(distro) is not { } uid) return fallback;
         try
         {
             using var f = new FileStream(root + @"\etc\passwd", FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

@@ -1,15 +1,43 @@
 using System.ComponentModel;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
 
 namespace FileScape.Core.Shell;
 
-/// <summary>The outcome of a shell action. A mock action is never reported as a real OS action (UX-06).</summary>
-public sealed record ShellResult(bool Succeeded, bool WasMock, string Message);
+/// <summary>
+/// The outcome of a shell action. A mock action is never reported as a real OS action (UX-06).
+/// <see cref="Unsupported"/> (Milestone C): this platform has no adapter for the action, as opposed to an attempt that
+/// failed; the message says so in plain words. Preserve: the positional form, so every call site stays as it is.
+/// </summary>
+public sealed record ShellResult(bool Succeeded, bool WasMock, string Message)
+{
+    /// <summary>True when the action is not available on this platform at all (never attempted); then <see cref="Succeeded"/> is false.</summary>
+    public bool Unsupported { get; init; }
+}
+
+/// <summary>
+/// What a shell implementation can do here (Milestone C, docs/porting.md), so the UI can say before an action what will
+/// happen, and a port can report a missing piece deliberately. <see cref="FileManagerName"/> is what the person knows the
+/// file manager as ("File Explorer" on Windows).
+/// </summary>
+/// <param name="CanOpen">Open a file with its default app and a folder in the file manager.</param>
+/// <param name="CanReveal">Show an item's folder in the file manager.</param>
+/// <param name="RevealSelectsItem">The reveal selects the item itself (not only opens its folder).</param>
+/// <param name="CanStart">Start an installed program with separate arguments (terminals, editors).</param>
+/// <param name="FileManagerName">The file manager's name for messages and labels.</param>
+public sealed record ShellCapabilities(bool CanOpen, bool CanReveal, bool RevealSelectsItem, bool CanStart, string FileManagerName)
+{
+    /// <summary>Nothing is available: a platform without a shell adapter, or synthetic data.</summary>
+    public static readonly ShellCapabilities None = new(false, false, false, false, "the file manager");
+
+    /// <summary>Everything Windows' shell offers (ShellExecuteEx, SHOpenFolderAndSelectItems).</summary>
+    public static readonly ShellCapabilities Windows = new(true, true, true, true, "File Explorer");
+}
 
 /// <summary>Deliberate user-initiated actions on a path. Nothing in FileScape calls these automatically (FILE-02).</summary>
 public interface IShellActions
 {
+    /// <summary>What this implementation can do here (see <see cref="ShellCapabilities"/>).</summary>
+    ShellCapabilities Capabilities { get; }
+
     /// <summary>Opens the item with Windows: a file with its default verb (its association), a folder with the explicit "open" verb (<see cref="ShellVerbs"/>).</summary>
     ShellResult Open(string path);
 
@@ -23,6 +51,9 @@ public interface IShellActions
 /// <summary>Used with synthetic data. It only describes what would have happened.</summary>
 public sealed class MockShellActions : IShellActions
 {
+    /// <summary>Synthetic data has no real items: nothing is available.</summary>
+    public ShellCapabilities Capabilities => ShellCapabilities.None;
+
     public ShellResult Open(string path) =>
         new(false, true, $"MOCK — synthetic data has no real file to open ({path}).");
 
@@ -37,11 +68,16 @@ public sealed class MockShellActions : IShellActions
 /// Test instrument (<c>--test-shell=record</c>): records what would be opened, revealed or started and launches nothing,
 /// so a journey can open a real file deliberately without starting another program on the desktop.
 /// </summary>
-public sealed class RecordingShellActions : IShellActions
+/// <param name="standsInFor">The capabilities of the OS shell this recorder replaces (default: Windows', whose wording
+/// the messages keep); it records every action whatever they say, so a probe sees what the UI would have asked for.</param>
+public sealed class RecordingShellActions(ShellCapabilities? standsInFor = null) : IShellActions
 {
     private readonly List<string> _log = [];
 
     public IReadOnlyList<string> Log => _log;
+
+    /// <summary>What the replaced OS shell could do (<c>standsInFor</c>): Windows' by default, none on a host without a shell adapter.</summary>
+    public ShellCapabilities Capabilities { get; } = standsInFor ?? ShellCapabilities.Windows;
 
     /// <summary>
     /// A Win32 error code the next <see cref="Open"/> fails with, as Windows would (then cleared): how a probe checks
@@ -70,9 +106,32 @@ public sealed class RecordingShellActions : IShellActions
 
     public ShellResult Start(string program, IReadOnlyList<string> args)
     {
-        _log.Add($"start {program} {WindowsShellActions.CommandLine(args)}".TrimEnd()); // with its arguments, so a probe can check where a terminal would start
+        _log.Add($"start {program} {WindowsCommandLine.Join(args)}".TrimEnd()); // with its arguments, so a probe can check where a terminal would start
         return new(true, false, $"TEST — would start {program} {string.Join(' ', args)}");
     }
+}
+
+/// <summary>
+/// The shell on a platform FileScape has no shell adapter for yet (Linux and macOS today; docs/porting.md): every action
+/// is refused as <see cref="ShellResult.Unsupported"/>, saying what is missing in plain words, and nothing is started.
+/// Deliberate, not a failure: a port replaces it with an adapter (xdg-open and the FileManager1 D-Bus call on Linux,
+/// <c>open</c> and <c>open -R</c> on macOS).
+/// </summary>
+public sealed class UnsupportedShellActions(string platformName) : IShellActions
+{
+    /// <summary>The platform's name as the person knows it ("Linux", "macOS"), used in every message.</summary>
+    public string PlatformName { get; } = platformName;
+
+    public ShellCapabilities Capabilities => ShellCapabilities.None;
+
+    public ShellResult Open(string path) => Refuse($"open {path}");
+
+    public ShellResult RevealInExplorer(string path) => Refuse($"show {path} in the file manager");
+
+    public ShellResult Start(string program, IReadOnlyList<string> args) => Refuse($"start {program}");
+
+    private ShellResult Refuse(string what) =>
+        new(false, false, $"FileScape cannot {what} on {PlatformName} yet: it has no {PlatformName} shell adapter (only Windows has one; see docs/porting.md).") { Unsupported = true };
 }
 
 /// <summary>
@@ -116,7 +175,7 @@ public static class ShellErrors
 /// which every folder class registers as "show it in the file manager"; a program is started with <see cref="Open"/>.
 /// A file and a web address keep their own default verb on purpose: what opens a document is the person's choice of app
 /// (a picture's default may be "edit" or "play"), and an explicit "open" fails for a type that registers only another verb.
-/// Pure, so the choice per kind is tested (<c>FileActionTests</c>); <see cref="WindowsShellActions"/> calls it.
+/// Pure, so the choice per kind is tested (<c>FileActionTests</c>); <c>FileScape.Platform.Windows.WindowsShellActions</c> calls it.
 /// </summary>
 public static class ShellVerbs
 {
@@ -153,272 +212,4 @@ public static class LaunchRisk
     /// are trimmed first because Windows ignores them, so "setup.exe." is still an executable.
     /// </summary>
     public static bool RunsCode(string path) => Executable.Contains(Path.GetExtension(path.TrimEnd('.', ' ')));
-}
-
-/// <summary>
-/// Windows implementation built on ShellExecuteExW and the shell: the real actions behind Open, Show in Explorer and the
-/// editor launches (DEV-03). Every call is synchronous and reports Windows' own error text rather than a shell dialog.
-/// <para>
-/// <see cref="OutsideJob"/> (PLANET-89, AD-76): when FileScape runs in a job object (under FileScape.console.exe), what
-/// it starts for the person is started by the desktop's Explorer instead (<see cref="DesktopShell"/>), so it is not in
-/// the job: the console wrapper waits for every process in its job and kills them on Ctrl+C. Explorer reports no
-/// errors back, so then only "it is no longer there" is checked first; anything else Windows shows itself (its own
-/// "How do you want to open this file?" for a type with no app). Show in Explorer never starts a child with
-/// FileScape's handles (SHOpenFolderAndSelectItems asks the running shell).
-/// </para>
-/// </summary>
-public sealed class WindowsShellActions : IShellActions
-{
-    /// <summary>Start what the person opens through the desktop shell, outside FileScape's job (set when FileScape runs in one).</summary>
-    public bool OutsideJob { get; init; }
-
-    /// <summary>"shell:" names (This PC) are not files: the existence check does not apply to them.</summary>
-    private static bool IsShellName(string path) => path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase);
-
-    public ShellResult Open(string path)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return new ShellResult(false, false, "Opening files requires Windows.");
-        }
-
-        // PLANET-191: a folder is opened with the explicit "open" verb, never the machine's default (which may be a terminal).
-        var verb = ShellVerbs.ForOpen(path, !IsShellName(path) && Directory.Exists(path));
-        if (OutsideJob)
-        {
-            if (!IsShellName(path) && !File.Exists(path) && !Directory.Exists(path))
-                return new ShellResult(false, false, ShellErrors.OpenFailed(path, FileNotFoundCode, new Win32Exception(FileNotFoundCode).Message));
-            LetTheViewerComeForward();
-            if (DesktopShell.TryShellExecute(path, null, null, verb ?? "", out _)) return new ShellResult(true, false, $"Opened with Windows: {path}");
-            // No desktop shell to ask (no Explorer, another shell): open directly, as outside a job.
-        }
-
-        // Calls COM-backed shell code. Godot's main thread is a GUI thread with a message loop. NOASYNC makes the
-        // call complete before returning, so errors can be reported. FLAG_NO_UI suppresses the shell's own error
-        // dialog, so FileScape can show the error instead.
-        var info = new ShellExecuteInfo
-        {
-            cbSize = Marshal.SizeOf<ShellExecuteInfo>(),
-            fMask = SeeMaskNoAsync | SeeMaskFlagNoUi,
-            lpVerb = verb,
-            lpFile = path,
-            nShow = SwShowNormal,
-        };
-        _ = CoInitializeEx(IntPtr.Zero, CoinitApartmentThreaded | CoinitDisableOle1Dde);
-        LetTheViewerComeForward();
-        if (ShellExecuteExW(ref info))
-        {
-            return new ShellResult(true, false, $"Opened with Windows: {path}");
-        }
-
-        var error = Marshal.GetLastWin32Error();
-        return new ShellResult(false, false, ShellErrors.OpenFailed(path, error, new Win32Exception(error).Message));
-    }
-
-    /// <summary>
-    /// ShellExecuteEx, not Process.Start with inherited handles: the editor must not hold FileScape's console or pipes
-    /// (a child holding them keeps a waiting launcher open after FileScape closes, SHUT-01).
-    /// </summary>
-    public ShellResult Start(string program, IReadOnlyList<string> args)
-    {
-        if (!OperatingSystem.IsWindows()) return new ShellResult(false, false, "Starting programs requires Windows.");
-        if (OutsideJob && DesktopShell.TryShellExecute(program, CommandLine(args), null, ShellVerbs.ForStart(), out _))
-            return new ShellResult(true, false, $"Started {Path.GetFileName(program)} {CommandLine(args)}");
-        var info = new ShellExecuteInfo
-        {
-            cbSize = Marshal.SizeOf<ShellExecuteInfo>(),
-            fMask = SeeMaskNoAsync | SeeMaskFlagNoUi,
-            lpVerb = ShellVerbs.ForStart(), // PLANET-191: explicit, as for folders
-            lpFile = program,
-            lpParameters = CommandLine(args),
-            nShow = SwShowNormal,
-        };
-        _ = CoInitializeEx(IntPtr.Zero, CoinitApartmentThreaded | CoinitDisableOle1Dde);
-        if (ShellExecuteExW(ref info)) return new ShellResult(true, false, $"Started {Path.GetFileName(program)} {info.lpParameters}");
-        var error = Marshal.GetLastWin32Error();
-        return new ShellResult(false, false, $"Could not start {Path.GetFileName(program)} (error {error}: {new Win32Exception(error).Message}).");
-    }
-
-    /// <summary>The arguments as one Windows command line, each quoted by <see cref="Quote"/>: what <see cref="Start"/> passes
-    /// (the terminal tests start programs with exactly this string, PLANET-45).</summary>
-    public static string CommandLine(IEnumerable<string> args) => string.Join(' ', args.Select(Quote));
-
-    /// <summary>
-    /// Windows command-line quoting for one argument (CommandLineToArgvW rules): backslashes are literal except before a
-    /// quote, where each must be doubled and the quote itself escaped; a closing quote doubles any trailing backslashes.
-    /// </summary>
-    public static string Quote(string a)
-    {
-        if (a.Length > 0 && a.IndexOfAny([' ', '\t', '"']) < 0) return a;
-        var sb = new System.Text.StringBuilder("\"");
-        var slashes = 0;
-        foreach (var ch in a)
-        {
-            if (ch == '\\') { slashes++; continue; }
-            sb.Append('\\', ch == '"' ? slashes * 2 + 1 : slashes);
-            slashes = 0;
-            sb.Append(ch);
-        }
-
-        sb.Append('\\', slashes * 2).Append('"');
-        return sb.ToString();
-    }
-
-    public ShellResult RevealInExplorer(string path)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return new ShellResult(false, false, "Explorer requires Windows.");
-        }
-
-        // Before 2026-11-19 this was Process.Start("explorer.exe /select,...") with UseShellExecute = false: a child that
-        // inherited FileScape's handles and, under the console wrapper, joined its job (PLANET-89). From 2026-11-19 to
-        // 2026-11-20 a job sent "explorer /select" through the desktop shell first; that route cannot report a missing
-        // item and did not select a WSL distribution in Linux (tools/os-file-actions-probe.ps1). SHOpenFolderAndSelectItems
-        // asks the running shell and starts no process of FileScape's (the probe checks FileScape's children after every
-        // step), so it is the route in and out of a job; the desktop shell is only the fallback.
-        if (!IsShellName(path) && !ItselfExists(path))
-            return new ShellResult(false, false, $"Could not show {path} in File Explorer: it is no longer there (moved, renamed or deleted since FileScape listed it).");
-        _ = CoInitializeEx(IntPtr.Zero, CoinitApartmentThreaded | CoinitDisableOle1Dde);
-        var hr = SHParseDisplayName(path, IntPtr.Zero, out var pidl, 0, out _);
-        if (hr != 0)
-        {
-            if (OutsideJob && DesktopShell.TryShellExecute("explorer.exe", $"/select,\"{path}\"", null, ShellVerbs.ForStart(), out _))
-                return new ShellResult(true, false, $"Explorer asked (through the desktop shell) to show: {path}");
-            var code = hr & 0xFFFF;
-            var why = code is FileNotFoundCode or PathNotFoundCode ? "it is no longer there (moved, renamed or deleted since FileScape listed it)" : "Windows refused";
-            return new ShellResult(false, false, $"Could not show {path} in File Explorer: {why}. (Windows: {new Win32Exception(code).Message.TrimEnd('.')}; HRESULT 0x{hr:X8}.)");
-        }
-
-        // PLANET-138 (2026-11-20, DJ: "Open on a folder and Show in Explorer appeared to do the same thing"): the item is
-        // named as the one child of its parent's ID list, so File Explorer opens the parent with the item selected; for
-        // a drive the parent is This PC, for \\wsl.localhost\Ubuntu it is Linux, for a share its server. (The documented
-        // cidl-0 form did the same for ordinary folders, measured on the base build; the explicit form also says when
-        // nothing contains the item. What made the two actions look alike was mostly their labels: SelectionActions.)
-        var parent = ILClone(pidl);
-        try
-        {
-            if (parent == IntPtr.Zero || !ILRemoveLastID(parent))
-                return new ShellResult(false, false, $"Could not show {path} in File Explorer: nothing in File Explorer contains it.");
-            var child = ILFindLastID(pidl);
-            var children = new[] { child };
-            LetTheViewerComeForward();
-            hr = SHOpenFolderAndSelectItems(parent, 1, children, 0);
-            return hr == 0
-                ? new ShellResult(true, false, $"Explorer asked to show: {path}")
-                : new ShellResult(false, false, $"Could not show {path} in File Explorer (HRESULT 0x{hr:X8}: {new Win32Exception(hr & 0xFFFF).Message.TrimEnd('.')}).");
-        }
-        finally
-        {
-            if (parent != IntPtr.Zero) Marshal.FreeCoTaskMem(parent);
-            Marshal.FreeCoTaskMem(pidl);
-        }
-    }
-
-    /// <summary>
-    /// Whether the item itself is there — a link or junction counts even when its target is gone (its attributes are the
-    /// link's own; File.Exists and Directory.Exists would follow it). Show in folder selects the link, not the target.
-    /// </summary>
-    private static bool ItselfExists(string path)
-    {
-        try { _ = File.GetAttributes(path); return true; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            return e is UnauthorizedAccessException; // denied: it is there, Windows only refuses to say more
-        }
-    }
-
-    /// <summary>Win32 ERROR_FILE_NOT_FOUND and ERROR_PATH_NOT_FOUND (winerror.h).</summary>
-    private const int FileNotFoundCode = 2, PathNotFoundCode = 3;
-
-    /// <summary>
-    /// PLANET-52: lets the app that opens the file take the foreground, so it comes forward instead of only flashing on
-    /// the taskbar (an app that was already running, such as an editor receiving the file, is otherwise refused by
-    /// Windows' foreground lock). Only when FileScape itself is the foreground app, which it is when a person has just
-    /// pressed Enter or clicked Open: FileScape passes on its own right and never takes the foreground from anyone else.
-    /// The right lasts until the next input (AllowSetForegroundWindow, ASFW_ANY); Alt+Tab returns to FileScape as usual.
-    /// </summary>
-    private static void LetTheViewerComeForward()
-    {
-        try
-        {
-            var fg = GetForegroundWindow();
-            if (fg == IntPtr.Zero) return;
-            _ = GetWindowThreadProcessId(fg, out var pid);
-            if (pid != (uint)Environment.ProcessId) return;
-            if (AllowSetForegroundWindow(AsfwAny)) ViewerAllowedForward++;
-        }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
-        {
-            // Not Windows' user32 (never on Windows): opening goes on without it.
-        }
-    }
-
-    /// <summary>Opens for which FileScape was the foreground app and passed on its right to come forward (diagnostics, logged by the app).</summary>
-    public static int ViewerAllowedForward { get; private set; }
-
-    // Win32 values (shellapi.h, winuser.h, objbase.h), fixed by Windows.
-    private const uint AsfwAny = 0xFFFFFFFF;
-    private const uint SeeMaskNoAsync = 0x00000100;
-    private const uint SeeMaskFlagNoUi = 0x00000400;
-    private const int SwShowNormal = 1;
-    private const uint CoinitApartmentThreaded = 0x2;
-    private const uint CoinitDisableOle1Dde = 0x4;
-
-    /// <summary>SHELLEXECUTEINFOW, field for field for P/Invoke (<c>hIconOrMonitor</c> is the DUMMYUNIONNAME union).</summary>
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct ShellExecuteInfo
-    {
-        public int cbSize;
-        public uint fMask;
-        public IntPtr hwnd;
-        public string? lpVerb;
-        public string lpFile;
-        public string? lpParameters;
-        public string? lpDirectory;
-        public int nShow;
-        public IntPtr hInstApp;
-        public IntPtr lpIDList;
-        public string? lpClass;
-        public IntPtr hkeyClass;
-        public uint dwHotKey;
-        public IntPtr hIconOrMonitor;
-        public IntPtr hProcess;
-    }
-
-#pragma warning disable SYSLIB1054 // DllImport keeps the struct marshalling simple; nothing here is on a hot path
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool ShellExecuteExW(ref ShellExecuteInfo info);
-
-    [DllImport("ole32.dll")]
-    private static extern int CoInitializeEx(IntPtr reserved, uint coInit);
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern int SHParseDisplayName(string name, IntPtr bindingContext, out IntPtr pidl, uint sfgaoIn, out uint sfgaoOut);
-
-    [DllImport("shell32.dll")]
-    private static extern int SHOpenFolderAndSelectItems(IntPtr pidlFolder, uint count, IntPtr[] children, uint flags);
-
-    /// <summary>A copy of an ID list (freed with CoTaskMemFree).</summary>
-    [DllImport("shell32.dll")]
-    private static extern IntPtr ILClone(IntPtr pidl);
-
-    /// <summary>Cuts the last item off an ID list in place: the parent's ID list. False for the desktop (nothing above).</summary>
-    [DllImport("shell32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ILRemoveLastID(IntPtr pidl);
-
-    /// <summary>The last item of an ID list (a pointer into it, not a copy): the child relative to its parent.</summary>
-    [DllImport("shell32.dll")]
-    private static extern IntPtr ILFindLastID(IntPtr pidl);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool AllowSetForegroundWindow(uint processId);
-#pragma warning restore SYSLIB1054
 }

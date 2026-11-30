@@ -1,10 +1,8 @@
-using System.Runtime.InteropServices;
 using FileScape.App.Places;
 using FileScape.Core.Model;
 using FileScape.Core.Places;
 using FileScape.Core.Shell;
 using Godot;
-using Environment = System.Environment;
 
 namespace FileScape.App;
 
@@ -20,7 +18,7 @@ public partial class Main
     private long _prominenceVersion = -1;
     private ProminenceContext? _prominenceCtx;
     private IReadOnlyList<EditorOption> _editorOptions = [];
-    private Dictionary<string, string>? _knownFolders;
+    private IReadOnlyDictionary<string, string>? _knownFolders;
 
     /// <summary>Last README shown (for probes): its path and whether it was cut at the size bound.</summary>
     public ReadmeText? LastReadme { get; private set; }
@@ -63,51 +61,9 @@ public partial class Main
         _place = null; // recompose so gates, signs and rows show the change at once
     }
 
-    /// <summary>Folders Windows itself names (the profile, Desktop, Documents, Downloads, Pictures, Music, Videos).</summary>
-    private Dictionary<string, string> KnownFolders()
-    {
-        if (_knownFolders != null) return _knownFolders;
-        var map = new Dictionary<string, string>(ProminenceContext.PathComparer);
-        if (OperatingSystem.IsWindows())
-        {
-            void Add(Environment.SpecialFolder f, string name)
-            {
-                var path = Environment.GetFolderPath(f, Environment.SpecialFolderOption.DoNotVerify);
-                if (!string.IsNullOrEmpty(path)) map.TryAdd(path.TrimEnd('\\'), name);
-            }
-
-            Add(Environment.SpecialFolder.UserProfile, "Home");
-            Add(Environment.SpecialFolder.Desktop, "Desktop");
-            Add(Environment.SpecialFolder.MyDocuments, "Documents");
-            Add(Environment.SpecialFolder.MyPictures, "Pictures");
-            Add(Environment.SpecialFolder.MyMusic, "Music");
-            Add(Environment.SpecialFolder.MyVideos, "Videos");
-            if (DownloadsFolder() is { } downloads) map.TryAdd(downloads.TrimEnd('\\'), "Downloads");
-        }
-
-        _knownFolders = map;
-        return map;
-    }
-
-    /// <summary>Downloads has no <see cref="Environment.SpecialFolder"/>; it is asked of the shell by its known-folder id.</summary>
-    private static string? DownloadsFolder()
-    {
-        var id = new Guid("374DE290-123F-4565-9164-39C4925E467B"); // FOLDERID_Downloads
-        if (SHGetKnownFolderPath(ref id, 0, IntPtr.Zero, out var p) != 0) return null;
-        try
-        {
-            return Marshal.PtrToStringUni(p);
-        }
-        finally
-        {
-            Marshal.FreeCoTaskMem(p);
-        }
-    }
-
-#pragma warning disable SYSLIB1054
-    [DllImport("shell32.dll")]
-    private static extern int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
-#pragma warning restore SYSLIB1054
+    /// <summary>Folders the OS itself names (on Windows the profile, Desktop, Documents, Downloads, Pictures, Music, Videos;
+    /// none where FileScape has no adapter), asked once per session (<see cref="AppPlatform"/>).</summary>
+    private IReadOnlyDictionary<string, string> KnownFolders() => _knownFolders ??= AppPlatform.Services.Folders.KnownFolders();
 
     // ------------------------------------------------------------------ the card
 
@@ -145,17 +101,7 @@ public partial class Main
     }
 
     /// <summary>VS Code's executable if it is installed for this user or machine (looked up, never installed).</summary>
-    private static string? VsCode()
-    {
-        if (!OperatingSystem.IsWindows()) return null;
-        foreach (var dir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + @"\Programs\Microsoft VS Code", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + @"\Microsoft VS Code" })
-        {
-            var exe = System.IO.Path.Combine(dir, "Code.exe");
-            if (System.IO.File.Exists(exe)) return exe;
-        }
-
-        return null;
-    }
+    private static string? VsCode() => AppPlatform.Services.FindVsCode();
 
     /// <summary>P: pin or unpin the project target (live folders only); saved in the preferences, shown at once.</summary>
     private void TogglePin()

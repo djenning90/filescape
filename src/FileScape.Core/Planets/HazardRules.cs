@@ -143,7 +143,7 @@ public static class HazardRules
         return path == "/" || WslRoot.IsMatch(path);
     }
 
-    /// <summary>The POSIX root location ("/", as <c>Locations.Discover</c> offers it off Windows): its path, or its name, is "/".</summary>
+    /// <summary>The POSIX root location ("/", as <c>PosixLocations</c> offers it off Windows): its path, or its name, is "/".</summary>
     private static bool IsPosixRoot(FsNode n) => (n.LocationPath ?? n.Name) == "/";
 
     /// <summary>The folder lists a file of exactly this name (ordinal: the markers are FileScape's own spelling).</summary>

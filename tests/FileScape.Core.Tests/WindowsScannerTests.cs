@@ -184,9 +184,10 @@ public sealed class WindowsScannerTests : IDisposable
     }
 
     [WindowsFact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")] // the Windows adapter (CA1416); skipped elsewhere by its attribute
     public void Opening_a_missing_file_reports_an_error_without_ui_or_exception()
     {
-        var r = new WindowsShellActions().Open(Path.Combine(Path.GetTempPath(), "FileScape-fixtures", "missing-" + Guid.NewGuid().ToString("N") + ".txt"));
+        var r = new FileScape.Platform.Windows.WindowsShellActions().Open(Path.Combine(Path.GetTempPath(), "FileScape-fixtures", "missing-" + Guid.NewGuid().ToString("N") + ".txt"));
         r.Succeeded.Should().BeFalse();
         r.WasMock.Should().BeFalse();
         r.Message.Should().Contain("error");

@@ -292,7 +292,7 @@ public partial class Automation : Node
             {
                 _main.Select(file.Id, fly: true);
                 await Settle();
-                var r = new WindowsShellActions().Open(tree.FullPath(file.Id));
+                var r = AppPlatform.Services.OsShell(false).Open(tree.FullPath(file.Id)); // the OS shell itself (not recorded), started from FileScape as before
                 Check(r.Succeeded && !r.WasMock, $"ShellExecuteEx reported: {r.Message}");
                 await Shot("live-04-after-open");
             }

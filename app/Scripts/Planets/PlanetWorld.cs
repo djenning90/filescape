@@ -522,7 +522,7 @@ public partial class PlanetWorld : Node3D
 
     /// <summary>The composer's parameters: the defaults, with this PC's picture folders for a gallery's character
     /// (PLANET-130; asked of Windows once, paths only; none for synthetic data).</summary>
-    private PlanetParams ComposeParams => _composeParams ??= PlanetParams.Default with { Libraries = _s.IsLive ? PictureLibraries.FromSystem() : PictureLibraries.Empty };
+    private PlanetParams ComposeParams => _composeParams ??= PlanetParams.Default with { Libraries = _s.IsLive ? AppPlatform.Services.Folders.PictureFolders() : PictureLibraries.Empty };
 
     private PlanetParams? _composeParams;
 

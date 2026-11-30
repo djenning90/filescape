@@ -24,7 +24,7 @@ public partial class Main : IDeveloperSession
     {
         get
         {
-            if (!_windowsTerminalLooked) { _windowsTerminal = TerminalLaunch.FindWindowsTerminal(); _windowsTerminalLooked = true; }
+            if (!_windowsTerminalLooked) { _windowsTerminal = AppPlatform.Services.FindWindowsTerminal(); _windowsTerminalLooked = true; }
             return _windowsTerminal;
         }
     }

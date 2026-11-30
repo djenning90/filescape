@@ -156,10 +156,11 @@ public sealed class GalleryTests(GallerySampleFixture gallery) : IClassFixture<G
 }
 
 /// <summary>
-/// Windows' own thumbnails (PLANET-131, AD-86): <see cref="ShellThumbnails"/> asks the system thumbnail cache and the
+/// Windows' own thumbnails (PLANET-131, AD-86): <see cref="FileScape.Platform.Windows.ShellThumbnails"/> asks the system thumbnail cache and the
 /// file type's handler for a picture, fitted to the size asked with its shape kept, opaque, and nothing for a file that
 /// has no thumbnail (never an icon instead). Windows only: the shell is what is tested.
 /// </summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")] // every test is Windows-only; calls the Windows adapter (CA1416)
 public sealed class ShellThumbnailTests(GallerySampleFixture gallery) : IClassFixture<GallerySampleFixture>
 {
     [WindowsFact]
@@ -167,7 +168,7 @@ public sealed class ShellThumbnailTests(GallerySampleFixture gallery) : IClassFi
     {
         foreach (var (name, w, h) in GallerySample.Viewable.Take(3))
         {
-            var t = ShellThumbnails.Get(Path.Combine(gallery.Root, name), 96, cacheOnly: false);
+            var t = FileScape.Platform.Windows.ShellThumbnails.Get(Path.Combine(gallery.Root, name), 96, cacheOnly: false);
             t.Should().NotBeNull(name);
             Math.Max(t!.Width, t.Height).Should().BeLessThanOrEqualTo(96, name);
             ((float)t.Width / t.Height).Should().BeApproximately((float)w / h, 0.05f * w / h, $"{name} keeps its shape");
@@ -176,8 +177,8 @@ public sealed class ShellThumbnailTests(GallerySampleFixture gallery) : IClassFi
             Enumerable.Range(0, t.Width * t.Height).Any(i => t.Rgba[i * 4] + t.Rgba[i * 4 + 1] + t.Rgba[i * 4 + 2] > 30).Should().BeTrue("not blank");
         }
 
-        ShellThumbnails.Get(Path.Combine(gallery.Root, "captions.txt"), 96, cacheOnly: false).Should().BeNull("a text file has no thumbnail, and never an icon instead");
-        ShellThumbnails.Get(Path.Combine(gallery.Root, "no-such-picture.png"), 96, cacheOnly: false).Should().BeNull();
-        ShellThumbnails.GetAsync(Path.Combine(gallery.Root, GallerySample.Viewable[0].Name), 256).Result.Should().NotBeNull("the worker threads answer too");
+        FileScape.Platform.Windows.ShellThumbnails.Get(Path.Combine(gallery.Root, "captions.txt"), 96, cacheOnly: false).Should().BeNull("a text file has no thumbnail, and never an icon instead");
+        FileScape.Platform.Windows.ShellThumbnails.Get(Path.Combine(gallery.Root, "no-such-picture.png"), 96, cacheOnly: false).Should().BeNull();
+        FileScape.Platform.Windows.ShellThumbnails.GetAsync(Path.Combine(gallery.Root, GallerySample.Viewable[0].Name), 256).Result.Should().NotBeNull("the worker threads answer too");
     }
 }

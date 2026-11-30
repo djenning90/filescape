@@ -37,11 +37,11 @@ public partial class PlanetsProbe
 
         // ---- the Windows look on the fixture (probe-only override), the gateway
         await StandIn(WorldKind.WindowsRoot);
-        var winTerm = TerminalLaunch.For(winDir, TerminalLaunch.FindWindowsTerminal())!;
-        await MarkVisit("windows", expectTerminal: $"start {winTerm.Program} {WindowsShellActions.CommandLine(winTerm.Args)}",
+        var winTerm = TerminalLaunch.For(winDir, AppPlatform.Services.FindWindowsTerminal())!;
+        await MarkVisit("windows", expectTerminal: $"start {winTerm.Program} {WindowsCommandLine.Join(winTerm.Args)}",
             expectCopies: [winDir, PathForms.MountPath(winDir)!], expectPlaces: ["Home", "Documents"]);
-        Log($"the Windows terminal would be: {winTerm.Program} {WindowsShellActions.CommandLine(winTerm.Args)}");
-        await QuickRoute("windows", $"start {winTerm.Program} {WindowsShellActions.CommandLine(winTerm.Args)}"); // AD-63
+        Log($"the Windows terminal would be: {winTerm.Program} {WindowsCommandLine.Join(winTerm.Args)}");
+        await QuickRoute("windows", $"start {winTerm.Program} {WindowsCommandLine.Join(winTerm.Args)}"); // AD-63
         await Key(Godot.Key.Escape);
         await Frames(3);
         Check(!P.RootMarkPanelOpen, "Esc closes the panel");

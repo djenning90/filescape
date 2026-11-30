@@ -28,6 +28,9 @@ public static class ConsoleLaunch
     /// <summary>True when stdout was an interactive console that did not wait for us (not the wrapper, not a pipe or file); FileScape has let go of it.</summary>
     public static bool DetachedConsole { get; private set; }
 
+    /// <summary>True once <see cref="Detect"/> has run (on any OS): <see cref="InJob"/> is then final (AppPlatform caches its services from then on).</summary>
+    public static bool Detected { get; private set; }
+
     /// <summary>True when FileScape runs inside a job object (under FileScape.console.exe, Godot's console wrapper).</summary>
     public static bool InJob { get; private set; }
 
@@ -44,6 +47,7 @@ public static class ConsoleLaunch
     /// </summary>
     public static void Detect()
     {
+        Detected = true; // first: InJob is only ever set below, during this call
         if (!OperatingSystem.IsWindows()) { Describe = "not Windows"; return; }
         try
         {
