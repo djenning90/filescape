@@ -102,12 +102,13 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 ### Delivery
 | # | Request | Status |
 |---|---|---|
-| D1 | Separate commits per usable slice; pushed to both repos | open |
-| D2 | Focused tests per milestone; one final broad regression; small real-input playthrough; timings and rerun reasons | open |
-| D3 | Final staged Windows build verified; exact path | open |
-| D4 | Final report: checklist with evidence, repo URLs + commits, commands/paths, timings, limitations, decisions for David | open |
+| D1 | Separate commits per usable slice; pushed to both repos | demonstrated: FileScape origin/main, synth origin/main 8bf0dd6; review ranges above |
+| D2 | Focused tests per milestone; one final broad regression; small real-input playthrough; timings and rerun reasons | demonstrated: check full once (44/47, 3 triaged: 1 fixed, 2 load flakes); -Route 10/0; session timing 3582 s active, reruns logged with reasons |
+| D3 | Final staged Windows build verified; exact path | demonstrated: %LOCALAPPDATA%\FileScape\staging-20261130-011449-973316\FileScape.exe (110a961d145b) |
+| D4 | Final report: checklist with evidence, repo URLs + commits, commands/paths, timings, limitations, decisions for David | delivered 2026-11-30 |
 
 ## Log (newest last)
+- 2026-11-30: final regression, triage, top-bar fix `110a961`, final stage, report.
 - 2026-11-30: C phase 1 merged (`aa06037`) and phase 2 done on main (`546e297`); docs AD-103.
 - 2026-11-29: B merged into main (`f2ab037`); golden and baseline identical on both OSes; private repo created and pushed (8bf0dd6).
 - 2026-11-29: A integrated and demonstrated (main `da00928`); B done in its worktree (`edd584c`, synth 0.3.0 `8bf0dd6`), awaiting merge.

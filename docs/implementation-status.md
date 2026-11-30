@@ -72,6 +72,16 @@ commits for each refactor) and decisions is [its checklist](briefs/synth-platfor
 - **Open:** project-ui1.0's "P again unpins it" failed once (2026-11-30 00:41, right after a window focus change) and
   passed on rerun; pinning is not platform code; cause unknown.
 
+**Final verification (2026-11-30).** `check full` once on `935d2d0` (`evidence\checks\full-20261130-004404`): build,
+Core tests Windows 1132/0 and WSL 1131/0, perf 8/0, 44 of 47 journeys pass. The three failures were triaged:
+- planets-sound "sound off: the top bar fits" was a real overflow since the camera button joined the bar (reproduced on
+  `7f947b9`); fixed in `110a961` (the source badge may narrow to 70 units); planets-sound 35/0, planets-screenshot 164/0.
+- planets-ui1.0 and planets-overview-sample are load-sensitive under parallel journeys: the walk is a deterministic
+  12.9 m alone but is cut short when a neighbouring journey's window takes focus mid-walk (or ends on the overlook);
+  bisecting found no commit at fault (`2fad656` fails too; HEAD alone passes). Instrument flake, open.
+Real-input playthrough on the final stage: `os-planets-probe.ps1 -Route` 10/0. Final staged build:
+`%LOCALAPPDATA%\FileScape\staging-20261130-011449-973316\FileScape.exe` (`110a961d145b`, smoke OK, not promoted).
+
 ## Screenshot capture (2026-11-29)
 
 SHOT-01..13, AD-100, AD-101; the request is the [brief](briefs/screenshot-capture.md) and DJ's assignment (default folder
