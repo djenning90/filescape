@@ -2592,3 +2592,36 @@ as FileScape while naming remains open.
   4 of 4 saved. Predelete (the OS ending the process) keeps the bounded 2 s drain.
   Clean captures also hide floating informational 3D text (grove names and counts, Places' floating plaques) on a
   render layer the capture culls; physical signs (Places' gate plates, the overlook) stay as scenery.
+
+## AD-102 The music engine is its own project, FileScape Synth, consumed as a pinned vendored source snapshot (2026-11-29, Milestone B of the [compound brief](briefs/synth-platform-extraction.md))
+
+- **Context:** DJ wants the synth reusable outside FileScape (other hosts, a playground, offline renders) without
+  losing a note of FileScape's music, and FileScape's public checkout must build with no credentials, sibling checkout
+  or committed DLLs.
+- **Decision:** the engine lives in the private repository `djenning90/filescape-synth` (MIT, © David Jennings,
+  history extracted from FileScape's cleaned history with `git filter-branch`): one library assembly
+  `FileScape.Synth` (synthesis, scheduling, and the authored pieces in `FileScape.Synth.Compositions`), the CLI
+  `FileScape.Synth.Cli` (offline WAV renders), the Godot adapter `godot/SynthPlayer.cs` as source, and a Godot
+  playground. The library knows nothing of FileScape: `KeyPalette` (same ordinals as PlanetTheme) and `MusicPlace`
+  replace PlanetTheme and WorldCharacter, enforced by a dependency test upstream. FileScape keeps the mapping
+  (`FileScape.Core/Music/WorldMusic`, ordinals pinned by WorldMusicTests), `MusicActivity` and the only
+  `GameMinimumDwell`. FileScape consumes a **vendored snapshot** `external/filescape-synth/` (library, adapter,
+  licence, credits, its own Directory.Build.props) at an exact upstream commit recorded in `PROVENANCE.md`
+  (commit, version and paths, not the fetch source), checked file by file against `SHA256SUMS` by
+  `SynthSnapshotTests`; `tools/update-synth.sh <ref>` is the only way to change it, and the same ref gives the same
+  bytes. `SkyAudio` derives from `SynthPlayer` (compiled in by `<Compile Include>`), adding only FileScape's API.
+  Upstream is authoritative: the synth's behaviour tests live there, FileScape keeps its mapping, snapshot and golden
+  tests.
+- **Preserved, with evidence:** an opt-in golden test (`SkySynthGoldenTests`, 433 scenarios: steady state, cues,
+  transitions, experiences, sketches, starter themes, mute/volume, chunk-size invariance) captured before the
+  extraction is identical after it, per OS (WSL and Windows), as is `FILESCAPE_BASELINE_OUT`; the five demo scenes
+  render byte-identical WAVs; the audio journeys (planets-audio-gaps, -sound, -music, starter music) match main.
+- **Creative changes, separate commits upstream, inert at their defaults (FileScape never sets them):** `TempoScale`,
+  `ReverbLevel`, per-layer levels (drums, bass, harmony, melody) and `Brightness`.
+- **Alternatives:** a git submodule (needs a reachable remote and credentials for a private one); a NuGet package
+  (publishing needs DJ's approval; the intended route once the synth is public: a PackageReference with
+  `packages.lock.json`, then delete `external/` and the update script); a sibling checkout (breaks the public
+  checkout); two library assemblies (engine and compositions: more surface with no consumer needing the split yet).
+- **Revisit if:** the synth becomes public (switch to the package), the Godot editor objects to the adapter's script
+  outside `res://` (load, `new`, scene pack and headless editor start are verified; editor hot-reload with an open scene
+  is not), or a second host needs the compositions without the engine.

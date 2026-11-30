@@ -52,6 +52,9 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 |---|---|---|---|---|
 | Baseline (pre-refactor) | `bf802fc` | — | the assignment as received; behaviour baseline captured here | — |
 | A — screenshot/controls polish (main) | `ec2ef57` (`review/a-before`) | `da00928` (`review/a-after`) | camera icon, tooltip, quick controls strip, info-text layer, closing wait; refactor-only: `2a3b763` (FileIcons rasteriser); instrument: `8c48190`, `d944da8`, `a53108e`, `aa46c56` | `5bc3130` (docs + .uid), `47a8328` (integrator) |
+| B — synth integration in FileScape (branch `stream/b-synth`, merged `f2ab037`) | `3ea5e63` (`review/b-synth-before`) | `edd584c` (`review/b-synth-after`) | snapshot `cb7d5a3`, mapping `463bbe6`, tests out `b20ee20`, **switch `e9964cf`** (the refactor), delete Core/Audio `4c52efc`, snapshots `343f205`/`0ef8d19`, update script `638033c` | `6525f2a`, `edd584c` |
+| B — synth repo extraction (`../filescape-synth`) | `325b7e7` (first extracted commit) | `bd6eb74` | the filter-branch history, then the library moves: see the synth repo's log `325b7e7..bd6eb74` (85 commits) | — |
+| B — synth repo after extraction (adapter, creative, playground, review) | `bd6eb74` | `8bf0dd6` (v0.3.0) | adapter `dcab1a3`; creative `b0f5047` tempo, `8d08310` reverb, `ff3b564` mixer; playground `f955507`, `74d36f4`, `9dda443`, `abfa509`; refactor `406b1b0` (dwell out); `2a66620` test text | `49e6c49`, `726505a` |
 | C phase 1 — platform layer (branch `stream/c-platform`) | `d5968f3` (`review/c-phase1-before`) | `1015f0d` (`review/c-phase1-after`) | FileScape.Platform.Windows (moved interop, unchanged bodies), seams, PlatformServices/PlatformChoice, AppPlatform, boundary test; per-slice: `f87d335` test · `8d68015` move · `02589af` seams · `2790b0f` composition · `65eb7bc` call sites · `9ce1cdb` CA1416 · review fixes `45788ac`..`2540a9b` | `9bc66e1`, `1015f0d` (docs/porting.md) |
 
 ## Checklist
@@ -72,17 +75,17 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 ### Milestone B
 | # | Request | Implementation | Evidence | Status |
 |---|---|---|---|---|
-| B1 | Dependency audit of Core/Audio and SkyAudio | | | open |
-| B2 | Baseline audio (deterministic renders, cues, transitions) before refactoring | | | open |
-| B3 | Library boundaries: synthesis/scheduling; compositions/arrangements; host adapters; FileScape mapping in FileScape | | | open |
-| B4 | Library has no dependency on FileScape.Core, filesystem nodes, planet types, Godot (enforced by a test) | | | open |
-| B5 | Music, cues, transitions, volume/mute, glitch fixes preserved; after == baseline | | | open |
-| B6 | Standalone playground: play/stop, composition/arrangement, mode, tempo, instrument/effect controls, cues, WAV export | | | open |
-| B7 | Command-line offline render example | | | open |
-| B8 | Private repo djenning90/filescape-synth (or variant), history from cleaned history where practical, provenance, MIT, credit | | | open |
-| B9 | FileScape consumes a pinned reproducible version; public checkout builds with no credentials/sibling/DLLs | | | open |
-| B10 | Clean-checkout synth build/test/playground/WAV; README, architecture/API notes, contributing | | | open |
-| B11 | Short WAV examples incl. before/after comparison; listening | | | open |
+| B1 | Dependency audit of Core/Audio and SkyAudio | scratchpad audit-synth.md, summarised in AD-102 | audit before any move | demonstrated |
+| B2 | Baseline audio (deterministic renders, cues, transitions) before refactoring | SkySynthGoldenTests (433 scenarios, per OS), FILESCAPE_BASELINE_OUT, 5 demo WAVs (`3ea5e63`) | golden-before-{wsl,win}, baseline-before{,-win}, wav-before | demonstrated (chunk-size equality is within 0.05, not byte-exact at 1023 frames; documented) |
+| B3 | Library boundaries: synthesis/scheduling; compositions/arrangements; host adapters; FileScape mapping in FileScape | FileScape.Synth (+ .Compositions), Cli, godot/SynthPlayer.cs, playground; FileScape Core/Music/WorldMusic | synth docs/architecture.md; AD-102 | demonstrated |
+| B4 | Library has no dependency on FileScape.Core, filesystem nodes, planet types, Godot (enforced by a test) | KeyPalette / MusicPlace replace PlanetTheme / WorldCharacter | synth ArchitectureTests (referenced assemblies) | demonstrated |
+| B5 | Music, cues, transitions, volume/mute, glitch fixes preserved; after == baseline | snapshot switch `e9964cf`, delete `4c52efc` | golden 0 diff + baseline identical at merged main `f2ab037` on WSL and Windows; demo WAVs identical at 0.3.0; audio-gaps 9/0, sound, music 11/0, starter 7/7 match main | demonstrated |
+| B6 | Standalone playground: play/stop, composition/arrangement, mode, tempo, instrument/effect controls, cues, WAV export | synth `f955507`..`abfa509` | windowed smoke on exported 0.3.0 build (evidence B\playground.png, smoke.txt); PlaygroundMusicTests | demonstrated |
+| B7 | Command-line offline render example | FileScape.Synth.Cli (render, demo, list) | the 10 demo WAVs re-rendered at 8bf0dd6 | demonstrated |
+| B8 | Private repo djenning90/filescape-synth (or variant), history from cleaned history where practical, provenance, MIT, credit | created private via the API 2026-11-29; filter-branch history (100 commits, noreply author); LICENSE MIT © David Jennings; CREDITS.md; PROVENANCE.md | https://github.com/djenning90/filescape-synth, main 8bf0dd6 | demonstrated; old test comment names a private folder in pre-`2a66620` history (also in FileScape's own history) |
+| B9 | FileScape consumes a pinned reproducible version; public checkout builds with no credentials/sibling/DLLs | external/filescape-synth at 8bf0dd6, SHA256SUMS + SynthSnapshotTests, tools/update-synth.sh | fresh clone in an empty folder: Core + app build, snapshot/mapping tests 21/0 | demonstrated |
+| B10 | Clean-checkout synth build/test/playground/WAV; README, architecture/API notes, contributing | README, docs/architecture.md, CONTRIBUTING.md, playground/README.md | fresh clone: build, 240 tests, CLI WAV, playground smoke | demonstrated |
+| B11 | Short WAV examples incl. before/after comparison; listening | evidence B\wav (before, after-0.3.0, playground) with README.txt | before == after byte for byte | demonstrated except listening (DJ) |
 
 ### Milestone C
 | # | Request | Implementation | Evidence | Status |
@@ -103,6 +106,7 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 | D4 | Final report: checklist with evidence, repo URLs + commits, commands/paths, timings, limitations, decisions for David | open |
 
 ## Log (newest last)
+- 2026-11-29: B merged into main (`f2ab037`); golden and baseline identical on both OSes; private repo created and pushed (8bf0dd6).
 - 2026-11-29: A integrated and demonstrated (main `da00928`); B done in its worktree (`edd584c`, synth 0.3.0 `8bf0dd6`), awaiting merge.
 - 2026-11-29: C phase 1 done on `stream/c-platform` (Windows 1284/34, WSL 1286/32, baseline identical, 10 journeys pass); phase 2 waits for A.
 - 2026-11-29: audits done (`scratchpad p8/audit-*.md`); A on main and B in `../filescape-wt-synth` running; C phase 1 started in `../filescape-wt-platform`.

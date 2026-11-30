@@ -38,6 +38,24 @@ commits for each refactor) and decisions is [its checklist](briefs/synth-platfor
   covers the end of the overview's status line; the landmark plaque in Places is treated as informational (hidden)
   pending DJ's view.
 
+**Milestone B: synth extraction (demonstrated).** Private repository https://github.com/djenning90/filescape-synth
+(main `8bf0dd6`, v0.3.0, 100 commits, history from FileScape's cleaned history); FileScape merged it at `f2ab037`
+(`stream/b-synth` `3ea5e63..edd584c`). AD-102.
+- `src/FileScape.Core/Audio` is gone; FileScape plays the vendored snapshot `external/filescape-synth/` (PROVENANCE,
+  SHA256SUMS checked by SynthSnapshotTests, `tools/update-synth.sh`); FileScape's mapping is `Core/Music/WorldMusic`.
+- Sound preserved: golden (433 scenarios) and `FILESCAPE_BASELINE_OUT` identical to the pre-extraction captures on WSL
+  and Windows at merged main `f2ab037`; the five demo WAVs byte-identical at 0.3.0; audio journeys match main.
+- A fresh clone of FileScape (no sibling synth checkout, no credentials) builds Core and the Godot app and passes the
+  snapshot and mapping tests; a fresh clone of the synth builds, tests (240 passed WSL / 241 Windows), renders and runs
+  the playground.
+- Playground (Godot 4.7.2 .NET): play/stop, 10 arrangements, starter themes, sketches, palette, mode, visits, seed,
+  tempo, master, music, reverb, brightness, drum/bass/harmony/melody levels, 14 cues, WAV export of the next N s;
+  windowed smoke on the exported 0.3.0 build passed (0 audible underruns). CLI: `filescape-synth render|demo|list`.
+- Listening set: `%LOCALAPPDATA%\FileScape\evidence\2026-11-29-compound\B\wav\` (before, after-0.3.0, playground).
+- **Open:** nobody has listened yet (byte-identical renders make it a formality for the extraction; the creative
+  mixer controls want DJ's ear); editor hot-reload of the adapter's script outside `res://`; the synth's tempo slider
+  acts from the next change of music, by design.
+
 ## Screenshot capture (2026-11-29)
 
 SHOT-01..13, AD-100, AD-101; the request is the [brief](briefs/screenshot-capture.md) and DJ's assignment (default folder

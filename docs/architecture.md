@@ -149,7 +149,7 @@ Main (owns the session: FsTree, ScanSession, WorldExplorer, PlaceNavigator, Sele
   │                                                            warp, hop), interaction (focus, E, previews, the list)
   │                                                            PlanetVisual (one world: ground, props, signs, belt)
   │                                                            PlanetArt (procedural meshes, palettes, shaders)
-  │                                                            AvatarRig (the traveller) · SkyAudio (streams SkySynth)
+  │                                                            AvatarRig (the traveller) · SkyAudio (SynthPlayer: streams SkySynth)
 
 What varies between the walking worlds          Places                         Planets
   surface and gravity                           PlaceTerrain + Walker          PlanetSurface + SphereWalker
@@ -162,7 +162,12 @@ FileScape.Core/Planets: PlanetShape (height field shared by mesh and walker), Su
   SphereWalker, PlanetComposer → PlanetComposition (theme, shape, surface, arrival, landmark, overlook + steps,
   launchers, sky bodies + belt, items + piles in groves, decorations, signs, paths, signature)
 FileScape.Core/Movement: JumpModel (shared by Walker and SphereWalker)
-FileScape.Core/Audio: SkySynth (generative music and tempo-locked effects, offline-testable)
+FileScape.Core/Music: WorldMusic (FileScape's mapping into the synth: PlanetTheme → KeyPalette, WorldCharacter →
+  MusicPlace, IdentityOf, GameMinimumDwell 3.5 s) and MusicActivity
+external/filescape-synth: vendored FileScape Synth 0.3.0 (upstream djenning90/filescape-synth 8bf0dd6, read-only,
+  refreshed only by tools/update-synth.sh): library src/FileScape.Synth (SkySynth: generative music and tempo-locked
+  effects, offline-testable; no FileScape, filesystem, planet or Godot types) and the Godot adapter godot/SynthPlayer.cs
+  (compiled into the app); app/Scripts/Planets/SkyAudio.cs is FileScape's subclass of SynthPlayer (AD-102)
 FileScape.Core/Samples: SampleSky (the Starter Sky: real files for the first impression)
 ```
 
