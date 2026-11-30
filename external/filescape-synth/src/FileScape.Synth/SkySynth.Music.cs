@@ -464,7 +464,7 @@ public sealed partial class SkySynth
             var a = _arpCounter++ % 6;
             var arpDegree = arpBase[a % 3] + (a / 3) * len;
             var lift = _flightTarget > FlightArpeggioOctaveUpFrom ? len : 0;
-            Enqueue(frame, NoteSpec.Bell(MidiHz(p.Root + 12 + ScaleNote(p.Scale, chord + arpDegree + lift)), ratio: 2f, index: 0.8f, indexDecay: 0.1f) with
+            Enqueue(MusicLayer.Harmony, frame, NoteSpec.Bell(MidiHz(p.Root + 12 + ScaleNote(p.Scale, chord + arpDegree + lift)), ratio: 2f, index: 0.8f, indexDecay: 0.1f) with
             {
                 Attack = 0.003f, Decay = 0.4f, Gain = 0.045f, Pan = -0.4f + 0.16f * a, Send = 0.4f, Group = GroupFlight,
             });
@@ -502,7 +502,7 @@ public sealed partial class SkySynth
             // The hub's open question answered: the new world's tonic, rung once.
             foreach (var (deg, delay, pan) in (ReadOnlySpan<(int, int, float)>)[(0, 0, -0.2f), (4, 1, 0.2f), (7, 2, 0f)])
             {
-                Enqueue(frame + (long)(delay * fps * 0.5), NoteSpec.Bell(MidiHz(p.Root + 12 + ScaleNote(p.Scale, deg)), ratio: 2f, index: 1.2f, indexDecay: 0.3f) with
+                Enqueue(MusicLayer.Harmony, frame + (long)(delay * fps * 0.5), NoteSpec.Bell(MidiHz(p.Root + 12 + ScaleNote(p.Scale, deg)), ratio: 2f, index: 1.2f, indexDecay: 0.3f) with
                 {
                     Attack = 0.003f, Decay = 1.6f, Gain = 0.045f, Pan = pan, Send = 0.5f, Group = g,
                 });
@@ -550,7 +550,7 @@ public sealed partial class SkySynth
                 {
                     var at = frame + (long)(i * fps * 0.5);
                     var midi = p.Root + 12 + ScaleNote(p.Scale, i);
-                    Enqueue(at, LeadSpec(Lead.Digital, MidiHz(midi), 0.05f) with { Gain = 0.05f + 0.005f * i, Pan = -0.4f + 0.1f * i, Group = g });
+                    Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.Digital, MidiHz(midi), 0.05f) with { Gain = 0.05f + 0.005f * i, Pan = -0.4f + 0.1f * i, Group = g });
                     MelodyObserver?.Invoke(new MelodyNote(at, midi, MelodyPart.Motif, d.Variation));
                 }
 
@@ -564,7 +564,7 @@ public sealed partial class SkySynth
                 for (var i = 0; i < 4; i++)
                 {
                     var midi = p.Root + 24 + ScaleNote(p.Scale, LadderDegree(p, 0, i + 1));
-                    Enqueue(frame + (long)(i * fps * 0.5), ArpSpec(ArpKind.Glass, MidiHz(midi)) with { Gain = 0.05f, Pan = -0.6f + 0.4f * i, Group = g });
+                    Enqueue(MusicLayer.Harmony, frame + (long)(i * fps * 0.5), ArpSpec(ArpKind.Glass, MidiHz(midi)) with { Gain = 0.05f, Pan = -0.6f + 0.4f * i, Group = g });
                 }
 
                 break;
@@ -573,7 +573,7 @@ public sealed partial class SkySynth
                 for (var i = 0; i < 3; i++)
                 {
                     var midi = p.Root + 24 + ScaleNote(p.Scale, 2 * i);
-                    Enqueue(frame + (long)(i * fps), NoteSpec.Tone(Wave.SoftSquare, MidiHz(midi)) with { Attack = 0.002f, Decay = 0.09f, Gain = 0.04f, ToneHz = 2600, Pan = 0.15f, Send = 0.2f, Group = g });
+                    Enqueue(MusicLayer.Melody, frame + (long)(i * fps), NoteSpec.Tone(Wave.SoftSquare, MidiHz(midi)) with { Attack = 0.002f, Decay = 0.09f, Gain = 0.04f, ToneHz = 2600, Pan = 0.15f, Send = 0.2f, Group = g });
                 }
 
                 break;
@@ -669,7 +669,7 @@ public sealed partial class SkySynth
         var spec = lead == Lead.Bell
             ? NoteSpec.Bell(MidiHz(midi), ratio: p.BellRatio, index: 1.3f, indexDecay: 0.25f) with { Attack = 0.003f, Decay = 1.2f, Send = 0.45f }
             : LeadSpec(lead, MidiHz(midi), 0.1f);
-        Enqueue(frame, spec with { Gain = 0.05f * accent, Pan = (float)(d.Rng.NextDouble() * 0.9 - 0.45), Group = d.Group });
+        Enqueue(MusicLayer.Melody, frame, spec with { Gain = 0.05f * accent, Pan = (float)(d.Rng.NextDouble() * 0.9 - 0.45), Group = d.Group });
         MelodyObserver?.Invoke(new MelodyNote(frame, midi, MelodyPart.MusicBox, d.Variation));
     }
 
@@ -685,7 +685,7 @@ public sealed partial class SkySynth
         {
             var midi = p.Root + 12 + ScaleNote(p.Scale, MapDegree(start + rise[i], p.Scale.Length));
             var at = frame + (long)(i * 2 * fps);
-            Enqueue(at, NoteSpec.Bell(MidiHz(midi), ratio: 3f, index: 1.1f, indexDecay: 0.2f) with
+            Enqueue(MusicLayer.Melody, at, NoteSpec.Bell(MidiHz(midi), ratio: 3f, index: 1.1f, indexDecay: 0.2f) with
             {
                 Attack = 0.004f, Decay = i == rise.Length - 1 ? 2.2f : 0.9f, Gain = 0.04f, Pan = pan, Send = 0.55f, Group = d.Group,
             });
@@ -705,7 +705,7 @@ public sealed partial class SkySynth
         {
             var midi = p.Root + 12 + ScaleNote(p.Scale, MapDegree(n.Degree, p.Scale.Length));
             var at = frame + (long)(n.Step * fps);
-            Enqueue(at, LeadSpec(Lead.Glass, MidiHz(midi), (float)(n.Length * fps / _rate)) with { Gain = 0.06f, Pan = 0.1f, Group = d.Group });
+            Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.Glass, MidiHz(midi), (float)(n.Length * fps / _rate)) with { Gain = 0.06f, Pan = 0.1f, Group = d.Group });
             MelodyObserver?.Invoke(new MelodyNote(at, midi, MelodyPart.Motif, d.Variation));
         }
     }
@@ -721,7 +721,7 @@ public sealed partial class SkySynth
         {
             var midi = p.Root + 12 + ScaleNote(p.Scale, deg);
             var at = frame + (long)(i * fps);
-            Enqueue(at, LeadSpec(Lead.Square, MidiHz(midi), 0.04f) with { Gain = 0.04f * (i == 0 ? 1f : 0.8f), Pan = 0.2f, Group = d.Group });
+            Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.Square, MidiHz(midi), 0.04f) with { Gain = 0.04f * (i == 0 ? 1f : 0.8f), Pan = 0.2f, Group = d.Group });
             MelodyObserver?.Invoke(new MelodyNote(at, midi, MelodyPart.Motif, d.Variation));
             deg += d.Rng.Next(4) switch { 0 => -1, 1 => 0, _ => 1 };
         }
@@ -735,7 +735,7 @@ public sealed partial class SkySynth
             {
                 var midi = p.Root + 12 + ScaleNote(p.Scale, chord + answer[i]);
                 var at = frame + (long)((10 + 2 * i) * fps);
-                Enqueue(at, LeadSpec(Lead.Square, MidiHz(midi), (float)(2 * fps / _rate)) with { Gain = 0.05f, Pan = -0.2f, Group = d.Group });
+                Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.Square, MidiHz(midi), (float)(2 * fps / _rate)) with { Gain = 0.05f, Pan = -0.2f, Group = d.Group });
                 MelodyObserver?.Invoke(new MelodyNote(at, midi, MelodyPart.Motif, d.Variation));
             }
         }
@@ -848,7 +848,7 @@ public sealed partial class SkySynth
         }
         else
         {
-            Enqueue(at, LeadSpec(lead, MidiHz(midi), MathF.Max(0.04f, hold)) with
+            Enqueue(MusicLayer.Melody, at, LeadSpec(lead, MidiHz(midi), MathF.Max(0.04f, hold)) with
             {
                 Gain = 0.075f * velocity * d.Style.LeadGain * (p.Pad == PadKind.Normal ? 1f : 0.6f), Pan = -0.1f, Group = d.Group,
             });
@@ -881,7 +881,7 @@ public sealed partial class SkySynth
 
         d.CounterDegree = best;
         var midi = p.Root + 12 + ScaleNote(p.Scale, best);
-        Enqueue(frame, NoteSpec.Tone(Wave.Triangle, MidiHz(midi)) with
+        Enqueue(MusicLayer.Melody, frame, NoteSpec.Tone(Wave.Triangle, MidiHz(midi)) with
         {
             Attack = 0.03f, Decay = 1.2f, Sustain = 0.45f, Hold = (float)(7 * d.FramesPerSixteenth / _rate), Release = 0.5f,
             Gain = 0.035f * velocity, ToneHz = 1500, Pan = -0.35f, Send = 0.4f, Group = d.Group,
@@ -952,8 +952,8 @@ public sealed partial class SkySynth
             var midi = p.Root + 12 + ScaleNote(p.Scale, LadderDegree(p, chord, arp));
             var vel = inBar % 4 == 0 ? 1f : 0.7f;
             var pan = (inBar % 2 == 0 ? -0.45f : 0.45f) * (st.ArpKind == ArpKind.Glass ? 1f : 0.6f);
-            Enqueue(at, ArpSpec(st.ArpKind, MidiHz(midi)) with { Gain = ArpGain(st.ArpKind) * vel, Pan = pan, Group = g });
-            if (dev >= 3) Enqueue(at, ArpSpec(st.ArpKind, MidiHz(midi + 12)) with { Gain = ArpGain(st.ArpKind) * vel * 0.4f, Pan = -pan, Group = g });
+            Enqueue(MusicLayer.Harmony, at, ArpSpec(st.ArpKind, MidiHz(midi)) with { Gain = ArpGain(st.ArpKind) * vel, Pan = pan, Group = g });
+            if (dev >= 3) Enqueue(MusicLayer.Harmony, at, ArpSpec(st.ArpKind, MidiHz(midi + 12)) with { Gain = ArpGain(st.ArpKind) * vel * 0.4f, Pan = -pan, Group = g });
         }
 
         // The repository's presence: commit stabs answering the theme every second bar; inside a project, a quiet echo of it.
@@ -983,7 +983,7 @@ public sealed partial class SkySynth
             var p = d.Profile;
             var midi = p.Root + 24 + ScaleNote(p.Scale, MapDegree(n.Degree, p.Scale.Length));
             var at = frame + (long)(n.Step * fps);
-            Enqueue(at, LeadSpec(Lead.Digital, MidiHz(midi), 0.06f) with { Gain = 0.022f, Pan = 0.45f, Send = 0.5f, Group = d.Group });
+            Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.Digital, MidiHz(midi), 0.06f) with { Gain = 0.022f, Pan = 0.45f, Send = 0.5f, Group = d.Group });
             MelodyObserver?.Invoke(new MelodyNote(at, midi, MelodyPart.Motif, d.Variation));
         }
     }
@@ -995,8 +995,8 @@ public sealed partial class SkySynth
     /// <summary>A kick: a sine falling 190 → 48 Hz in 60 ms, with a short noise click for the beater.</summary>
     private void Kick(long at, float vel, int g)
     {
-        Enqueue(at, NoteSpec.Tone(Wave.Sine, 190f) with { GlideToHz = 48f, Glide = 0.06f, Attack = 0.001f, Decay = 0.32f, Gain = 0.2f * vel, Send = 0.02f, Group = g });
-        Enqueue(at, NoteSpec.Noise(2600, 1800, 0.01f, q: 1.2f) with { Attack = 0.0005f, Decay = 0.012f, Gain = 0.04f * vel, Send = 0, Group = g });
+        Enqueue(MusicLayer.Drums, at, NoteSpec.Tone(Wave.Sine, 190f) with { GlideToHz = 48f, Glide = 0.06f, Attack = 0.001f, Decay = 0.32f, Gain = 0.2f * vel, Send = 0.02f, Group = g });
+        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(2600, 1800, 0.01f, q: 1.2f) with { Attack = 0.0005f, Decay = 0.012f, Gain = 0.04f * vel, Send = 0, Group = g });
     }
 
     /// <summary>The style's backbeat: a clap (band-passed noise), a rim (bright noise and a high click) or a snare (noise over a falling body tone).</summary>
@@ -1005,41 +1005,41 @@ public sealed partial class SkySynth
         switch (kind)
         {
             case SnareKind.Clap:
-                Enqueue(at, NoteSpec.Noise(1350, 1150, 0.05f, q: 1.1f) with { Attack = 0.003f, Decay = 0.14f, Gain = 0.1f * vel, Pan = pan, Send = 0.2f, Group = g });
+                Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(1350, 1150, 0.05f, q: 1.1f) with { Attack = 0.003f, Decay = 0.14f, Gain = 0.1f * vel, Pan = pan, Send = 0.2f, Group = g });
                 break;
             case SnareKind.Rim:
-                Enqueue(at, NoteSpec.Noise(2700, 2400, 0.02f, q: 3f) with { Attack = 0.0005f, Decay = 0.035f, Gain = 0.07f * vel, Pan = pan, Send = 0.12f, Group = g });
-                Enqueue(at, NoteSpec.Tone(Wave.Triangle, 820f) with { Attack = 0.0005f, Decay = 0.03f, Gain = 0.03f * vel, Pan = pan, Send = 0.05f, Group = g });
+                Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(2700, 2400, 0.02f, q: 3f) with { Attack = 0.0005f, Decay = 0.035f, Gain = 0.07f * vel, Pan = pan, Send = 0.12f, Group = g });
+                Enqueue(MusicLayer.Drums, at, NoteSpec.Tone(Wave.Triangle, 820f) with { Attack = 0.0005f, Decay = 0.03f, Gain = 0.03f * vel, Pan = pan, Send = 0.05f, Group = g });
                 break;
             default:
-                Enqueue(at, NoteSpec.Noise(1900, 1500, 0.1f, q: 0.75f) with { Attack = 0.001f, Decay = 0.17f, Gain = 0.09f * vel, Pan = pan, Send = 0.15f, Group = g });
-                Enqueue(at, NoteSpec.Tone(Wave.Triangle, 190f) with { GlideToHz = 160f, Glide = 0.05f, Attack = 0.001f, Decay = 0.08f, Gain = 0.05f * vel, Pan = pan, Send = 0.05f, Group = g });
+                Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(1900, 1500, 0.1f, q: 0.75f) with { Attack = 0.001f, Decay = 0.17f, Gain = 0.09f * vel, Pan = pan, Send = 0.15f, Group = g });
+                Enqueue(MusicLayer.Drums, at, NoteSpec.Tone(Wave.Triangle, 190f) with { GlideToHz = 160f, Glide = 0.05f, Attack = 0.001f, Decay = 0.08f, Gain = 0.05f * vel, Pan = pan, Send = 0.05f, Group = g });
                 break;
         }
     }
 
     /// <summary>A closed hi-hat: very short, very high band-passed noise.</summary>
     private void ClosedHat(long at, float vel, float pan, int g) =>
-        Enqueue(at, NoteSpec.Noise(9200, 8600, 0.02f, q: 1.6f) with { Attack = 0.0005f, Decay = 0.035f, Gain = 0.055f * vel, Pan = pan, Send = 0.04f, Group = g });
+        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(9200, 8600, 0.02f, q: 1.6f) with { Attack = 0.0005f, Decay = 0.035f, Gain = 0.055f * vel, Pan = pan, Send = 0.04f, Group = g });
 
     /// <summary>An open hi-hat: high noise with a longer tail.</summary>
     private void OpenHat(long at, float vel, int g) =>
-        Enqueue(at, NoteSpec.Noise(7800, 7000, 0.15f, q: 1.3f) with { Attack = 0.001f, Decay = 0.22f, Gain = 0.04f * vel, Pan = 0.3f, Send = 0.1f, Group = g });
+        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(7800, 7000, 0.15f, q: 1.3f) with { Attack = 0.001f, Decay = 0.22f, Gain = 0.04f * vel, Pan = 0.3f, Send = 0.1f, Group = g });
 
     /// <summary>A soft crash for arrivals: wide, high noise whose cutoff falls over 1.2 s (T60 1.5 s), well into the reverb.</summary>
     private void Crash(long at, float vel, int g) =>
-        Enqueue(at, NoteSpec.Noise(7000, 5200, 1.2f, q: 0.5f) with { Attack = 0.002f, Decay = 1.5f, Gain = 0.05f * vel, Pan = 0.2f, Send = 0.35f, Group = g });
+        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(7000, 5200, 1.2f, q: 0.5f) with { Attack = 0.002f, Decay = 1.5f, Gain = 0.05f * vel, Pan = 0.2f, Send = 0.35f, Group = g });
 
     /// <summary>The terminal's enter key: a low, muffled thock (low-passed noise and a falling sine).</summary>
     private void Enter(long at, int g)
     {
-        Enqueue(at, NoteSpec.Noise(900, 500, 0.05f, q: 0.8f, lowpass: true) with { Attack = 0.001f, Decay = 0.07f, Gain = 0.06f, Pan = 0.2f, Send = 0.05f, Group = g });
-        Enqueue(at, NoteSpec.Tone(Wave.Sine, 140f) with { GlideToHz = 100f, Glide = 0.04f, Attack = 0.001f, Decay = 0.06f, Gain = 0.05f, Send = 0.02f, Group = g });
+        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(900, 500, 0.05f, q: 0.8f, lowpass: true) with { Attack = 0.001f, Decay = 0.07f, Gain = 0.06f, Pan = 0.2f, Send = 0.05f, Group = g });
+        Enqueue(MusicLayer.Drums, at, NoteSpec.Tone(Wave.Sine, 140f) with { GlideToHz = 100f, Glide = 0.04f, Attack = 0.001f, Decay = 0.06f, Gain = 0.05f, Send = 0.02f, Group = g });
     }
 
     /// <summary>A clockwork tick (or tock, a fourth below): two short in-key wood-block clicks panned apart.</summary>
     private void Tick(long at, bool tick, float vel, Profile p, int g) =>
-        Enqueue(at, NoteSpec.Bell(MidiHz(p.Root + 36 + (tick ? 7 : 0)), ratio: 2.7f, index: 0.7f, indexDecay: 0.02f) with
+        Enqueue(MusicLayer.Drums, at, NoteSpec.Bell(MidiHz(p.Root + 36 + (tick ? 7 : 0)), ratio: 2.7f, index: 0.7f, indexDecay: 0.02f) with
         {
             Attack = 0.0005f, Decay = 0.05f, Gain = 0.035f * vel, Pan = tick ? -0.45f : 0.45f, Send = 0.08f, Group = g,
         });
@@ -1051,14 +1051,14 @@ public sealed partial class SkySynth
         switch (kind)
         {
             case PercKind.Shaker:
-                Enqueue(at, NoteSpec.Noise(6500, 6000, 0.03f, q: 1.2f) with { Attack = 0.006f, Decay = 0.06f, Gain = 0.03f * vel, Pan = inBar % 4 < 2 ? -0.3f : 0.3f, Send = 0.08f, Group = g });
+                Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(6500, 6000, 0.03f, q: 1.2f) with { Attack = 0.006f, Decay = 0.06f, Gain = 0.03f * vel, Pan = inBar % 4 < 2 ? -0.3f : 0.3f, Send = 0.08f, Group = g });
                 break;
             case PercKind.Typing:
             {
                 // Keystrokes: each a slightly different click; an enter at the end of every second bar.
                 var h = Mix((uint)(inBar + 16 * (bar & 3)) * 0x9E3779B1u ^ (uint)_seed);
                 var cut = 2600f + (h % 1600);
-                Enqueue(at, NoteSpec.Noise(cut, cut * 0.9f, 0.01f, q: 5f) with { Attack = 0.0005f, Decay = 0.018f, Gain = 0.06f * vel, Pan = ((h >> 8) % 60) / 100f - 0.3f, Send = 0.05f, Group = g });
+                Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(cut, cut * 0.9f, 0.01f, q: 5f) with { Attack = 0.0005f, Decay = 0.018f, Gain = 0.06f * vel, Pan = ((h >> 8) % 60) / 100f - 0.3f, Send = 0.05f, Group = g });
                 if (inBar == 15 && bar % 2 == 1) Enter(at, g);
                 break;
             }
@@ -1070,7 +1070,7 @@ public sealed partial class SkySynth
             {
                 var hi = inBar % 3 == 0;
                 var hz = MidiHz(p.Root - 12 + (hi ? 19 : 12));
-                Enqueue(at, NoteSpec.Tone(Wave.Sine, hz) with { GlideToHz = hz * 0.72f, Glide = 0.14f, Attack = 0.001f, Decay = 0.35f, Gain = 0.08f * vel, Pan = hi ? 0.3f : -0.3f, Send = 0.15f, Group = g });
+                Enqueue(MusicLayer.Drums, at, NoteSpec.Tone(Wave.Sine, hz) with { GlideToHz = hz * 0.72f, Glide = 0.14f, Attack = 0.001f, Decay = 0.35f, Gain = 0.08f * vel, Pan = hi ? 0.3f : -0.3f, Send = 0.15f, Group = g });
                 break;
             }
         }
@@ -1083,22 +1083,22 @@ public sealed partial class SkySynth
         switch (kind)
         {
             case BassKind.Sub:
-                Enqueue(at, NoteSpec.Tone(Wave.Sine, hz) with
+                Enqueue(MusicLayer.Bass, at, NoteSpec.Tone(Wave.Sine, hz) with
                 {
                     Attack = 0.03f, Decay = 2f, Sustain = 0.6f, Hold = (float)(7 * d.FramesPerSixteenth / _rate), Release = 0.5f, Gain = 0.05f * vel, Send = 0.1f, Group = g,
                 });
                 break;
             case BassKind.Square:
-                Enqueue(at, NoteSpec.Tone(Wave.SoftSquare, hz) with { Attack = 0.003f, Decay = 0.28f, Gain = 0.085f * vel, ToneHz = 700, Send = 0.06f, Group = g });
+                Enqueue(MusicLayer.Bass, at, NoteSpec.Tone(Wave.SoftSquare, hz) with { Attack = 0.003f, Decay = 0.28f, Gain = 0.085f * vel, ToneHz = 700, Send = 0.06f, Group = g });
                 break;
             case BassKind.Fm:
-                Enqueue(at, NoteSpec.Bell(hz, ratio: 1f, index: 2.2f, indexDecay: 0.06f) with { Attack = 0.002f, Decay = 0.24f, Gain = 0.075f * vel, ToneHz = 1400, Send = 0.05f, Group = g });
+                Enqueue(MusicLayer.Bass, at, NoteSpec.Bell(hz, ratio: 1f, index: 2.2f, indexDecay: 0.06f) with { Attack = 0.002f, Decay = 0.24f, Gain = 0.075f * vel, ToneHz = 1400, Send = 0.05f, Group = g });
                 break;
             case BassKind.Deep:
-                Enqueue(at, NoteSpec.Tone(Wave.Triangle, hz * 1.02f) with { GlideToHz = hz, Glide = 0.03f, Attack = 0.003f, Decay = 0.5f, Gain = 0.1f * vel, ToneHz = 380, Send = 0.06f, Group = g });
+                Enqueue(MusicLayer.Bass, at, NoteSpec.Tone(Wave.Triangle, hz * 1.02f) with { GlideToHz = hz, Glide = 0.03f, Attack = 0.003f, Decay = 0.5f, Gain = 0.1f * vel, ToneHz = 380, Send = 0.06f, Group = g });
                 break;
             default:
-                Enqueue(at, NoteSpec.Tone(Wave.Triangle, hz) with { Attack = 0.003f, Decay = 0.35f, Gain = 0.095f * vel, ToneHz = 650, Send = 0.06f, Group = g });
+                Enqueue(MusicLayer.Bass, at, NoteSpec.Tone(Wave.Triangle, hz) with { Attack = 0.003f, Decay = 0.35f, Gain = 0.095f * vel, ToneHz = 650, Send = 0.06f, Group = g });
                 break;
         }
     }
@@ -1109,13 +1109,13 @@ public sealed partial class SkySynth
         var p = d.Profile;
         foreach (var (k, pan) in (ReadOnlySpan<(int, float)>)[(0, -0.25f), (2, 0f), (4, 0.25f)])
         {
-            Enqueue(at, NoteSpec.Tone(Wave.SoftSquare, MidiHz(p.Root + ScaleNote(p.Scale, chord + k))) with
+            Enqueue(MusicLayer.Harmony, at, NoteSpec.Tone(Wave.SoftSquare, MidiHz(p.Root + ScaleNote(p.Scale, chord + k))) with
             {
                 Attack = 0.002f, Decay = 0.12f, Gain = 0.035f * vel, ToneHz = 1700, Pan = pan, Send = 0.15f, Group = d.Group,
             });
         }
 
-        Enqueue(at, NoteSpec.Noise(3000, 2500, 0.01f, q: 2f) with { Attack = 0.0005f, Decay = 0.015f, Gain = 0.035f * vel, Send = 0.05f, Group = d.Group });
+        Enqueue(MusicLayer.Harmony, at, NoteSpec.Noise(3000, 2500, 0.01f, q: 2f) with { Attack = 0.0005f, Decay = 0.015f, Gain = 0.035f * vel, Send = 0.05f, Group = d.Group });
     }
 
     /// <summary>A chord tone on the ladder above <paramref name="chord"/>: 0 root, 1 third, 2 fifth, 3 octave, …</summary>
@@ -1189,7 +1189,7 @@ public sealed partial class SkySynth
         {
             var pan = -0.4f + 0.8f * i / (offsets.Length - 1);
             var midi = p.Root + ScaleNote(p.Scale, chord + offsets[i]) - (p.Pad == PadKind.Drone ? 12 : 0);
-            Enqueue(frame, NoteSpec.Tone(p.Pad == PadKind.Drone ? Wave.Sine : Wave.Triangle, MidiHz(midi)) with
+            Enqueue(MusicLayer.Harmony, frame, NoteSpec.Tone(p.Pad == PadKind.Drone ? Wave.Sine : Wave.Triangle, MidiHz(midi)) with
             {
                 Attack = attack, Decay = 2f, Sustain = 0.75f, Hold = holdSeconds, Release = release, Gain = p.PadGain * (normal ? 0.7f : 1f) * st.PadGain,
                 ToneHz = p.PadToneHz * st.PadTone, Pan = pan, Send = 0.5f, Group = group,
@@ -1199,7 +1199,7 @@ public sealed partial class SkySynth
         if (!p.Pulse)
         {
             // Without a plucked bass, a soft sustained root carries the low end.
-            Enqueue(frame, NoteSpec.Tone(Wave.Sine, MidiHz(p.Root - 12 + BassSemitones(p, chord))) with
+            Enqueue(MusicLayer.Bass, frame, NoteSpec.Tone(Wave.Sine, MidiHz(p.Root - 12 + BassSemitones(p, chord))) with
             {
                 Attack = attack, Decay = 2f, Sustain = 0.7f, Hold = holdSeconds, Release = release, Gain = 0.05f, Send = 0.2f, Group = group,
             });
@@ -1207,7 +1207,7 @@ public sealed partial class SkySynth
 
         if (p.Pad == PadKind.Cluster)
         {
-            Enqueue(frame, NoteSpec.Noise(520, 520, 0, q: 0.7f, lowpass: true) with
+            Enqueue(MusicLayer.Harmony, frame, NoteSpec.Noise(520, 520, 0, q: 0.7f, lowpass: true) with
             {
                 Attack = 2.5f, Decay = 2f, Sustain = 0.8f, Hold = holdSeconds, Release = 2f, Gain = 0.025f, Send = 0.6f, Group = group,
             });
@@ -1251,14 +1251,14 @@ public sealed partial class SkySynth
                     break;
                 }
 
-                Enqueue(at, LeadSpec(st.Lead, from, MathF.Max(0.05f, note.Length * sixteenth - 0.02f)) with
+                Enqueue(MusicLayer.Melody, at, LeadSpec(st.Lead, from, MathF.Max(0.05f, note.Length * sixteenth - 0.02f)) with
                 {
                     GlideToHz = glide ? hz : 0, Glide = 0.035f, Gain = 0.085f * note.Velocity * themeGain, Pan = 0.05f, Group = group,
                 });
                 if (d.Development >= 3 && note.Length >= 4)
                 {
                     // A third visit: the long notes doubled an octave below, softly.
-                    Enqueue(at, NoteSpec.Tone(Wave.Triangle, hz * 0.5f) with
+                    Enqueue(MusicLayer.Melody, at, NoteSpec.Tone(Wave.Triangle, hz * 0.5f) with
                     {
                         Attack = 0.01f, Decay = 0.8f, Sustain = 0.3f, Hold = MathF.Max(0.05f, note.Length * sixteenth - 0.05f), Release = 0.3f,
                         Gain = 0.03f * note.Velocity, ToneHz = 1600, Pan = -0.2f, Send = 0.3f, Group = group,
@@ -1271,13 +1271,13 @@ public sealed partial class SkySynth
             }
 
             case MelodyPart.Grace:
-                Enqueue(at, NoteSpec.Bell(hz, ratio: 2f, index: 1f, indexDecay: 0.1f) with
+                Enqueue(MusicLayer.Melody, at, NoteSpec.Bell(hz, ratio: 2f, index: 1f, indexDecay: 0.1f) with
                 {
                     Attack = 0.002f, Decay = 0.18f, Gain = 0.05f * note.Velocity * themeGain, Pan = 0.05f, Send = 0.3f, ToneHz = 5200, Group = group,
                 });
                 break;
             default:
-                Enqueue(at, NoteSpec.Tone(Wave.Triangle, hz) with
+                Enqueue(MusicLayer.Melody, at, NoteSpec.Tone(Wave.Triangle, hz) with
                 {
                     Attack = 0.03f, Decay = 1.2f, Sustain = 0.45f, Hold = MathF.Max(0.05f, note.Length * sixteenth - 0.05f), Release = 0.6f,
                     Gain = 0.04f * note.Velocity * themeGain, ToneHz = 1500, Pan = -0.3f, Send = 0.4f, Group = group,

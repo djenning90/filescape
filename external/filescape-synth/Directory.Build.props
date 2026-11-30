@@ -7,7 +7,7 @@
        builds share one source tree. -->
   <PropertyGroup>
     <!-- The library's version (semantic versioning). Raise it with every release a host pins. -->
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Authors>David Jennings</Authors>
     <Copyright>Copyright (c) 2026 David Jennings</Copyright>
     <Product>FileScape Synth</Product>

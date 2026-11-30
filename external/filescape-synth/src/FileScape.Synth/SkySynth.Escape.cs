@@ -115,7 +115,7 @@ public sealed partial class SkySynth
     {
         var p = d.Profile;
         var midi = p.Root - 12 + ScaleNote(p.Scale, chord + rung);
-        Enqueue(at, NoteSpec.Saw(MidiHz(midi), 2, 9f, 1100f) with
+        Enqueue(MusicLayer.Bass, at, NoteSpec.Saw(MidiHz(midi), 2, 9f, 1100f) with
         {
             ToneToHz = 280f, ToneGlide = 0.07f, Attack = 0.002f, Decay = 0.16f, Gain = 0.06f * vel, Send = 0.05f, Pan = -0.05f, Group = d.PumpGroup,
         });
@@ -124,8 +124,8 @@ public sealed partial class SkySynth
     /// <summary>A low tom (taiko-like): a sine falling 120 → 70 Hz with a thud of low-passed noise.</summary>
     private void Tom(long at, float vel, float pan, int g)
     {
-        Enqueue(at, NoteSpec.Tone(Wave.Sine, 120f) with { GlideToHz = 70f, Glide = 0.12f, Attack = 0.002f, Decay = 0.45f, Gain = 0.14f * vel, Pan = pan, Send = 0.3f, Group = g });
-        Enqueue(at, NoteSpec.Noise(700, 300, 0.06f, q: 0.8f, lowpass: true) with { Attack = 0.001f, Decay = 0.08f, Gain = 0.05f * vel, Pan = pan, Send = 0.25f, Group = g });
+        Enqueue(MusicLayer.Drums, at, NoteSpec.Tone(Wave.Sine, 120f) with { GlideToHz = 70f, Glide = 0.12f, Attack = 0.002f, Decay = 0.45f, Gain = 0.14f * vel, Pan = pan, Send = 0.3f, Group = g });
+        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(700, 300, 0.06f, q: 0.8f, lowpass: true) with { Attack = 0.001f, Decay = 0.08f, Gain = 0.05f * vel, Pan = pan, Send = 0.25f, Group = g });
     }
 
     /// <summary>The climb's string tremolo: a bright, bitten sixteenth on the chord's tones two octaves up, swelling with <paramref name="vel"/>.</summary>
@@ -134,7 +134,7 @@ public sealed partial class SkySynth
         ReadOnlySpan<int> rungs = [0, 2, 1, 2];
         var p = d.Profile;
         var midi = p.Root + 12 + ScaleNote(p.Scale, LadderDegree(p, chord, rungs[inBar % 4]));
-        Enqueue(at, NoteSpec.Saw(MidiHz(midi), 2, 7f, 3200f) with
+        Enqueue(MusicLayer.Harmony, at, NoteSpec.Saw(MidiHz(midi), 2, 7f, 3200f) with
         {
             ToneToHz = 1300f, ToneGlide = 0.06f, Attack = 0.003f, Decay = 0.12f, Gain = 0.026f * vel, Pan = 0.3f, Send = 0.4f, Group = d.Group,
         });
@@ -158,7 +158,7 @@ public sealed partial class SkySynth
             ReadOnlySpan<(float Ratio, int Semitones, float Pan)> drone = [(detune, 0, -0.3f), (1f / detune, 0, 0.3f), (1f, 7, 0f)];
             foreach (var (ratio, semis, pan) in drone)
             {
-                Enqueue(frame, NoteSpec.Tone(Wave.Sine, MidiHz(p.Root - 24 + semis) * ratio) with
+                Enqueue(MusicLayer.Bass, frame, NoteSpec.Tone(Wave.Sine, MidiHz(p.Root - 24 + semis) * ratio) with
                 {
                     Attack = 0.3f, Decay = 2f, Sustain = 0.9f, Hold = droneHold, Release = 0.6f, Gain = 0.03f, Pan = pan, Send = 0.4f, Group = g,
                 });
@@ -167,7 +167,7 @@ public sealed partial class SkySynth
 
         foreach (var (tone, pan) in (ReadOnlySpan<(int, float)>)[(0, -0.4f), (2, 0.4f)])
         {
-            Enqueue(frame, NoteSpec.Saw(MidiHz(p.Root + ScaleNote(p.Scale, chord + tone)), 2, 12f, 800f) with
+            Enqueue(MusicLayer.Harmony, frame, NoteSpec.Saw(MidiHz(p.Root + ScaleNote(p.Scale, chord + tone)), 2, 12f, 800f) with
             {
                 Attack = 0.25f, Decay = 2f, Sustain = 0.8f, Hold = hold, Release = 0.5f, Gain = 0.012f, VibratoHz = 0.4f, VibratoDepth = 0.004f, Pan = pan, Send = 0.6f, Group = g,
             });
@@ -186,10 +186,10 @@ public sealed partial class SkySynth
         {
             GlideToHz = fromHz > 0 ? hz : 0, Glide = 0.035f, Attack = 0.008f, Release = EscapeLeadReleaseSeconds, Group = g,
         };
-        Enqueue(at, spec with { Gain = gain * 0.75f, Pan = -0.15f });
-        Enqueue(at, spec with { FreqHz = spec.FreqHz * UnstableTwinRatio, GlideToHz = spec.GlideToHz * UnstableTwinRatio, VibratoHz = 0.93f, Gain = gain * 0.6f, Pan = 0.3f });
+        Enqueue(MusicLayer.Melody, at, spec with { Gain = gain * 0.75f, Pan = -0.15f });
+        Enqueue(MusicLayer.Melody, at, spec with { FreqHz = spec.FreqHz * UnstableTwinRatio, GlideToHz = spec.GlideToHz * UnstableTwinRatio, VibratoHz = 0.93f, Gain = gain * 0.6f, Pan = 0.3f });
         if (hold < 2 * d.FramesPerSixteenth / _rate - 0.03f) return;
-        Enqueue(at, NoteSpec.Saw(hz * 0.5f, 2, 10f, 1800f) with
+        Enqueue(MusicLayer.Melody, at, NoteSpec.Saw(hz * 0.5f, 2, 10f, 1800f) with
         {
             ToneToHz = 900f, ToneGlide = MathF.Max(0.05f, hold), Attack = 0.004f, Decay = 0.6f, Sustain = 0.5f, Hold = hold, Release = 0.1f, Gain = gain * 0.3f, Pan = -0.15f, Send = 0.3f, Group = g,
         });

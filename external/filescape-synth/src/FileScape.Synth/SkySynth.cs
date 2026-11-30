@@ -1220,6 +1220,8 @@ public sealed partial class SkySynth
             }
         }
 
+        ApplyBrightness(mixL, mixR, _wetL, _wetR, n); // the playground's brightness (SkySynth.Mixer.cs); off by default
+
         var masterTarget = _muted ? 0f : _masterVolume;
         var masterGain = _masterGain;
         var masterK = _masterK;

@@ -114,11 +114,11 @@ public sealed partial class SkySynth
                     PlayLead(d, Lead.Liquid, at, hz, hold, gain, 0.05f);
                     break;
                 default:
-                    Enqueue(at, LeadSpec(d.Style.Lead, hz, hold) with { Gain = gain * (p.Pad == PadKind.Normal ? 1f : 0.6f), Pan = 0.1f, Group = d.Group });
+                    Enqueue(MusicLayer.Melody, at, LeadSpec(d.Style.Lead, hz, hold) with { Gain = gain * (p.Pad == PadKind.Normal ? 1f : 0.6f), Pan = 0.1f, Group = d.Group });
                     if (d.Identity == MusicIdentity.Outskirts && n.Length >= 6)
                     {
                         // The marimba cannot hold a note: a soft triangle an octave below sustains the long ones.
-                        Enqueue(at, NoteSpec.Tone(Wave.Triangle, hz * 0.5f) with
+                        Enqueue(MusicLayer.Melody, at, NoteSpec.Tone(Wave.Triangle, hz * 0.5f) with
                         {
                             Attack = 0.04f, Decay = 0.8f, Sustain = 0.4f, Hold = hold, Release = 0.3f, Gain = 0.03f * velocity, ToneHz = 1600, Pan = -0.2f, Send = 0.35f, Group = d.Group,
                         });

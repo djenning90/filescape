@@ -42,18 +42,13 @@ public sealed partial class SkySynth
     public const int DwellPhraseBars = 2;
 
     /// <summary>
-    /// The minimum dwell the game uses (<see cref="MinimumDwell"/>, set by the app): 3.5 s, so every world's music plays at
-    /// least its first two-bar phrase whatever its tempo (two bars last 3.8 s at 126 BPM, 5.1 s at the hub's 94, 6.2 s for the
-    /// orchestra's half-time theme). A quick hop then waits at most ≈ 6 s for the new world's music.
-    /// </summary>
-    public static readonly TimeSpan GameMinimumDwell = TimeSpan.FromSeconds(3.5);
-
-    /// <summary>
     /// How long a world's music plays, at least, before another world replaces it (AD-79): a change requested sooner waits
     /// until this much has played and then for the music's next <see cref="DwellPhraseBars"/>-bar boundary (until then a
     /// further change only retargets it, and a change back cancels it). Zero (the default, as before AD-79) changes on the
     /// next beat. Never applies to a hazard world (either way), to a change of activity (<see cref="SetExperience"/>), or to
-    /// the first change after the synth starts.
+    /// the first change after the synth starts. A game host chooses it: FileScape uses 3.5 s, so every world's music plays
+    /// at least its first two-bar phrase whatever its tempo (two bars last 3.8 s at 126 BPM, 5.1 s at the hub's 94, 6.2 s
+    /// for the orchestra's half-time theme), and a quick hop waits at most ≈ 6 s for the new world's music.
     /// </summary>
     public TimeSpan MinimumDwell { get; set; } = TimeSpan.Zero;
 
