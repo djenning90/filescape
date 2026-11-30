@@ -348,6 +348,7 @@ public partial class PlanetWorld : Node3D
         if (_universe != null)
         {
             UpdateUniverse(tree, dt, blockedKeys);
+            LiftPromptAboveQuickControls(); // the status line stays above an on-demand strip (PlanetWorld.Overlay)
             FadeTitle(dt); // the arrival title makes way for the map (PlanetWorld.Overlay)
             FrameDiag.Lap(FrameSection.Universe, diagT);
             return;

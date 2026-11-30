@@ -13,6 +13,18 @@ namespace FileScape.App;
 /// </summary>
 public partial class PlanetsProbe
 {
+    /// <summary>A2 (2026-11-29 desktop finding): the world's prompt box, or the overview's status line, ends above the
+    /// on-demand strip instead of under it. A frame-old strip rectangle is allowed for by the 1-unit slack.</summary>
+    private void CheckPromptAboveStrip(string where)
+    {
+        var prompt = P.PromptBoxRect;
+        var strip = App.Hud.HintRect;
+        Check(prompt.End.Y <= strip.Position.Y + 1, $"{where}: the prompt box ends above the quick controls strip (box bottom {prompt.End.Y:F0}, strip top {strip.Position.Y:F0})");
+        var chip = P.DiscoveryPanelRect;
+        if (chip.Size != Vector2.Zero)
+            Check(chip.End.Y <= prompt.Position.Y + 1, $"{where}: the discovery chip stays above the prompt box (chip bottom {chip.End.Y:F0}, box top {prompt.Position.Y:F0})");
+    }
+
     /// <summary>A2: the quick controls strip, from Help, through a capture and the overview, then hidden again two ways.</summary>
     private async Task QuickControlsStrip()
     {
@@ -37,6 +49,7 @@ public partial class PlanetsProbe
         await Key(Godot.Key.Escape);
         await Frames(3);
         Check(hud.HintVisible && hud.QuickControlsState == Ui.Hud.QuickControls.OnDemand, "Esc leaves the strip as it is (it is not a keyboard panel)");
+        CheckPromptAboveStrip("on foot");
 
         var withUi = await GrabFrame(clean: false);
         var cleanRef = await GrabFrame(clean: true);
@@ -53,6 +66,7 @@ public partial class PlanetsProbe
         {
             Check(hud.HintVisible && hud.HintLabelText == Planets.PlanetWorld.UniverseHintMarkup && !P.UniverseHintShown,
                 $"in the overview the strip shows the overview's controls, and the overview's own hint does not show twice (top hint shown {P.UniverseHintShown})");
+            CheckPromptAboveStrip("in the overview");
             await Shot("screenshot-quick-controls-overview");
             for (var i = 0; i < 3 && P.UniverseOpen; i++)
             {

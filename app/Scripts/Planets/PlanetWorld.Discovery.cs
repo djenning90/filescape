@@ -67,9 +67,11 @@ public partial class PlanetWorld
         style.ContentMarginTop = style.ContentMarginBottom = 5;
         _discoveryPanel.AddThemeStyleboxOverride("panel", style);
         _discoveryPanel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        // Viewport units: above the prompt box (whose top is 150 above the bottom edge), centred.
+        // Viewport units: just above the prompt box (whose top is 150 above the bottom edge), centred. Its vertical place
+        // follows the box (PlanetWorld.Overlay LiftPromptAboveQuickControls), which rises above the quick controls strip.
         _discoveryPanel.OffsetLeft = -DiscoveryPanelWidth / 2; _discoveryPanel.OffsetRight = DiscoveryPanelWidth / 2;
-        _discoveryPanel.OffsetTop = -158 - DiscoveryPanelHeight; _discoveryPanel.OffsetBottom = -158;
+        var chipBottom = PromptBottomGapUnits + PromptBoxHeightUnits + DiscoveryAbovePromptUnits;
+        _discoveryPanel.OffsetTop = -chipBottom - DiscoveryPanelHeight; _discoveryPanel.OffsetBottom = -chipBottom;
         _discoveryPanel.GrowVertical = Control.GrowDirection.Begin;
         root.AddChild(_discoveryPanel);
         var row = new HBoxContainer();
@@ -93,6 +95,9 @@ public partial class PlanetWorld
     /// <summary>The indicator's size, viewport units: wide enough for <see cref="OverviewStatus"/>'s longest first line
     /// (a 24-character name) beside the button, and two lines high.</summary>
     private const float DiscoveryPanelWidth = 680f, DiscoveryPanelHeight = 50f;
+
+    /// <summary>Gap between the discovery chip and the prompt box below it, viewport units.</summary>
+    private const float DiscoveryAbovePromptUnits = 8f;
 
     /// <summary>The Pause/Resume button's width, viewport units: the same for both words, so the lines never shift.</summary>
     private const float DiscoveryButtonWidth = 84f;

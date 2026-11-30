@@ -45,6 +45,9 @@ public partial class PlanetWorld
 
     public Rect2 ContentsRect => _contentsPanel.GetGlobalRect();
 
+    /// <summary>The discovery chip's rectangle, or an empty one while hidden (A2 probe: it stays above the prompt box).</summary>
+    public Rect2 DiscoveryPanelRect => _discoveryPanel.Visible ? _discoveryPanel.GetGlobalRect() : new Rect2();
+
     /// <summary>The preview text's scroll position, pixels from the top (probes: the wheel over it scrolls it).</summary>
     public double PreviewScroll => _previewText.GetVScrollBar().Value;
 

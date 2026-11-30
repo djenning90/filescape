@@ -92,7 +92,7 @@ public partial class PlanetWorld
         // The prompt: bottom centre, one line plus a quiet second line.
         var pb = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.End };
         pb.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        pb.OffsetLeft = -PromptHalfWidth; pb.OffsetRight = PromptHalfWidth; pb.OffsetTop = -150; pb.OffsetBottom = -64;
+        pb.OffsetLeft = -PromptHalfWidth; pb.OffsetRight = PromptHalfWidth; pb.OffsetTop = -PromptBottomGapUnits - PromptBoxHeightUnits; pb.OffsetBottom = -PromptBottomGapUnits;
         pb.GrowVertical = Control.GrowDirection.Begin; // a wrapped line pushes the box up, never under the screen's edge
         _prompt = MakeRichLine(UiTextStyle.Prompt, new Color(1f, 0.93f, 0.7f), outline: 8);
         _promptDetail = MakeRichLine(UiTextStyle.Small, new Color(0.82f, 0.86f, 0.98f), outline: 5);
@@ -131,6 +131,37 @@ public partial class PlanetWorld
     /// <summary>The prompt box's half width, viewport units: 920 wide where the window allows, narrower (and wrapping) on a
     /// small window or a large UI scale (<see cref="PanelFit"/>; at 1280 × 720 and UI 1.5 there are 853 units).</summary>
     private const float PromptHalfWidth = 460f, TitleHalfWidth = 420f;
+
+    /// <summary>The prompt box's designed gap above the window's bottom and its designed height, viewport units (a
+    /// wrapped line grows it upward).</summary>
+    private const float PromptBottomGapUnits = 64f, PromptBoxHeightUnits = 86f;
+
+    /// <summary>Space kept between the prompt box and the quick controls strip below it, viewport units.</summary>
+    private const float PromptAboveQuickControlsUnits = 8f;
+
+    /// <summary>
+    /// Keeps the prompt box (on a planet: the world's line and its second line; in the overview: the selection and the
+    /// "N known folders …" status line) above the HUD's quick controls strip while the strip is shown (A2, 2026-11-29:
+    /// the on-demand strip stays up indefinitely and covered the second line). The strip is placed by Hud on the same
+    /// viewport (both CanvasLayer 1, no extra scale), so its rectangle is in the box's units; it may be a frame old.
+    /// The discovery chip above the box moves with it.
+    /// Preserve: with the strip hidden the box is exactly where it was designed (64 units up), and the chip 158 up unless
+    /// the box has grown.
+    /// </summary>
+    private void LiftPromptAboveQuickControls()
+    {
+        var h = GetViewport().GetVisibleRect().Size.Y;
+        var lift = PromptBottomGapUnits;
+        if (_s.Hud.HintVisible) lift = MathF.Max(lift, h - _s.Hud.HintRect.Position.Y + PromptAboveQuickControlsUnits);
+        _promptBox.OffsetBottom = -lift;
+        _promptBox.OffsetTop = -lift - PromptBoxHeightUnits;
+        // The discovery chip (PlanetWorld.Discovery) sits just above the box, so it moves with it, including when a
+        // wrapped line grows the box upward past its designed height (the overview's two lines do at 1600 × 900).
+        var boxHeight = MathF.Max(PromptBoxHeightUnits, _promptBox.GetCombinedMinimumSize().Y);
+        var chipBottom = lift + boxHeight + DiscoveryAbovePromptUnits;
+        _discoveryPanel.OffsetBottom = -chipBottom;
+        _discoveryPanel.OffsetTop = -chipBottom - DiscoveryPanelHeight;
+    }
 
     /// <summary>The least room kept between the prompt or the title and the window's sides, viewport units.</summary>
     private const float ScreenTextMargin = 16f;
@@ -289,6 +320,7 @@ public partial class PlanetWorld
         var titleHalf = PanelFit.Width(2 * TitleHalfWidth, w, ScreenTextMargin) / 2;
         _titleBox.OffsetLeft = -titleHalf;
         _titleBox.OffsetRight = titleHalf;
+        LiftPromptAboveQuickControls();
         // The preview: its designed gap above the bottom where the window has room; in a short window (1280 × 720 at UI
         // 1.5 is 480 units tall) the gap shrinks and its picture and text take less room, so it ends inside the window.
         var h = GetViewport().GetVisibleRect().Size.Y;
