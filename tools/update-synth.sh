@@ -16,8 +16,9 @@
 #
 # What a change must preserve: the snapshot holds only SNAPSHOT_PATHS (library source, the Godot adapter's source, the
 # licence, credits and the synth's own Directory.Build.props, which keeps FileScape's root build settings out of it);
-# PROVENANCE.md is a pure function of the upstream commit (no wall-clock time), so the same REF gives the same bytes;
-# it refuses to overwrite uncommitted changes to the snapshot.
+# PROVENANCE.md is a pure function of the upstream commit (no wall-clock time, and not where it was fetched from: a
+# URL and a local clone at the same commit give the same bytes, so the manifest and the snapshot diff change only with
+# the code); it refuses to overwrite uncommitted changes to the snapshot.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$REPO/external/filescape-synth"
@@ -47,10 +48,11 @@ for p in "${SNAPSHOT_PATHS[@]}"; do
   [[ -e "$tmp/snapshot/$p" ]] || { echo "update-synth: $p is missing upstream at $sha" >&2; exit 1; }
 done
 
-# The recorded source: the public URL, or only "a local clone" for a path (no machine paths in the repository).
+# Where it was fetched from is printed, never recorded: the commit identifies the content (a machine path would also
+# leak into the repository).
 case "$UPSTREAM" in
   http*://*|git@*|ssh://*) source_note="$UPSTREAM" ;;
-  *) source_note="a local clone of the upstream (SYNTH_UPSTREAM), at the same commit" ;;
+  *) source_note="a local clone of the upstream (SYNTH_UPSTREAM)" ;;
 esac
 
 paths_md="$(printf '`%s` ' "${SNAPSHOT_PATHS[@]}")"; paths_md="${paths_md% }"
@@ -69,7 +71,6 @@ no credentials, no sibling checkout and no prebuilt binaries. **Do not edit thes
 | Commit | \`$sha\` |
 | Commit date | $date |
 | Version | $version |
-| Fetched from | $source_note |
 | Paths | $paths_md |
 | Licence | MIT (\`LICENSE\`), Copyright (c) 2026 David Jennings |
 | Manifest | \`SHA256SUMS\`: every file here except itself |
@@ -85,5 +86,5 @@ EOF
 rm -rf "$DEST"
 mkdir -p "$(dirname "$DEST")"
 mv "$tmp/snapshot" "$DEST"
-echo "update-synth: external/filescape-synth is now $UPSTREAM_URL at $sha (version $version, $(wc -l < "$DEST/SHA256SUMS") files)"
+echo "update-synth: external/filescape-synth is now $UPSTREAM_URL at $sha (version $version, $(wc -l < "$DEST/SHA256SUMS") files; fetched from $source_note)"
 echo "update-synth: next: tools/fs.sh build && tools/fs.sh test-wsl, review the diff, commit it as one change"
