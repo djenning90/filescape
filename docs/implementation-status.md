@@ -56,6 +56,22 @@ commits for each refactor) and decisions is [its checklist](briefs/synth-platfor
   mixer controls want DJ's ear); editor hot-reload of the adapter's script outside `res://`; the synth's tempo slider
   acts from the next change of music, by design.
 
+**Milestone C: platform layer (demonstrated on Windows; no Linux or macOS port).** Phase 1 `d5968f3..1015f0d`
+(merged `aa06037`), phase 2 `aa06037..546e297` on main. AD-103; the assessment and contributor guide is
+[porting.md](porting.md).
+- All Windows interop is in `src/FileScape.Platform.Windows`; Core and `app/Scripts` hold none (PlatformBoundaryTests:
+  both known-violation lists empty). `PlatformServices` is composed once in `Main._Ready`.
+- Capabilities are explicit and consumed: unavailable Open / Show in folder / terminal / file-manager actions are off
+  with a "not available here" reason; an unsupported result is a neutral notice, not a failure. Windows unchanged.
+- Evidence (Windows): Core tests; behaviour baseline identical; journeys planets-selection-actions 45/0, -actions 28/0,
+  -landmarks 75/0, -screenshot 164/0, -gallery 64/0, -discover-wsl-root 6/0, -gallery-fixture 80/0, places-connected
+  53/0, planets-route-hub 18/0, planets-fixture 16/0, project-ui1.0 20/0 (on a rerun: see below); the console
+  shutdown probe with FileScape.exe and FileScape.console.exe (terminal free after the close in both).
+- WSL proves Core, the adapter and the tests build on Linux and the portable services' contract; it does not prove
+  the Godot app runs on Linux (never launched there) or anything about a Linux desktop (porting.md section 6).
+- **Open:** project-ui1.0's "P again unpins it" failed once (2026-11-30 00:41, right after a window focus change) and
+  passed on rerun; pinning is not platform code; cause unknown.
+
 ## Screenshot capture (2026-11-29)
 
 SHOT-01..13, AD-100, AD-101; the request is the [brief](briefs/screenshot-capture.md) and DJ's assignment (default folder

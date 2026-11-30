@@ -2625,3 +2625,27 @@ as FileScape while naming remains open.
 - **Revisit if:** the synth becomes public (switch to the package), the Godot editor objects to the adapter's script
   outside `res://` (load, `new`, scene pack and headless editor start are verified; editor hot-reload with an open scene
   is not), or a second host needs the compositions without the engine.
+
+## AD-103 Operating-system services sit behind small Core interfaces, composed once, with one Windows adapter project and explicit capabilities (2026-11-29, Milestone C of the [compound brief](briefs/synth-platform-extraction.md))
+
+- **Context:** community contributors may port FileScape to Linux or macOS. Before this, Windows interop (shell verbs,
+  COM thumbnails, known folders, reparse tags, the image clipboard, console and job detection) was spread through Core
+  and the app, with no way to say "this platform cannot do that" other than failing.
+- **Decision:** every `DllImport`, COM and registry call lives in `src/FileScape.Platform.Windows` (plain `net10.0`,
+  every type `[SupportedOSPlatform("windows")]`); Core holds policy and small seams: `IShellActions` with
+  `ShellCapabilities` (CanOpen, CanReveal, RevealSelectsItem, CanStart, FileManagerName) and `ShellResult.Unsupported`,
+  `ILocationProvider`, `IStandardFolders`, `IThumbnailProvider`, `IImageClipboard`, a `ReadReparseTag` delegate and
+  `ConsoleState`. `PlatformServices` (a record of those, plus terminal and editor discovery as functions) is built once
+  by `PlatformChoice.Create`, called from `AppPlatform.Compose` in `Main._Ready`; the Windows factory is a never-inlined
+  method so composing elsewhere does not load the adapter. Other hosts get `PortableServices`: every capability
+  reported unsupported, nothing throws. The UI consumes the capabilities: unavailable actions are off with a "not
+  available here" reason and an unsupported result is not shown as a failure. `PlatformBoundaryTests` keeps interop
+  out of Core and `app/Scripts` (both known-violation lists empty) and the adapter's name out of the app except the
+  composition. No Linux or macOS adapter is written; `docs/porting.md` is the assessment and the contributor guide.
+- **Preserved:** Windows behaviour, wording and recorded shell commands (`WindowsCommandLine` byte-identical);
+  behaviour baseline identical; the platform-exposed journeys pass.
+- **Alternatives:** one large `IPlatform` object (every consumer depends on everything); OS conditionals at call sites
+  (the scattered state this replaces); a separate Windows plugin assembly excluded from Linux exports (not needed until
+  a port ships).
+- **Revisit if:** a Linux or macOS adapter is written (add its contract tests and the "adapter not loaded" check on
+  that host), or the Godot app is first launched on Linux (section 6 of porting.md lists what is unproven).

@@ -50,6 +50,8 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 
 | Stream | Before | After | What the range contains | Docs-only commits |
 |---|---|---|---|---|
+| C phase 2 — composition, clipboard, console, capabilities (main) | `aa06037` (`review/c-phase2-before`) | `546e297` (`review/c-phase2-after`) | `4075953` composition · `6efca74` clipboard move · `2fad656` console move · `546e297` capabilities in the UI | `9fc3144` (porting.md) |
+| Merges into main | — | — | `f2ab037` (B), `aa06037` (C phase 1: conflict resolution in FileScape.sln, Core.csproj, fs.sh; SkyAudio entry dropped) | — |
 | Baseline (pre-refactor) | `bf802fc` | — | the assignment as received; behaviour baseline captured here | — |
 | A — screenshot/controls polish (main) | `ec2ef57` (`review/a-before`) | `da00928` (`review/a-after`) | camera icon, tooltip, quick controls strip, info-text layer, closing wait; refactor-only: `2a3b763` (FileIcons rasteriser); instrument: `8c48190`, `d944da8`, `a53108e`, `aa46c56` | `5bc3130` (docs + .uid), `47a8328` (integrator) |
 | B — synth integration in FileScape (branch `stream/b-synth`, merged `f2ab037`) | `3ea5e63` (`review/b-synth-before`) | `edd584c` (`review/b-synth-after`) | snapshot `cb7d5a3`, mapping `463bbe6`, tests out `b20ee20`, **switch `e9964cf`** (the refactor), delete Core/Audio `4c52efc`, snapshots `343f205`/`0ef8d19`, update script `638033c` | `6525f2a`, `edd584c` |
@@ -90,12 +92,12 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 ### Milestone C
 | # | Request | Implementation | Evidence | Status |
 |---|---|---|---|---|
-| C1 | Portability audit (shell open/reveal, terminal/editor launch, clipboard, std dirs, volumes/WSL, path identity, links, permissions, hidden/cloud, thumbnails, dialogs/window, build/export/test tooling, external exes) | | | open |
-| C2 | Small service interfaces + composition point + Windows implementations + capability/result semantics | | | open |
-| C3 | Windows behaviour moved behind them; portable code builds/tests without loading Windows APIs | | | open |
-| C4 | Unsupported capabilities reported deliberately | | | open |
-| C5 | Portability assessment + contributor porting guide (matrix, adapters remaining, differences, validation, where to start) | | | open |
-| C6 | Portable projects build/test on Windows and WSL; environments named | | | open |
+| C1 | Portability audit (shell open/reveal, terminal/editor launch, clipboard, std dirs, volumes/WSL, path identity, links, permissions, hidden/cloud, thumbnails, dialogs/window, build/export/test tooling, external exes) | scratchpad audit-platform.md → porting.md sections 2–5 (capability matrix, semantic differences, tooling) | porting.md | demonstrated |
+| C2 | Small service interfaces + composition point + Windows implementations + capability/result semantics | IShellActions+ShellCapabilities+Unsupported, ILocationProvider, IStandardFolders, IThumbnailProvider, IImageClipboard, ReadReparseTag, ConsoleState; PlatformServices/PlatformChoice/AppPlatform; FileScape.Platform.Windows | PlatformChoiceTests, PlatformBoundaryTests; AD-103 | demonstrated |
+| C3 | Windows behaviour moved behind them; portable code builds/tests without loading Windows APIs | phase 1 move `8d68015`; phase 2 `4075953`, `6efca74`, `2fad656` | interop lists empty; baseline identical; 11 platform-exposed journeys pass; console probe both exes | demonstrated on Windows; 'adapter not loaded' shown for PlatformChoice on WSL, app by source scan only |
+| C4 | Unsupported capabilities reported deliberately | UnsupportedShellActions, PortableServices; UI consumption `546e297` | SelectionActionsTests (Windows identical, none → off with reason, synthetic unchanged, file-manager name) | demonstrated in tests; never seen on a non-Windows desktop |
+| C5 | Portability assessment + contributor porting guide (matrix, adapters remaining, differences, validation, where to start) | docs/porting.md (sections 1–9) | — | demonstrated |
+| C6 | Portable projects build/test on Windows and WSL; environments named | fs.sh test / test-wsl | Windows (SDK 10.0.404) and WSL2 Ubuntu 24.04 (SDK 10.0.400): Core suites pass; WSL fast 1014/0 | demonstrated; native Linux desktop and macOS not tested |
 
 ### Delivery
 | # | Request | Status |
@@ -106,6 +108,7 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 | D4 | Final report: checklist with evidence, repo URLs + commits, commands/paths, timings, limitations, decisions for David | open |
 
 ## Log (newest last)
+- 2026-11-30: C phase 1 merged (`aa06037`) and phase 2 done on main (`546e297`); docs AD-103.
 - 2026-11-29: B merged into main (`f2ab037`); golden and baseline identical on both OSes; private repo created and pushed (8bf0dd6).
 - 2026-11-29: A integrated and demonstrated (main `da00928`); B done in its worktree (`edd584c`, synth 0.3.0 `8bf0dd6`), awaiting merge.
 - 2026-11-29: C phase 1 done on `stream/c-platform` (Windows 1284/34, WSL 1286/32, baseline identical, 10 journeys pass); phase 2 waits for A.

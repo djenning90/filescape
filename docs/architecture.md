@@ -162,6 +162,11 @@ FileScape.Core/Planets: PlanetShape (height field shared by mesh and walker), Su
   SphereWalker, PlanetComposer → PlanetComposition (theme, shape, surface, arrival, landmark, overlook + steps,
   launchers, sky bodies + belt, items + piles in groves, decorations, signs, paths, signature)
 FileScape.Core/Movement: JumpModel (shared by Walker and SphereWalker)
+FileScape.Core/Platform: PlatformServices (the OS services, composed once by AppPlatform in Main._Ready), PlatformChoice,
+  PortableServices, ILocationProvider, IStandardFolders, IThumbnailProvider, ConsoleState; Core/Shell: IShellActions +
+  ShellCapabilities (AD-103, docs/porting.md)
+src/FileScape.Platform.Windows: every DllImport / COM / registry call (shell, thumbnails, known folders, locations,
+  reparse tags, image clipboard, console); Windows-only types, never named by the app outside AppPlatform
 FileScape.Core/Music: WorldMusic (FileScape's mapping into the synth: PlanetTheme → KeyPalette, WorldCharacter →
   MusicPlace, IdentityOf, GameMinimumDwell 3.5 s) and MusicActivity
 external/filescape-synth: vendored FileScape Synth 0.3.0 (upstream djenning90/filescape-synth 8bf0dd6, read-only,

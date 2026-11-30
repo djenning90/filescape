@@ -1,6 +1,6 @@
 # Porting FileScape: portability assessment and contributor guide
 
-Status (2026-11-29, Milestone C phase 1, branch `stream/c-platform`). FileScape is a Windows application today. This
+Status (2026-11-29, Milestone C phases 1 and 2, on main). FileScape is a Windows application today. This
 guide says where its operating-system boundary is, what has been moved behind it, what each platform can do now, and
 what a contributor writes to bring FileScape to Linux or macOS. **No Linux or macOS desktop port exists or is claimed.**
 The portable projects build and pass their tests on Linux (WSL2, Ubuntu 24.04); the Godot app has never been launched
