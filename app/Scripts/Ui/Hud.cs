@@ -213,6 +213,11 @@ public partial class Hud : CanvasLayer
         BuildGateChip();
     }
 
+    /// <summary>The source badge's narrowest width, viewport units: room for "LIVE · C…" (the full source is its tooltip).
+    /// Was 90 until the camera button joined the bar; 70 keeps the bar inside a 1600 × 900 window at UI 1.25 with
+    /// "Sound off" shown (planets-sound's top-bar check, 2026-11-30).</summary>
+    private const float SourceBadgeMinUnits = 70f;
+
     private void BuildTopBar()
     {
         _topBar = new PanelContainer();
@@ -277,7 +282,7 @@ public partial class Hud : CanvasLayer
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _sourcePanel = new PanelContainer();
         // The badge may be cut short (full text in its tooltip) so the top bar never grows past the window at 125 % UI scale.
-        _sourceBadge = new Label { Text = "No data", VerticalAlignment = VerticalAlignment.Center, ClipText = true, CustomMinimumSize = new Vector2(90, 0), TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
+        _sourceBadge = new Label { Text = "No data", VerticalAlignment = VerticalAlignment.Center, ClipText = true, CustomMinimumSize = new Vector2(SourceBadgeMinUnits, 0), TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
         _sourceBadge.AddThemeFontSizeOverride("font_size", 14);
         _sourcePanel.AddChild(_sourceBadge);
         row.AddChild(_sourcePanel);
