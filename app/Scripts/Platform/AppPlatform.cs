@@ -14,6 +14,7 @@ namespace FileScape.App;
 /// (<c>--test-shell=record</c>), before anything else can ask; reading it earlier is a programming error and throws.
 /// </para>
 /// <para>
+/// It also reaches the adapter's console probe for <see cref="ConsoleLaunch"/>, which runs before the services exist.
 /// Preserve: <see cref="Compose"/> names the Windows adapter only inside <see cref="WindowsServices"/>, a separate method
 /// that is never inlined and is called only on Windows, so composing on another OS never makes the JIT resolve an adapter
 /// token (a method group or a direct call in Compose's own body would load the assembly when Compose is compiled).
@@ -35,7 +36,19 @@ public static class AppPlatform
     public static PlatformServices Compose(bool recordShell, bool detachLaunches) =>
         PlatformChoice.Create(PlatformChoice.CurrentHost, recordShell, detachLaunches, OperatingSystem.IsWindows() ? WindowsServices : null);
 
-    /// <summary>The Windows adapter's services; the only method here whose body names an adapter type (see Preserve).</summary>
+    /// <summary>How this process was started (ConsoleLaunch.Detect, before the services exist: they need its job state).
+    /// Windows only; it names the adapter, so like <see cref="WindowsServices"/> it is never inlined.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static ConsoleState ProbeConsole() => OperatingSystem.IsWindows() ? WindowsConsole.Probe() : throw new PlatformNotSupportedException();
+
+    /// <summary>Lets go of the console (ConsoleLaunch.Detect). Windows only; never inlined (see <see cref="ProbeConsole"/>).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static void ReleaseConsole()
+    {
+        if (OperatingSystem.IsWindows()) WindowsConsole.Release();
+    }
+
+    /// <summary>The Windows adapter's services; with the console's two above, the only methods here whose bodies name an adapter type (see Preserve).</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static PlatformServices WindowsServices() => OperatingSystem.IsWindows() ? WindowsPlatform.Create() : throw new PlatformNotSupportedException();
 }
