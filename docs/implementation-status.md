@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-11-29, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
+Last updated: 2026-11-29, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before it, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
 
 Publication preparation update (2026-11-25): the normal checkout now tracks the cleaned public GitHub
 history. Candidate `e07392560983` is freshly exported and packaged with MIT, third-party notices, and .NET 10.0.15;
@@ -16,6 +16,27 @@ The [screenshot brief](briefs/screenshot-capture.md) is implemented: see "Screen
 Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.
+
+## Compound assignment (2026-11-29)
+
+The [brief](briefs/synth-platform-extraction.md); the living checklist with evidence, review ranges (before/after
+commits for each refactor) and decisions is [its checklist](briefs/synth-platform-extraction-checklist.md).
+
+**Milestone A: screenshot and controls polish (demonstrated).** Commits `ec2ef57..da00928` on main.
+- A drawn camera icon (SVG through the FileIcons rasteriser) on the toolbar button; opaque tooltips at 16 px.
+- The quick controls strip can be brought back from Help (Show / Hide quick controls) and dismissed with its ×; per view
+  text (Planets, Places, maps, the overview's own); hidden at the telescope; the Planets prompt box, the overview's status
+  line and the discovery chip rise above it.
+- Clean captures hide floating informational 3D text (grove names and counts, floating plaques); physical signs stay.
+- Closing during a burst: a visible, bounded wait that keeps every accepted capture (AD-101 amendment, SHOT-12).
+- Real-input evidence (`%LOCALAPPDATA%\FileScape\evidence\2026-11-29-compound\A\`): the default destination
+  (MyPictures\FileScape\Screenshots, 7/0), the real Show in folder from the feedback and from Settings (new Explorer
+  window, file selected, Unicode folder, 9/0), the clipboard cleanup with owned data read back (12/0), 4K close during a
+  burst (6/0). Journeys: planets-screenshot 164/0 (District included), planets-dialog-keys 139/0, planets-text 77/0.
+- **Open:** in the running app, Close now, a second close, the timeout and stall paths (Core only); the strip wraps
+  to two lines at 1600 × 900 with the inspector open (it no longer covers anything); the screenshot toast briefly
+  covers the end of the overview's status line; the landmark plaque in Places is treated as informational (hidden)
+  pending DJ's view.
 
 ## Screenshot capture (2026-11-29)
 

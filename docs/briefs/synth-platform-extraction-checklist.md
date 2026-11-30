@@ -51,6 +51,7 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 | Stream | Before | After | What the range contains | Docs-only commits |
 |---|---|---|---|---|
 | Baseline (pre-refactor) | `bf802fc` | — | the assignment as received; behaviour baseline captured here | — |
+| A — screenshot/controls polish (main) | `ec2ef57` (`review/a-before`) | `da00928` (`review/a-after`) | camera icon, tooltip, quick controls strip, info-text layer, closing wait; refactor-only: `2a3b763` (FileIcons rasteriser); instrument: `8c48190`, `d944da8`, `a53108e`, `aa46c56` | `5bc3130` (docs + .uid), `47a8328` (integrator) |
 | C phase 1 — platform layer (branch `stream/c-platform`) | `d5968f3` (`review/c-phase1-before`) | `1015f0d` (`review/c-phase1-after`) | FileScape.Platform.Windows (moved interop, unchanged bodies), seams, PlatformServices/PlatformChoice, AppPlatform, boundary test; per-slice: `f87d335` test · `8d68015` move · `02589af` seams · `2790b0f` composition · `65eb7bc` call sites · `9ce1cdb` CA1416 · review fixes `45788ac`..`2540a9b` | `9bc66e1`, `1015f0d` (docs/porting.md) |
 
 ## Checklist
@@ -58,15 +59,15 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 ### Milestone A
 | # | Request | Implementation | Evidence | Status |
 |---|---|---|---|---|
-| A1 | Recognizable, appropriately sized camera icon; legible tooltip | | | open |
-| A2 | Compact controls strip restorable on demand via a discoverable Help action, dismissible; consistent across views; input ownership; hidden in captures | | | open |
-| A3 | Floating informational labels (grove names/counts) hidden in clean captures; scenery and physical signs kept; policy explained | | | open |
-| A4 | 4K four-capture burst vs 2 s drain resolved; accepted captures survive close-during-burst; bounded, truthful | | | open |
-| A5 | Real-run default destination (OS Pictures) | | | open |
-| A6 | Actual Show in folder (real Explorer) | | | open |
-| A7 | District capture | | | open |
-| A8 | Revised clipboard cleanup demonstrated with owned test data, prior contents restored, nothing logged | | | open |
-| A9 | Screenshot checklist updated with new evidence and limits | | | open |
+| A1 | Recognizable, appropriately sized camera icon; legible tooltip | SVG camera via the FileIcons rasteriser (`2a3b763`, `d29cf15`), 20 units on the button; TooltipPanel style, opaque, 16 px (`a785d92`) | planets-screenshot shot 04 (1600×900, UI 1.0) looked at; toolbar fits at UI 1.0 and 1.25 | demonstrated (visual judgement is DJ's) |
+| A2 | Compact controls strip restorable on demand via a discoverable Help action, dismissible; consistent across views; input ownership; hidden in captures | Help's Show/Hide quick controls + × (`09b929d`); Places names F12, hidden at the telescope (`2eae755`); prompt box, overview status and discovery chip above it (`da00928`); Esc not taken | planets-screenshot 164/0 (Help → strip, Esc leaves it, capture region 0.0 vs 131.3, overview text, no overlap checks, Hide) | demonstrated; wraps to 2 lines with the inspector open at 1600×900 |
+| A3 | Floating informational labels (grove names/counts) hidden in clean captures; scenery and physical signs kept; policy explained | Info-text render layer culled during capture (`dd56835`); AD-101 amendment states the policy | grove label region 0.0 vs 9.3; Places capture keeps the gate plates, drops floating plaques (looked at) | demonstrated; landmark plaque classed informational (decision for DJ) |
+| A4 | 4K four-capture burst vs 2 s drain resolved; accepted captures survive close-during-burst; bounded, truthful | Visible bounded closing wait, Close now, Fastest + parallel encode while closing, ledger counts (`1e20b50`, `2e513ff`, `3744223`, `06b45da`, `62799af`) | real input 3840×2160 (`-ShotCheck close-burst` 6/0): overlay at 285 ms, exit 3595 ms, 4/4 saved; planets-screenshot same-frame close 4/4 | demonstrated; Close now / timeout / stall in Core only |
+| A5 | Real-run default destination (OS Pictures) | (existing policy) | `-ShotCheck default` 7/0: a person's launch saved to MyPictures\FileScape\Screenshots, hash-checked, deleted | demonstrated |
+| A6 | Actual Show in folder (real Explorer) | probe hook `a53108e` | `-ShotCheck reveal` 9/0: feedback and Settings buttons each opened a new Explorer window (file selected), Unicode folder, closed by the probe | demonstrated |
+| A7 | District capture | — | planets-screenshot: cull mask 0, 3 markers hidden, toolbar region 0.0 vs 26.3 | demonstrated |
+| A8 | Revised clipboard cleanup demonstrated with owned test data, prior contents restored, nothing logged | read-back retry (`aa46c56`) | `-ShotCheck clipboard` 12/0: fixture restored and read back equal; a later marker left as is; only booleans/lengths logged | demonstrated |
+| A9 | Screenshot checklist updated with new evidence and limits | requirements SHOT-12, AD-101 amendment, implementation-status | this commit | demonstrated |
 
 ### Milestone B
 | # | Request | Implementation | Evidence | Status |
@@ -102,6 +103,7 @@ used because the brief excludes publishing tags). In Rider: Git → Log, select 
 | D4 | Final report: checklist with evidence, repo URLs + commits, commands/paths, timings, limitations, decisions for David | open |
 
 ## Log (newest last)
+- 2026-11-29: A integrated and demonstrated (main `da00928`); B done in its worktree (`edd584c`, synth 0.3.0 `8bf0dd6`), awaiting merge.
 - 2026-11-29: C phase 1 done on `stream/c-platform` (Windows 1284/34, WSL 1286/32, baseline identical, 10 journeys pass); phase 2 waits for A.
 - 2026-11-29: audits done (`scratchpad p8/audit-*.md`); A on main and B in `../filescape-wt-synth` running; C phase 1 started in `../filescape-wt-platform`.
 - 2026-11-29: assignment read; GitHub credential has repo scope; `djenning90/filescape-synth` is free (404).

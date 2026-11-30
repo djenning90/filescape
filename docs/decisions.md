@@ -2581,3 +2581,14 @@ as FileScape while naming remains open.
   (not referenced by FileScape); a thread pool (no FIFO, no single STA).
 - **Revisit if:** another platform ships (the clipboard is Windows-only), or 4K bursts need to drain faster
   (`PngEncoder.Level`).
+- **Amendment (2026-11-29, Milestone A of the [compound brief](briefs/synth-platform-extraction.md)):** closing no
+  longer drains for a fixed 2 s. A close with captures pending shows "Saving N screenshots…" with **Close now** on its
+  own top canvas layer (100) and waits, frame-driven, while saves make progress (at most 10 s; a stall ends it sooner),
+  then exits by itself; no shortcut acts meanwhile. Accepted requests still waiting for their frame are taken during the
+  wait before the worker begins closing. While closing the PNG encoder uses Fastest compression and encodes in parallel,
+  and only the newest picture is copied to the clipboard. The closing counts come from the main-thread ledger
+  (`ClosingTally`), not the worker's `Pending`; the exit log reports at most one save in progress after cancelling the
+  rest (`ScreenshotWorker.SaveInProgress`). Demonstrated at 3840×2160 with real input: 4 F12 then a close, exit 3.6 s,
+  4 of 4 saved. Predelete (the OS ending the process) keeps the bounded 2 s drain.
+  Clean captures also hide floating informational 3D text (grove names and counts, Places' floating plaques) on a
+  render layer the capture culls; physical signs (Places' gate plates, the overlook) stay as scenery.
