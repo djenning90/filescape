@@ -1859,10 +1859,16 @@ public partial class Main : Node3D
     {
         LastShellMessage = r.Message;
         LastShellResult = r;
-        GD.Print($"[shell] succeeded={r.Succeeded} mock={r.WasMock} {r.Message}");
+        GD.Print($"[shell] succeeded={r.Succeeded} mock={r.WasMock}{(r.Unsupported ? " unsupported" : "")} {r.Message}");
+        // C4 (Milestone C): an action this platform has no adapter for is "not available here", in a neutral colour, not
+        // a red failure; it stays as long as a failure, since its reason is a sentence to read.
         var failed = !r.Succeeded && !r.WasMock;
-        _hud.Toast(r.Message, r.WasMock ? new Color(1f, 0.85f, 0.45f) : r.Succeeded ? new Color(0.6f, 1f, 0.7f) : new Color(1f, 0.5f, 0.45f), failed ? ShellFailureToastSeconds : 6);
+        var color = r.WasMock ? new Color(1f, 0.85f, 0.45f) : r.Succeeded ? new Color(0.6f, 1f, 0.7f) : r.Unsupported ? UnsupportedToastColor : new Color(1f, 0.5f, 0.45f);
+        _hud.Toast(r.Unsupported ? "Not available here. " + r.Message : r.Message, color, failed ? ShellFailureToastSeconds : 6);
     }
+
+    /// <summary>The toast colour for an action this platform cannot do (C4): a quiet blue-grey, not the failure red.</summary>
+    private static readonly Color UnsupportedToastColor = new(0.75f, 0.82f, 0.95f);
 
     /// <summary>A refused open or reveal stays on screen this long, seconds (its reason is a sentence to read).</summary>
     private const double ShellFailureToastSeconds = 10;

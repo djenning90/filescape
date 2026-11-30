@@ -1,3 +1,4 @@
+using FileScape.Core.Shell;
 using FileScape.Core.Model;
 
 namespace FileScape.Core.Interaction;
@@ -140,6 +141,28 @@ public static class SelectionActions
             LinuxSpecial = (f & NodeFlags.LinuxSpecial) != 0,
         };
     }
+
+    /// <summary>
+    /// The card's actions as <see cref="For(CardView, CardTargetInfo)"/> gives them, then fitted to what this platform's
+    /// shell can do (Milestone C, docs/porting.md): on live data an Open or Show in folder the shell cannot do is off and
+    /// says so, and the tooltips name the platform's file manager (<see cref="ShellCapabilities.FileManagerName"/>).
+    /// Synthetic data keeps its actions (the mock shell only records). Preserve: with
+    /// <see cref="ShellCapabilities.Windows"/> the result equals <see cref="For(CardView, CardTargetInfo)"/>'s exactly.
+    /// </summary>
+    public static CardActions For(CardView view, CardTargetInfo t, ShellCapabilities shell)
+    {
+        var a = For(view, t);
+        if (!t.Live) return a;
+        var name = shell.FileManagerName;
+        CardAction Named(CardAction x) => name == ShellCapabilities.Windows.FileManagerName ? x : x with { Tooltip = x.Tooltip.Replace(ShellCapabilities.Windows.FileManagerName, name, StringComparison.Ordinal) };
+        var open = shell.CanOpen ? Named(a.Open) : Off(a.Open.Label, NotHere(shell, "open files or folders"));
+        var reveal = shell.CanReveal ? Named(a.Reveal) : Off(a.Reveal.Label, NotHere(shell, "show an item in its folder"));
+        return a with { Open = open, Reveal = reveal };
+    }
+
+    /// <summary>Why an action the platform's shell cannot do is off (C4: reported deliberately, not as a failure).</summary>
+    private static string NotHere(ShellCapabilities shell, string what) =>
+        $"not available here: FileScape cannot {what} on this system yet (no shell adapter; see docs/porting.md).";
 
     public static CardActions For(CardView view, CardTargetInfo t)
     {

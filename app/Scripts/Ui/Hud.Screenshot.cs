@@ -67,6 +67,24 @@ public partial class Hud
 
     /// <summary>The feedback panel's rectangle and its Show in folder button's (viewport units; probes click it, and check no feedback pixels reach a file).</summary>
     public Rect2 CaptureFeedbackRect => _captureFeedback.GetGlobalRect();
+    /// <summary>
+    /// What the screenshot shell can do (Milestone C, C4; Main.SetupScreenshots): the feedback's Show in folder needs
+    /// <see cref="FileScape.Core.Shell.ShellCapabilities.CanReveal"/> and Settings' Show folder
+    /// <see cref="FileScape.Core.Shell.ShellCapabilities.CanOpen"/>; without them they are off and say why, and the
+    /// tooltips name the platform's file manager. Windows (all true, "File Explorer"): exactly as before.
+    /// </summary>
+    public void SetScreenshotShell(FileScape.Core.Shell.ShellCapabilities shell)
+    {
+        var name = shell.FileManagerName;
+        const string notHere = "Not available here: FileScape cannot open a file manager on this system yet (no shell adapter).";
+        _captureReveal.Disabled = !shell.CanReveal;
+        _captureReveal.TooltipText = shell.CanReveal
+            ? (shell.RevealSelectsItem ? $"Open the folder in {name} with this picture selected." : $"Open the folder in {name}.")
+            : notHere;
+        _screenshotShowFolder.Disabled = !shell.CanOpen;
+        _screenshotShowFolder.TooltipText = shell.CanOpen ? $"Open the screenshot folder in {name}." : notHere;
+    }
+
     public Rect2 CaptureRevealRect => _captureReveal.GetGlobalRect();
     public bool CaptureRevealVisible => _captureFeedback.Visible && _captureReveal.Visible;
 

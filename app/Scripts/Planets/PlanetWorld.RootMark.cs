@@ -19,6 +19,10 @@ public interface IDeveloperSession
     /// <summary>Windows Terminal's path when it is installed, else null (looked up once).</summary>
     string? WindowsTerminal { get; }
 
+    /// <summary>What the session's shell can do (Milestone C): the terminal needs <see cref="ShellCapabilities.CanStart"/>,
+    /// the file manager <see cref="ShellCapabilities.CanOpen"/>.</summary>
+    ShellCapabilities Shell { get; }
+
     /// <summary>Folders Windows names (path → Home, Desktop, Documents, Downloads…); empty for synthetic data.</summary>
     IReadOnlyDictionary<string, string> KnownFolders { get; }
 
@@ -210,7 +214,11 @@ public partial class PlanetWorld
 
         // Each action says what it does under its name (PLANET-57: "the panel can then show what each action does").
         _rootQuick.Clear();
-        if (_s.IsLive && dev != null && TerminalLaunch.For(path, dev.WindowsTerminal) is { } term)
+        if (_s.IsLive && dev != null && !dev.Shell.CanStart)
+        {
+            AddRootNote("Not available here: FileScape cannot start a terminal on this system yet (no shell adapter).");
+        }
+        else if (_s.IsLive && dev != null && TerminalLaunch.For(path, dev.WindowsTerminal) is { } term)
         {
             var where = term.Program == TerminalLaunch.WslExe ? $"{Distro(path)}'s shell" : term.Program.EndsWith("wt.exe", StringComparison.OrdinalIgnoreCase) ? "Windows Terminal" : "PowerShell";
             _rootQuick.Add(_rootActions.Count);
@@ -221,7 +229,7 @@ public partial class PlanetWorld
             AddRootNote("No terminal for sample data: open a real folder (Ctrl+O) to start one here.");
         }
 
-        if (_s.IsLive && dev != null)
+        if (_s.IsLive && dev != null && dev.Shell.CanOpen)
         {
             _rootQuick.Add(_rootActions.Count);
             AddRootAction(ExplorerLabel, $"Opens File Explorer at {path} (a new window)", path, () => dev.ShowInExplorer(path)); // Windows' form, as Explorer shows it

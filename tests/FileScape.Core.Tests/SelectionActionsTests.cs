@@ -1,4 +1,5 @@
 using FileScape.Core.Interaction;
+using FileScape.Core.Shell;
 using FluentAssertions;
 using Xunit;
 
@@ -73,5 +74,58 @@ public class SelectionActionsTests
         SelectionActions.For(CardView.PlanetSurface, T(CardTarget.File)).Reveal.Enabled.Should().BeTrue();
         SelectionActions.For(CardView.Map, T(CardTarget.Folder, top: true)).Parent.Should().Be(new CardAction(false, "Parent (Esc)", "Unavailable: Item is the top: nothing contains it."));
         SelectionActions.For(CardView.PlanetSurface, T(CardTarget.LocationRoot)).Parent.Enabled.Should().BeTrue("a drive's parent is the hub");
+    }
+
+    // Milestone C (C4): the card fitted to the platform's shell.
+
+    [Fact]
+    public void With_windows_capabilities_the_card_is_exactly_as_before()
+    {
+        foreach (var view in Views)
+        foreach (var kind in Kinds)
+        foreach (var live in new[] { true, false })
+        {
+            SelectionActions.For(view, T(kind, live), ShellCapabilities.Windows).Should().Be(SelectionActions.For(view, T(kind, live)));
+        }
+    }
+
+    [Fact]
+    public void Without_a_shell_adapter_open_and_show_in_folder_are_off_on_live_data_and_say_why()
+    {
+        foreach (var view in Views)
+        foreach (var kind in Kinds)
+        {
+            var a = SelectionActions.For(view, T(kind), ShellCapabilities.None);
+            var plain = SelectionActions.For(view, T(kind));
+            foreach (var (act, was) in new[] { (a.Open, plain.Open), (a.Reveal, plain.Reveal) })
+            {
+                act.Enabled.Should().BeFalse();
+                act.Label.Should().Be(was.Label);
+                act.Tooltip.Should().StartWith(SelectionActions.Unavailable + "not available here");
+            }
+
+            (a.Parent, a.Fly, a.Copy).Should().Be((plain.Parent, plain.Fly, plain.Copy));
+        }
+    }
+
+    [Fact]
+    public void Synthetic_data_keeps_its_actions_whatever_the_shell()
+    {
+        foreach (var view in Views)
+        foreach (var kind in Kinds)
+        {
+            SelectionActions.For(view, T(kind, live: false), ShellCapabilities.None).Should().Be(SelectionActions.For(view, T(kind, live: false)));
+        }
+    }
+
+    [Fact]
+    public void Tooltips_name_the_platforms_file_manager()
+    {
+        var files = new ShellCapabilities(true, true, true, true, "Files");
+        var a = SelectionActions.For(CardView.PlanetSurface, T(CardTarget.Folder), files);
+        var plain = SelectionActions.For(CardView.PlanetSurface, T(CardTarget.Folder));
+        plain.Open.Tooltip.Should().Contain("File Explorer", "the Windows text names it");
+        a.Open.Tooltip.Should().Be(plain.Open.Tooltip.Replace("File Explorer", "Files"));
+        a.Reveal.Tooltip.Should().NotContain("File Explorer");
     }
 }

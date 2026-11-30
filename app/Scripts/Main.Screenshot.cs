@@ -170,6 +170,7 @@ public partial class Main
         // Its own, wider record rule (any --automate run records too); the recorder reports the OS shell's capabilities.
         var osShell = AppPlatform.Services.OsShell(ConsoleLaunch.InJob); // outside the console's job: PLANET-89
         _shotShell = record ? new RecordingShellActions(osShell.Capabilities) : osShell;
+        _hud.SetScreenshotShell(_shotShell.Capabilities);
         _shotPreDraw = OnShotPreDraw;
         _shotPostDraw = OnShotPostDraw;
         _hud.ScreenshotRequested += () => RequestScreenshot("button");

@@ -31,6 +31,8 @@ public partial class Main : IDeveloperSession
 
     IReadOnlyDictionary<string, string> IDeveloperSession.KnownFolders => _tree?.Source.IsLive == true ? KnownFolders() : new Dictionary<string, string>();
 
+    ShellCapabilities IDeveloperSession.Shell => _shell.Capabilities;
+
     bool IDeveloperSession.StartTerminal(TerminalCommand command)
     {
         var r = _shell.Start(command.Program, command.Args);

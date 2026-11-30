@@ -52,7 +52,7 @@ public partial class Main
     }
 
     /// <summary>The card's actions for this node, now (also what a key checks before it acts).</summary>
-    private CardActions CardActionsFor(FsNode node) => SelectionActions.For(CurrentCardView, CardTargetFor(node));
+    private CardActions CardActionsFor(FsNode node) => SelectionActions.For(CurrentCardView, CardTargetFor(node), _shell.Capabilities);
 
     /// <summary>Applies the card's actions for the selection (UpdateInspector, and when the overview opens or closes).</summary>
     private void ApplyCardActions(FsNode node) => _hud.SetCardActions(CardActionsFor(node));
