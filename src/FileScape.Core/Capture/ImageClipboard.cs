@@ -9,7 +9,7 @@ public readonly record struct ClipboardResult(bool Copied, string? Error);
 /// <summary>
 /// Puts a screenshot on the clipboard as a real picture (SHOT-05, SHOT-13, AD-101). Called only on the screenshot
 /// worker's thread (STA on Windows), one picture at a time in capture order, so the clipboard ends with the latest
-/// successful capture. The implementation is chosen once by the app: <see cref="WindowsImageClipboard"/> for a person's
+/// successful capture. The implementation is chosen once by the app: the platform's (Windows: <c>FileScape.Platform.Windows.WindowsImageClipboard</c>, through PlatformServices) for a person's
 /// session, <see cref="RecordingImageClipboard"/> under <c>--test-shell=record</c> (a probe never touches the person's
 /// clipboard), <see cref="UnsupportedImageClipboard"/> elsewhere.
 /// Preserve: an implementation never throws for an ordinary failure (busy, refused): it returns the reason.

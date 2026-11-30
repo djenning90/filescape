@@ -19,6 +19,7 @@ public static class WindowsPlatform
         Locations = new WindowsLocations(),
         Folders = new WindowsStandardFolders(),
         Thumbnails = new WindowsThumbnails(),
+        ImageClipboard = new WindowsImageClipboard(),
         ReadReparseTag = WindowsReparse.ReadTag,
         FindWindowsTerminal = WindowsDeveloperTools.FindWindowsTerminal,
         FindVsCode = WindowsDeveloperTools.FindVsCode,

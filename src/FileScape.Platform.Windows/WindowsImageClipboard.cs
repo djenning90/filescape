@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
-namespace FileScape.Core.Capture;
+using FileScape.Core.Capture;
+
+namespace FileScape.Platform.Windows;
 
 /// <summary>
 /// The Windows clipboard for screenshots (SHOT-05, AD-101), through user32/kernel32 directly: Godot 4.7.2 can only put

@@ -28,7 +28,6 @@ public class PlatformBoundaryTests
     /// </summary>
     private static readonly Dictionary<string, string> KnownSourceViolations = new(StringComparer.Ordinal)
     {
-        ["src/FileScape.Core/Capture/WindowsImageClipboard.cs"] = "Milestone A owns Capture; moves to FileScape.Platform.Windows in Milestone C phase 2",
         ["app/Scripts/ConsoleLaunch.cs"] = "console/job detection at start-up, called from Main.cs (Milestone A's while phase 1 runs); moves in phase 2",
         // The MMCSS audio-thread priority (avrt/winmm) left app/Scripts with the synth (Milestone B): it is in the vendored
         // adapter external/filescape-synth/godot/SynthPlayer.cs, guarded by OperatingSystem.IsWindows(), and upstream's to port.
@@ -37,7 +36,6 @@ public class PlatformBoundaryTests
     /// <summary>Core types (top-level, full name) still allowed to declare P/Invoke methods or COM interfaces, and why.</summary>
     private static readonly Dictionary<string, string> KnownCoreInteropTypes = new(StringComparer.Ordinal)
     {
-        ["FileScape.Core.Capture.WindowsImageClipboard"] = "Milestone A owns Capture; moves in Milestone C phase 2",
     };
 
     /// <summary>
@@ -190,7 +188,7 @@ public class PlatformBoundaryTests
 
     /// <summary>A use of the Windows adapter in code: its namespace or one of its public types.</summary>
     private static readonly Regex AdapterName = new(
-        @"\bFileScape\.Platform\.Windows\b|\b(?:WindowsShellActions|DesktopShell|ShellThumbnails|WindowsReparse|WindowsLocations|WindowsKnownFolders|WindowsDeveloperTools|WindowsStandardFolders|WindowsThumbnails|WindowsPlatform)\b",
+        @"\bFileScape\.Platform\.Windows\b|\b(?:WindowsShellActions|DesktopShell|ShellThumbnails|WindowsReparse|WindowsLocations|WindowsKnownFolders|WindowsDeveloperTools|WindowsStandardFolders|WindowsThumbnails|WindowsPlatform|WindowsImageClipboard)\b",
         RegexOptions.Compiled);
 
     [Fact]

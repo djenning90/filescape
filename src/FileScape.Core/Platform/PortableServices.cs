@@ -1,3 +1,4 @@
+using FileScape.Core.Capture;
 using FileScape.Core.Scanning;
 using FileScape.Core.Shell;
 
@@ -34,6 +35,7 @@ public static class PortableServices
             Locations = PosixLocations.Instance,
             Folders = NoStandardFolders.Instance,
             Thumbnails = new NoThumbnails(name),
+            ImageClipboard = new UnsupportedImageClipboard(),
             ReadReparseTag = null,
             FindWindowsTerminal = static () => null,
             FindVsCode = static () => null,

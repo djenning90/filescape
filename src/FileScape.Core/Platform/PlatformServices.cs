@@ -1,3 +1,4 @@
+using FileScape.Core.Capture;
 using FileScape.Core.Scanning;
 using FileScape.Core.Shell;
 
@@ -48,6 +49,11 @@ public sealed record PlatformServices
 
     /// <summary>System thumbnails (<see cref="IThumbnailProvider"/>).</summary>
     public required IThumbnailProvider Thumbnails { get; init; }
+
+    /// <summary>The person's clipboard for a screenshot's picture (SHOT-06): Windows' "PNG" + CF_DIB, or
+    /// <see cref="UnsupportedImageClipboard"/> where FileScape has no adapter (the capture is still saved). Probes and
+    /// automated runs use <see cref="RecordingImageClipboard"/> instead (Main.SetupScreenshots).</summary>
+    public required IImageClipboard ImageClipboard { get; init; }
 
     /// <summary>The reparse-tag reader for the scanner (<c>WorldExplorer.Options.ReadReparseTag</c>); null on POSIX hosts.</summary>
     public Func<string, uint?>? ReadReparseTag { get; init; }
