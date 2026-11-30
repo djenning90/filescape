@@ -18,8 +18,8 @@ app/ (Godot 4.7 .NET)                                     FileScape.Core (net10.
 │   take OS services from AppPlatform.Services  │──uses──│ Locations (path rules), Reparse.Classify,       │
 │ app/Scripts/Platform/AppPlatform.cs           │        │ TerminalLaunch / EditorLaunch (pure builders),  │
 │   the one composition point                   │        │ ShellVerbs, ShellErrors, WindowsCommandLine     │
-│ ConsoleLaunch (Windows start-up, phase 2)     │        │ seams: IShellActions (+ShellCapabilities),      │
-│ SkyAudio MMCSS (Windows, Milestone B)         │        │   ILocationProvider, IStandardFolders,          │
+│ ConsoleLaunch (facade; adapter WindowsConsole)│        │ seams: IShellActions (+ShellCapabilities),      │
+│ SkyAudio : SynthPlayer (vendored adapter)     │        │   ILocationProvider, IStandardFolders,          │
 └──────────────┬────────────────────────────────┘        │   IThumbnailProvider, IImageClipboard,          │
                │ Windows only                             │   ReadReparseTag delegate, PlatformServices,    │
                ▼                                          │   PlatformChoice, PortableServices              │
@@ -31,7 +31,7 @@ app/ (Godot 4.7 .NET)                                     FileScape.Core (net10.
 ```
 
 - **Core** holds product policy and the small interfaces the OS sits behind. It contains no `DllImport`, `ComImport`
-  or registry call except `Capture/WindowsImageClipboard.cs` (Milestone A's file; it moves in phase 2). What keeps
+  or registry call (since phase 2 the known-violation lists for Core and `app/Scripts` are empty). What keeps
   interop out is `PlatformBoundaryTests`. The platform analyzer (CA1416, an error under `TreatWarningsAsErrors`) checks
   Core against Linux, macOS and Windows by the SDK's defaults, so an *unguarded* Windows-only call fails the build; a
   guarded one (`if (!OperatingSystem.IsWindows()) return …`) passes it, so CA1416 alone does not keep Windows APIs out.
@@ -42,10 +42,13 @@ app/ (Godot 4.7 .NET)                                     FileScape.Core (net10.
   in and called only on Windows; `AppPlatform` passes a separate, never-inlined method (`WindowsServices`) whose body
   alone names the adapter, so composing on Linux does not load the adapter assembly. `PlatformChoiceTests` proves this
   for `PlatformChoice`, `PortableServices` and that factory shape on WSL; it does not load the app.
-  **Phase 1 caveat:** the app as a whole still loads the adapter on Linux. `Main.StartScan` and `Main.SetupScreenshots`
-  (Milestone A's files during phase 1) construct `WindowsShellActions` on every OS (`app/Scripts/Platform/PhaseOneAliases.cs`),
-  so the live shell on Linux is the Windows one answering "… requires Windows." Only after the phase 2 edits (section 9)
-  is "the adapter is never loaded on Linux" true of the app.
+  `Main._Ready` composes `AppPlatform.Services` once, right after `ConsoleLaunch.Detect()` and the command line; every
+  shell, the image clipboard, locations, folders, thumbnails and the reparse reader come from it. `ConsoleLaunch`
+  reaches the adapter's console probe through two more never-inlined `AppPlatform` methods (it runs before the services
+  exist). By construction the app no longer names the adapter outside `AppPlatform.cs` (source scan), so nothing on
+  Linux should load it; that has not been observed on a Linux desktop (section 6).
+  The synth's Godot adapter (`external/filescape-synth/godot/SynthPlayer.cs`, Milestone B) raises its audio thread's
+  priority through MMCSS (`avrt`/`winmm`) behind `OperatingSystem.IsWindows()`; it is the synth project's to port.
 - **Engine-provided services** stay with Godot: windows and DPI, input, rendering, audio output, the text clipboard
   (`DisplayServer.ClipboardSet`), native file dialogs (`DisplayServer.FileDialogShow` with a Godot `FileDialog`
   fallback), `OS.GetUserDataDir()`. They are portable as far as Godot is; none is validated on Linux for FileScape.
@@ -73,9 +76,9 @@ composition names the adapter in the app; Windows executables named in Core or a
 | What a reparse entry is | Policy | `Reparse.Classify` (Core): a null tag means a POSIX link |
 | Known folders, picture libraries | OS | `WindowsStandardFolders` (`IStandardFolders`) |
 | Thumbnails | OS | `WindowsThumbnails` over `ShellThumbnails` (`IThumbnailProvider`) |
-| Image clipboard | OS | `IImageClipboard`: `WindowsImageClipboard` (Core/Capture until phase 2), `UnsupportedImageClipboard` |
-| Console wrapper and job object | OS (start-up) | `app/Scripts/ConsoleLaunch.cs` (phase 2 moves it) |
-| Audio thread priority (MMCSS, timer resolution) | OS | `app/Scripts/Planets/SkyAudio.cs` (Milestone B owns it) |
+| Image clipboard | OS | `IImageClipboard` (`PlatformServices.ImageClipboard`): `WindowsImageClipboard` (adapter), `UnsupportedImageClipboard` |
+| Console wrapper and job object | OS (start-up) | `ConsoleLaunch` (app facade) → `WindowsConsole` (adapter), `ConsoleState` (Core) |
+| Audio thread priority (MMCSS, timer resolution) | OS | the synth's `SynthPlayer` (vendored, `external/filescape-synth/godot/`) |
 | Hidden, system and cloud attributes | Policy over .NET attributes | `DirectoryScanner.FlagsFor`, `Reparse.IsCloudTag` |
 | Text clipboard, dialogs, windows, input | Godot | `DisplayServer` |
 
@@ -138,13 +141,17 @@ Preserve native filesystem semantics; do not force Windows rules onto POSIX.
 - **Detaching started programs.** Windows needs `OutsideJob` because of the console wrapper's job (PLANET-89). On
   POSIX the equivalent hazard is a child holding FileScape's terminal or pipes: start with stdio redirected and in its
   own session (`DetachLaunches` is the flag the adapter receives).
-- **Messages.** Many strings say "File Explorer", "Show in Explorer", "Windows has no thumbnail". Thumbnail reasons
-  already use `IThumbnailProvider.NoThumbnailClause`; shell wording should come from `ShellCapabilities.FileManagerName`
-  (the HUD strings are Milestone A's and were left alone in phase 1).
-- **Capabilities are reported, not yet consumed.** Every shell reports `Capabilities` consistently with its results
+- **Messages.** Thumbnail reasons use `IThumbnailProvider.NoThumbnailClause`; the card's and the screenshot buttons'
+  tooltips take the file manager's name from `ShellCapabilities.FileManagerName`. Still Windows-worded: the root mark's
+  "Show in Explorer" label and its toasts, "This PC opened in File Explorer", Help text, and Places' "as Explorer does"
+  note (all reached only on Windows data or harmless elsewhere; a port reviews them).
+- **Capabilities are reported and consumed.** Every shell reports `Capabilities` consistently with its results
   (`WindowsShellActions` reports none off Windows; a recorder reports the OS shell's), and refusals carry
-  `ShellResult.Unsupported`. Nothing in the app reads them yet: `Main.ReportShell` shows an unsupported result as an
-  ordinary failure and Open/Reveal stay offered. Consuming them is a phase 2 edit (section 9), in Main.cs and Hud*.cs.
+  `ShellResult.Unsupported`. The card's Open and Show in folder are off with a "not available here" reason when the
+  shell cannot do them on live data (`SelectionActions.For(view, target, capabilities)`), the screenshot feedback's Show
+  in folder and Settings' Show folder follow `CanReveal`/`CanOpen`, the root mark's terminal and file-manager actions
+  need `CanStart`/`CanOpen`, and `Main.ReportShell` shows an unsupported result as "Not available here." in a neutral
+  colour, not as a failure.
 - **Injected facts are required on Windows.** `WorldExplorer.Options` no longer defaults to Windows' discovery and
   reparse reader (Core has no interop). On Windows its constructor refuses a null `ReadReparseTag`, and null
   `Locations` with a null `LocationProvider`, rather than fall silently to POSIX behaviour; pass `PlatformServices`'
@@ -181,7 +188,7 @@ needs a macOS host for every step.
 - **Godot:** 4.7.2 .NET (mono) for Linux, and its **Linux export templates**. `app/export_presets.cfg` has one preset,
   "Windows Desktop" (x86_64, embedded PCK, console wrapper). A port adds a "Linux" preset (x86_64, embedded PCK) and
   excludes the Windows adapter from it only if it becomes a separate plugin. Today it is an ordinary reference and
-  ships in the Linux export; after phase 2 nothing on Linux loads it, and in phase 1 `Main.StartScan` does (section 1).
+  ships in the Linux export; nothing in the app's code paths loads it on Linux (section 1; not yet observed on Linux).
 - **`tools/fs.sh`** drives the Windows toolchain from WSL: `cmd.exe` for environment lookups, Windows `dotnet.exe`,
   the Godot `*_win64*.exe` editor, `powershell.exe Get-Process` for running builds, `tar.exe`, and `FileScape.exe`
   size and hash checks in the export verification. Only `test-wsl`, `test-wsl-area` and `test-wsl-perf` use Linux
@@ -204,8 +211,8 @@ capability reports unsupported, nothing throws, capabilities agree with results,
 with a factory shaped as `AppPlatform`'s does not load the Windows adapter on Linux; the behaviour baseline
 (`FILESCAPE_BASELINE_OUT`) is unchanged.
 
-They do not prove: that the app's own composition keeps the adapter unloaded (the app is not loaded by the tests,
-and in phase 1 it does load it, section 1); that the Godot app starts, renders, takes input, plays audio or shows
+They do not prove: that the app's own composition keeps the adapter unloaded (the app is not loaded by the tests; the
+source scan shows only `AppPlatform.cs` names it, section 1); that the Godot app starts, renders, takes input, plays audio or shows
 dialogs on Linux (it has never been launched there); anything about X11, Wayland, D-Bus, file managers or desktop
 integration (WSL has no Linux desktop session in these runs); any adapter that does not exist yet. WSL's `/mnt/c` is a 9P/drvfs view of NTFS with
 its own semantics and is not a model of a Linux disk. Nothing here says anything about macOS.
@@ -238,37 +245,22 @@ take step 1 of section 4 (a Linux export that launches with the portable service
 product code, and turns every "unknown" in the Linux column into evidence. Step 2 (`ILocationProvider` from
 mountinfo) is the first adapter: small, testable without a GUI, and it makes the hub useful.
 
-## 9. Phase 2 (after Milestone A merges)
+## 9. Phase 2 (done 2026-11-29, after Milestone A merged)
 
-Phase 1 left these edits because the files belonged to Milestone A (Main.cs, Main.Screenshot.cs, Capture) or B:
+The edits phase 1 left (Main.cs, Main.Screenshot.cs and Capture were Milestone A's) are made, each its own commit on
+main (review range `aa06037..546e297`):
 
-1. `app/Scripts/Main.cs` `_Ready`, right after `ConsoleLaunch.Detect()` (line 190) and once `_recordShell` is set
-   (line 217): `AppPlatform.Services = AppPlatform.Compose(recordShell: _recordShell, detachLaunches: ConsoleLaunch.InJob);`
-   (or keep it in a `Main` field and pass it on).
-2. `Main.cs` `StartScan` (line 569): `_shell = AppPlatform.Services.NewShell(_tree.Source.IsLive);` — the same
-   choice as today (mock for synthetic data, a fresh recorder under `--test-shell=record`, else the OS shell with
-   `OutsideJob = ConsoleLaunch.InJob`).
-3. `Main.Screenshot.cs` `SetupScreenshots` (line 158): keep its own wider record rule
-   (`record = args.TestShellRecord || args.Automation != null`):
-   `_shotShell = record ? new RecordingShellActions() : AppPlatform.Services.OsShell(ConsoleLaunch.InJob);`
-4. Delete `app/Scripts/Platform/PhaseOneAliases.cs` (the alias and both CA1416 suppressions), the lazy default in
-   `AppPlatform.Services`, and the Main.cs / Main.Screenshot.cs entries in `PlatformBoundaryTests.AdapterNamedIn`.
-5. Move `src/FileScape.Core/Capture/WindowsImageClipboard.cs` to `src/FileScape.Platform.Windows` unchanged (namespace
-   `FileScape.Platform.Windows`), add `IImageClipboard ImageClipboard` to `PlatformServices` (Windows:
-   `new WindowsImageClipboard()`, portable: `new UnsupportedImageClipboard()`), and in `SetupScreenshots` (lines
-   155-157) use `record ? new RecordingImageClipboard() : AppPlatform.Services.ImageClipboard`. Remove its entries from
-   both known-violation lists. `IImageClipboard`'s signature stays as it is. `ScreenshotWorker`'s STA choice
-   (`ScreenshotWorker.cs:57`) is portable and stays.
-6. Move `app/Scripts/ConsoleLaunch.cs`'s interop (ntdll/kernel32) into the adapter (for example
-   `WindowsConsole.Detect()` returning the job and console state), keep `ConsoleLaunch` as the app's facade so
-   `Main.cs` lines 190, 379 and 432 keep their calls, and check that the exit report still fires exactly once on
-   Milestone A's new quit path. Remove its known-violation entry.
-7. Consume the capabilities (Main.cs, Hud*.cs): `ReportShell` (Main.cs, about line 1821) words a result with
-   `Unsupported` as "not available here" rather than a failure, and the Open / Show in Explorer / terminal / editor
-   rows are hidden or disabled when `_shell.Capabilities` says `CanOpen` / `CanReveal` / `CanStart` is false. Take
-   "File Explorer" in HUD strings from `ShellCapabilities.FileManagerName`. Windows wording must stay identical (its
-   capabilities are all true and its name is "File Explorer").
-8. In `SetupScreenshots` (item 3), give the recorder the OS shell's capabilities as `PlatformServices.NewShell` does:
-   `new RecordingShellActions(AppPlatform.Services.OsShell(ConsoleLaunch.InJob).Capabilities)` (Windows: unchanged).
-9. `SkyAudio.cs`'s MMCSS interop stays with Milestone B (documented in section 2); its entry stays on the list until
-   that stream moves it.
+1. `4075953`: `Main._Ready` composes `AppPlatform.Services` once (after `ConsoleLaunch.Detect()` and the command line,
+   before the experiment's early return); reading it earlier throws. `StartScan` takes `NewShell(liveData)`;
+   `SetupScreenshots` keeps its wider record rule and gives the recorder the OS shell's capabilities.
+   `PhaseOneAliases.cs`, its CA1416 suppressions and the phase-1 adapter-list entries are gone.
+2. `6efca74`: `WindowsImageClipboard` moved unchanged into the adapter; `PlatformServices.ImageClipboard`.
+3. `2fad656`: `ConsoleLaunch`'s Win32 calls moved into `WindowsConsole` (adapter) returning `ConsoleState` (Core);
+   `ConsoleLaunch` keeps the decisions and log lines, so Main's calls are unchanged.
+4. `546e297`: the UI consumes the capabilities (section 3, "Capabilities are reported and consumed").
+
+The MMCSS item left `app/Scripts` with the synth (Milestone B): it is in the vendored synth adapter.
+Evidence (Windows): Core tests and `PlatformBoundaryTests` pass; journeys planets-selection-actions 45/0, -actions 28/0,
+-landmarks 75/0, -screenshot 164/0, -gallery 64/0, -discover-wsl-root 6/0; `os-shutdown-probe.ps1` with FileScape.exe
+and FileScape.console.exe typed at an interactive cmd: the terminal is free after the close in both, and the log shows
+the console was let go (`evidence\2026-11-29-compound\C\`).

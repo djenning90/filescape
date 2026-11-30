@@ -23,8 +23,8 @@ namespace FileScape.Core.Tests;
 public class PlatformBoundaryTests
 {
     /// <summary>
-    /// Source files (repository-relative, '/'-separated) still allowed to hold interop, and why. Shrinks to the files
-    /// deferred to phase 2 of Milestone C or owned by another stream.
+    /// Source files (repository-relative, '/'-separated) still allowed to hold interop, and why. Empty since Milestone C
+    /// phase 2: interop belongs in src/FileScape.Platform.Windows, and a new entry needs a stated reason.
     /// </summary>
     private static readonly Dictionary<string, string> KnownSourceViolations = new(StringComparer.Ordinal)
     {
