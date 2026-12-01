@@ -85,5 +85,10 @@ and developer documentation), 2026-12-01. Start points: FileScape `51da3b6`; syn
 5. **FSND, in FileScape:** pin update, then the voicing preference, golden additions, in-game recordings, staging and journeys.
 6. **Final:** integrated regression, clean clones, push, checklist.
 
+**David's direction (2026-12-01):** the synth has no library users yet and is still its first edition, so no backward
+compatibility is needed and every capability is enabled by default until he says otherwise. The improved voicing, the
+Expanded mapping and string inference are therefore the defaults (library, tools, player and FileScape). The flip is one
+separate, explained commit after the golden-identical refactors; Classic remains selectable as the recorded comparison.
+
 Each structural slice must leave the golden file and baseline byte-identical. Audible changes are opt-in, separate
 commits, with before/after evidence in `%LOCALAPPDATA%\FileScape\evidence\2026-12-01-expression\`.
