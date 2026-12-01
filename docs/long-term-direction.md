@@ -68,6 +68,15 @@ architecture describe the delivered boundaries. This follow-up was delivered on 
 [checklist](briefs/synth-standard-music-import-checklist.md)): MIDI import from files and direct links, live tempo, the
 general player, and FileScape's music as an optional bank that FileScape includes explicitly (AD-104).
 
+### Expression, visible music, and engine adoption (2026-12-01)
+
+The next proposed substantive assignment is [expressive sound, live visualization, and a take-away engine](briefs/synth-expression-visualization-portability.md).
+David wants convincing articulation, visible notes/bars, and a developer adoption path where one self-contained engine
+folder can be copied into an unrelated project. The player, MIDI import, Godot adapter and FileScape repertoire must
+remain separable. Integrate selected audible improvements back into FileScape and push completed verified work to both
+repositories. The synth is intended for eventual public launch; visibility/release/package publishing still awaits approval.
+The brief is ready to assign, not a claim of implementation or listening acceptance.
+
 ## 3. Revive the surface world and explore nature
 
 Reimagine the dated Classic/District/Places experiences with the care, charm, musical identity, useful interactions,
