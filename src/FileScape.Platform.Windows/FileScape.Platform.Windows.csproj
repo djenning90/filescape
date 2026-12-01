@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The Windows platform adapter (Milestone C, docs/porting.md): every P/Invoke, COM and registry call FileScape makes on
        Windows, behind the small interfaces in FileScape.Core (IShellActions, ILocationProvider, IStandardFolders,
-       IThumbnailProvider, the reparse-tag reader). Cross-platform TFM on purpose: it builds on Linux too, and its types
-       carry [SupportedOSPlatform("windows")], so the platform analyzer (CA1416) makes every caller guard the call.
+       IThumbnailProvider, the reparse-tag reader). Cross-platform TFM on purpose: it builds on Linux too, and the assembly
+       is [SupportedOSPlatform("windows")] (AssemblyAttributes.cs), so the platform analyzer (CA1416) makes every caller
+       guard the call.
        FileScape.Core must never reference it (PlatformBoundaryTests). -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

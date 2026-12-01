@@ -128,4 +128,51 @@ public class SelectionActionsTests
         a.Open.Tooltip.Should().Be(plain.Open.Tooltip.Replace("File Explorer", "Files"));
         a.Reveal.Tooltip.Should().NotContain("File Explorer");
     }
+
+    // PD-6: what a non-Windows shell does not promise.
+
+    [Fact]
+    public void Windows_supplies_its_computer_view_and_the_hub_opens_it()
+    {
+        ShellCapabilities.Windows.ComputerView.Should().Be("shell:MyComputerFolder");
+        ShellCapabilities.None.ComputerView.Should().BeNull();
+        foreach (var view in Views)
+            SelectionActions.For(view, T(CardTarget.Hub), ShellCapabilities.Windows).Open.Enabled.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_shell_without_a_computer_view_has_the_hubs_open_off_and_says_why()
+    {
+        var files = new ShellCapabilities(true, true, true, true, "Files"); // can open, but no "This PC"
+        foreach (var view in Views)
+        {
+            var a = SelectionActions.For(view, T(CardTarget.Hub), files);
+            var plain = SelectionActions.For(view, T(CardTarget.Hub));
+            a.Open.Enabled.Should().BeFalse();
+            a.Open.Label.Should().Be(plain.Open.Label);
+            a.Open.Tooltip.Should().StartWith(SelectionActions.Unavailable + "not available here");
+            SelectionActions.For(view, T(CardTarget.Folder), files).Open.Enabled.Should().BeTrue("only the hub needs the computer view");
+            SelectionActions.For(view, T(CardTarget.Hub, live: false), files).Should().Be(SelectionActions.For(view, T(CardTarget.Hub, live: false)), "synthetic data keeps its actions");
+        }
+    }
+
+    [Fact]
+    public void A_reveal_that_does_not_select_the_item_does_not_promise_it()
+    {
+        var opensFolderOnly = new ShellCapabilities(true, true, RevealSelectsItem: false, true, "Files");
+        foreach (var kind in new[] { CardTarget.File, CardTarget.Folder, CardTarget.Link, CardTarget.LocationRoot })
+        {
+            var t = T(kind) with { Location = Model.LocationKind.Drive };
+            var selects = SelectionActions.For(CardView.PlanetSurface, t, ShellCapabilities.Windows).Reveal;
+            var not = SelectionActions.For(CardView.PlanetSurface, t, opensFolderOnly).Reveal;
+            selects.Tooltip.Should().Contain("selected", kind.ToString());
+            not.Enabled.Should().Be(selects.Enabled);
+            not.Label.Should().Be(selects.Label);
+            not.Tooltip.Should().Contain("Files").And.Contain("not selected", kind.ToString());
+            not.Tooltip.Should().NotContain("with Item selected").And.NotContain("itself selected");
+        }
+
+        var link = SelectionActions.For(CardView.PlanetSurface, T(CardTarget.Link), opensFolderOnly).Reveal.Tooltip;
+        link.Should().Contain("not its target's");
+    }
 }

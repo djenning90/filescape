@@ -85,13 +85,43 @@ public class PlatformChoiceTests
         w.DetachLaunches.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(typeof(FileNotFoundException))]
+    [InlineData(typeof(FileLoadException))]
+    [InlineData(typeof(TypeLoadException))]
+    [InlineData(typeof(BadImageFormatException))]
+    public void An_adapter_that_cannot_be_loaded_falls_back_to_the_portable_services_and_says_why(Type failure)
+    {
+        // PL-2: a missing or mismatched FileScape.Platform.Windows.dll fails when the factory is first compiled and called.
+        var reasons = new List<string>();
+        PlatformServices Broken() => throw (Exception)Activator.CreateInstance(failure, "FileScape.Platform.Windows could not be loaded")!;
+        var p = PlatformChoice.Create(PlatformHost.Windows, recordShell: true, detachLaunches: true, Broken, reasons.Add);
+        p.Host.Should().Be(PlatformHost.Windows);
+        p.HostName.Should().Be("Windows");
+        p.RecordShell.Should().BeTrue("the test mode still applies after the fallback");
+        p.DetachLaunches.Should().BeTrue();
+        p.OsShell(true).Capabilities.Should().Be(ShellCapabilities.None, "every OS action is then not available here");
+        p.OsShell(true).Open(@"C:\a.txt").Unsupported.Should().BeTrue();
+        reasons.Should().ContainSingle().Which.Should().Contain(failure.Name).And.Contain("could not be loaded");
+    }
+
+    [Fact]
+    public void Any_other_adapter_failure_is_not_hidden()
+    {
+        PlatformServices Broken() => throw new InvalidOperationException("a bug in the adapter");
+        var reasons = new List<string>();
+        var act = () => PlatformChoice.Create(PlatformHost.Windows, false, false, Broken, reasons.Add);
+        act.Should().Throw<InvalidOperationException>();
+        reasons.Should().BeEmpty();
+    }
+
     [PosixFact]
     public async Task On_linux_no_capability_throws_and_the_windows_adapter_is_never_loaded()
     {
         // The shape AppPlatform.Compose uses: the factory is a separate, never-inlined method whose body alone names the
         // adapter, so only calling it would load the adapter's assembly. This covers PlatformChoice and that shape, not
-        // the app's composition itself (the app is not loaded here), and not phase 1's Main.StartScan/SetupScreenshots,
-        // which still construct WindowsShellActions on every OS until phase 2.
+        // the app's composition itself (the app is not loaded here; PlatformBoundaryTests' source scan shows that only
+        // AppPlatform.cs names the adapter in the app).
         WindowsFactoryCalls = 0;
         var p = PlatformChoice.Create(PlatformChoice.CurrentHost, recordShell: false, detachLaunches: true, OperatingSystem.IsWindows() ? WindowsServices : null);
         WindowsFactoryCalls.Should().Be(0);

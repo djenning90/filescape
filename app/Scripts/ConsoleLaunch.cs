@@ -61,7 +61,10 @@ public static class ConsoleLaunch
                 GD.Print($"[console] {Describe}: the terminal did not wait, so FileScape let go of it (the log continues in the log file).");
             }
         }
-        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException or InvalidOperationException or ArgumentException)
+        // The adapter assembly missing or mismatched (FileNotFound, FileLoad, TypeLoad, BadImageFormat when ProbeConsole is
+        // compiled; PL-2) is a reason too: start-up goes on, and AppPlatform.Compose falls back to the portable services.
+        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException or InvalidOperationException or ArgumentException
+                                      or FileNotFoundException or FileLoadException or TypeLoadException or BadImageFormatException)
         {
             Describe = $"not determined ({e.GetType().Name})";
         }

@@ -99,7 +99,8 @@ public sealed record CardActions(CardAction Open, CardAction Reveal, CardAction 
 /// <para>
 /// What a change must preserve: a label shows a shortcut only when the key does what the button does in that view; a
 /// disabled action's tooltip starts with <see cref="Unavailable"/> and says why and what to do instead; nothing hands the
-/// hub's name to Windows as a path (Open shows This PC through <see cref="ThisPcShellPath"/>); Open and Show in folder
+/// hub's name to Windows as a path (Open shows This PC through <see cref="ThisPcShellPath"/>, and only where the shell
+/// names a computer view: <see cref="ShellCapabilities.ComputerView"/>); Open and Show in folder
 /// never share a label; nothing FileScape enables leads Windows to offer a permission change (an access-denied folder's
 /// Open is off).
 /// </para>
@@ -109,8 +110,9 @@ public static class SelectionActions
     /// <summary>How a disabled action's tooltip starts (the probes look for it).</summary>
     public const string Unavailable = "Unavailable: ";
 
-    /// <summary>What Open hands to Windows for the hub: the shell's own name for This PC (File Explorer opens it).</summary>
-    public const string ThisPcShellPath = "shell:MyComputerFolder";
+    /// <summary>What Open hands to Windows for the hub: the shell's own name for This PC (File Explorer opens it). Live
+    /// data takes it from the shell (<see cref="ShellCapabilities.ComputerView"/>); this is Windows' value.</summary>
+    public const string ThisPcShellPath = ShellCapabilities.WindowsComputerView;
 
     /// <summary>
     /// Describes a node of the app's tree for <see cref="For"/>: what kind it is (a directory whose parent is the hub, or
@@ -146,16 +148,20 @@ public static class SelectionActions
     /// The card's actions as <see cref="For(CardView, CardTargetInfo)"/> gives them, then fitted to what this platform's
     /// shell can do (Milestone C, docs/porting.md): on live data an Open or Show in folder the shell cannot do is off and
     /// says so, and the tooltips name the platform's file manager (<see cref="ShellCapabilities.FileManagerName"/>).
+    /// The hub's Open needs the shell's <see cref="ShellCapabilities.ComputerView"/>, and where the reveal only opens the
+    /// folder (<see cref="ShellCapabilities.RevealSelectsItem"/> false) its tooltip does not promise a selection (PD-6).
     /// Synthetic data keeps its actions (the mock shell only records). Preserve: with
     /// <see cref="ShellCapabilities.Windows"/> the result equals <see cref="For(CardView, CardTargetInfo)"/>'s exactly.
     /// </summary>
     public static CardActions For(CardView view, CardTargetInfo t, ShellCapabilities shell)
     {
-        var a = For(view, t);
+        var a = For(view, t, revealSelects: shell.RevealSelectsItem || !t.Live);
         if (!t.Live) return a;
         var name = shell.FileManagerName;
         CardAction Named(CardAction x) => name == ShellCapabilities.Windows.FileManagerName ? x : x with { Tooltip = x.Tooltip.Replace(ShellCapabilities.Windows.FileManagerName, name, StringComparison.Ordinal) };
-        var open = shell.CanOpen ? Named(a.Open) : Off(a.Open.Label, NotHere(shell, "open files or folders"));
+        var open = !shell.CanOpen ? Off(a.Open.Label, NotHere(shell, "open files or folders"))
+            : t.Kind == CardTarget.Hub && shell.ComputerView == null ? Off(a.Open.Label, NotHere(shell, "show this computer's drives in the file manager"))
+            : Named(a.Open);
         var reveal = shell.CanReveal ? Named(a.Reveal) : Off(a.Reveal.Label, NotHere(shell, "show an item in its folder"));
         return a with { Open = open, Reveal = reveal };
     }
@@ -164,13 +170,17 @@ public static class SelectionActions
     private static string NotHere(ShellCapabilities shell, string what) =>
         $"not available here: FileScape cannot {what} on this system yet (no shell adapter; see docs/porting.md).";
 
-    public static CardActions For(CardView view, CardTargetInfo t)
+    /// <summary>The card's actions with Windows' shell (the wording and rules this table was written for).</summary>
+    public static CardActions For(CardView view, CardTargetInfo t) => For(view, t, revealSelects: true);
+
+    /// <param name="revealSelects">Show in folder selects the item (Windows); false: it only opens the folder, and says so.</param>
+    private static CardActions For(CardView view, CardTargetInfo t, bool revealSelects)
     {
         var hub = t.Kind == CardTarget.Hub;
         var overview = view == CardView.PlanetOverview;
 
         var open = OpenAction(t, overview);
-        var reveal = RevealAction(t);
+        var reveal = RevealAction(t, revealSelects);
 
         var parent = t.IsTop || hub
             ? Off(view == CardView.Map ? "Parent (Esc)" : "Parent", $"{t.Name} is the top: nothing contains it.")
@@ -278,8 +288,10 @@ public static class SelectionActions
     /// a folder that is its parent, not the folder itself (Open does that); for a link or a shortcut, the link itself,
     /// not its target. A drive is shown in This PC, a share on its server; a WSL distribution (File Explorer's Linux
     /// selects nothing) and a volume without a drive letter are off with the reason. Never for the hub or synthetic data.
+    /// With <paramref name="selects"/> false (a shell that only opens the folder) the tooltip names the folder and
+    /// promises no selection.
     /// </summary>
-    private static CardAction RevealAction(CardTargetInfo t)
+    private static CardAction RevealAction(CardTargetInfo t, bool selects)
     {
         const string InFolder = "Show in folder";
         if (t.Kind == CardTarget.Hub) return Off(InFolder, "This computer is FileScape's hub, not a folder. Open This PC shows it in File Explorer.");
@@ -299,13 +311,19 @@ public static class SelectionActions
             if (container == null && t.Location == LocationKind.Wsl) return Off(label, $"File Explorer lists WSL distributions under Linux but does not select one there. Open folder shows what is inside {t.Name}.");
             if (container == null) return Off(label, $"{t.Name} is a volume with no drive letter, so File Explorer has no folder that lists it. Open shows what is inside it.");
             if (Unreachable(t) is { } off) return Off(label, off);
-            return new CardAction(true, label, $"Open {container} in File Explorer, with {t.Name} selected.");
+            return new CardAction(true, label, selects ? $"Open {container} in File Explorer, with {t.Name} selected." : $"Open {container} in File Explorer (the item is not selected there).");
         }
 
         if (Unreachable(t) is { } why) return Off(InFolder, why);
         var itself = t.Kind == CardTarget.Link ? $"the {t.Link?.KindName ?? "link"} itself selected (not its target)"
             : t.Shortcut ? "the shortcut itself selected (not its target)"
             : $"{t.Name} selected";
+        if (!selects)
+        {
+            var whose = t.Kind == CardTarget.Link || t.Shortcut ? " (the link's own folder, not its target's)" : "";
+            return new CardAction(true, InFolder, $"Open the folder that contains {t.Name} in File Explorer{whose}; it is not selected there.");
+        }
+
         return new CardAction(true, InFolder, $"Open the folder that contains {t.Name} in File Explorer, with {itself}.");
     }
 }

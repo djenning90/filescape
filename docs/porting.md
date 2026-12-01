@@ -26,17 +26,21 @@ app/ (Godot 4.7 .NET)                                     FileScape.Core (net10.
 ┌───────────────────────────────────────────────┐        └────────────────────────────────────────────────┘
 │ src/FileScape.Platform.Windows (net10.0)      │──implements──▲
 │ every DllImport / COM / registry call;        │
-│ every type [SupportedOSPlatform("windows")]   │
+│ [assembly: SupportedOSPlatform("windows")]    │
 └───────────────────────────────────────────────┘
 ```
 
 - **Core** holds product policy and the small interfaces the OS sits behind. It contains no `DllImport`, `ComImport`
-  or registry call (since phase 2 the known-violation lists for Core and `app/Scripts` are empty). What keeps
-  interop out is `PlatformBoundaryTests`. The platform analyzer (CA1416, an error under `TreatWarningsAsErrors`) checks
+  or registry call (since phase 2 the known-violation lists for Core and `app/Scripts` are empty; the one listed
+  exception is the vendored synth adapter the app links in, below). What keeps interop out is `PlatformBoundaryTests`. The platform analyzer (CA1416, an error under `TreatWarningsAsErrors`) checks
   Core against Linux, macOS and Windows by the SDK's defaults, so an *unguarded* Windows-only call fails the build; a
   guarded one (`if (!OperatingSystem.IsWindows()) return …`) passes it, so CA1416 alone does not keep Windows APIs out.
 - **`FileScape.Platform.Windows`** holds the Windows implementations. It references Core; Core never references it.
-  It targets plain `net10.0` (not `-windows`), so it builds on Linux and the analyzer makes every caller guard it.
+  It targets plain `net10.0` (not `-windows`), so it builds on Linux, and the assembly is
+  `[assembly: SupportedOSPlatform("windows")]` (`AssemblyAttributes.cs`), so the analyzer makes every caller guard it.
+  If its assembly cannot be loaded at start-up (missing or mismatched in an export), `PlatformChoice` falls back to the
+  portable services and the app logs why (`ConsoleLaunch.Detect` records the failure too), so FileScape still starts
+  with every OS action "not available here" (tested with a throwing factory; not observed with a broken export).
 - **The composition point** is `PlatformChoice.Create(host, recordShell, detachLaunches, windowsAdapter)` in Core,
   called by `AppPlatform.Compose` in the app. It is the only place that decides per OS. The Windows factory is passed
   in and called only on Windows; `AppPlatform` passes a separate, never-inlined method (`WindowsServices`) whose body
@@ -47,19 +51,39 @@ app/ (Godot 4.7 .NET)                                     FileScape.Core (net10.
   reaches the adapter's console probe through two more never-inlined `AppPlatform` methods (it runs before the services
   exist). By construction the app no longer names the adapter outside `AppPlatform.cs` (source scan), so nothing on
   Linux should load it; that has not been observed on a Linux desktop (section 6).
-  The synth's Godot adapter (`external/filescape-synth/godot/SynthPlayer.cs`, Milestone B) raises its audio thread's
-  priority through MMCSS (`avrt`/`winmm`) behind `OperatingSystem.IsWindows()`; it is the synth project's to port.
+  **The one interop exception outside the adapter:** the synth's Godot adapter
+  (`external/filescape-synth/godot/SynthPlayer.cs`, Milestone B, AD-102), which `app/FileScape.App.csproj` compiles
+  into the app through a `Compile` link, declares `DllImport`s for MMCSS (`avrt`) and the timer resolution (`winmm`)
+  and calls them behind `OperatingSystem.IsWindows()`. It is vendored and read-only here (the synth project's to
+  port), so `PlatformBoundaryTests` lists it explicitly with that reason rather than moving it.
 - **Engine-provided services** stay with Godot: windows and DPI, input, rendering, audio output, the text clipboard
   (`DisplayServer.ClipboardSet`), native file dialogs (`DisplayServer.FileDialogShow` with a Godot `FileDialog`
   fallback), `OS.GetUserDataDir()`. They are portable as far as Godot is; none is validated on Linux for FileScape.
 - **.NET-portable services** stay as they are: `Environment.SpecialFolder` (XDG on Linux), `DriveInfo`,
   `FileSystemEnumerable`, `LinkTarget`, `File.GetUnixFileMode`, `Process`.
 
-Enforcement: `tests/FileScape.Core.Tests/PlatformBoundaryTests.cs` (sources and the Core assembly hold no interop
-outside an explicit, shrinking list; every adapter type is Windows-only; Core does not reference the adapter; only the
-composition names the adapter in the app; Windows executables named in Core or app code are on an explicit list) and
-`PlatformChoiceTests.cs` / `PlatformChoiceWindowsTests.cs`. For `app/Scripts` the boundary check is a source scan only
-(the app's assembly is Godot's and is not loaded by the tests).
+Enforcement: `tests/FileScape.Core.Tests/PlatformBoundaryTests.cs` and `PlatformChoiceTests.cs` /
+`PlatformChoiceWindowsTests.cs`. The boundary tests scan every C# source of Core and of the app (everything under
+`app/` and the files `app/*.csproj` links in with `Compile Include`), whole and with comments and string contents
+removed, and keep explicit, shrinking lists, each entry with its reason:
+
+- interop (`DllImport`, `LibraryImport`, `ComImport`, `GeneratedComInterface`/`GeneratedComClass` in any attribute
+  position, across lines, with a target or through a `using` alias; `extern` methods; `ComWrappers`; `NativeLibrary`;
+  unmanaged function pointers; COM activation by CLSID/ProgID; the registry): only `SynthPlayer.cs` (above);
+- Windows programs named in code (`…cmd.exe` in a string, or `Process.Start("explorer")`, `ProcessStartInfo("powershell")`,
+  Godot's `OS.Execute("rundll32", …)` without `.exe`), and process starts of any kind (only `SampleSky`'s `mklink`);
+- OS branches (`OperatingSystem.Is…`, `RuntimeInformation.IsOSPlatform`, `OSPlatform.…`, `Environment.OSVersion`,
+  Godot's `OS.GetName()` / `OS.HasFeature("windows")`), counted per file: the composition (`PlatformChoice`,
+  `AppPlatform`), path rules (`Locations`, `WorldExplorer`, `Main.World`), the capture thread's STA, the sample's
+  junction, `ConsoleLaunch` and the vendored `SynthPlayer`;
+- the Core assembly by reflection (P/Invoke methods, `ComImport` and generated-COM types, `ComWrappers` subclasses);
+- the adapter assembly's metadata (never loaded) for its Windows-only marker; Core does not reference the adapter;
+  only the composition names the adapter in the app.
+
+Only build folders (`bin`, `obj`, `bin.win`, `obj.win`, `.godot`, by exact name) are skipped. Each detection is proven
+by a planted spelling in the tests' own theories, and was shown failing on planted files in a scratch copy (PD-1,
+2026-11-30). It is a scan, not a compiler: for the app (whose assembly is Godot's and is not loaded by the tests) it is
+the only check, and a deliberate evasion (reflection, generated sources) can still pass it.
 
 ### What is OS-specific, what is Godot, what is policy
 
@@ -85,14 +109,15 @@ composition names the adapter in the app; Windows executables named in Core or a
 ## 2. Capability matrix
 
 Windows: the adapter, demonstrated by the Windows test suite and the journeys listed in section 7. Linux: what the
-portable services do, demonstrated by `PlatformChoiceTests` on WSL (contract only; no Linux GUI run); where the phase 1
-app differs, the row says so. macOS: the same code path as Linux; **not validated** (no macOS host).
+portable services do, demonstrated by `PlatformChoiceTests` on WSL (contract only; no Linux GUI run); since phase 2 the
+app composes those same services off Windows (`AppPlatform.Compose`), which has not been observed on a Linux desktop
+(section 6). macOS: the same code path as Linux; **not validated** (no macOS host).
 
 | Area | Windows | Linux (today) | macOS (today) | Linux/macOS adapter to write |
 |---|---|---|---|---|
-| Open a file with its app / a folder in the file manager | ShellExecuteEx (explicit `open` verb for folders, PLANET-191); via Explorer outside the console job (PLANET-89) | unsupported. Portable services: "FileScape cannot open … on Linux yet: it has no Linux shell adapter …" (`Unsupported`). Phase 1 app: "Opening files requires Windows." (Main still builds `WindowsShellActions`) | same | `xdg-open` / `gio open`; macOS `open` |
-| Show in folder, item selected | SHOpenFolderAndSelectItems | unsupported (as above; phase 1 app: "Explorer requires Windows.") | same | `org.freedesktop.FileManager1.ShowItems` over D-Bus, else open the parent (`RevealSelectsItem = false`); macOS `open -R` |
-| Start a program with arguments | ShellExecuteEx, `WindowsCommandLine` quoting | unsupported (as above; phase 1 app: "Starting programs requires Windows.") | same | `Process.Start` with `ArgumentList`, `UseShellExecute = false`, stdio redirected to null, detached (`setsid`) |
+| Open a file with its app / a folder in the file manager | ShellExecuteEx (explicit `open` verb for folders, PLANET-191); via Explorer outside the console job (PLANET-89) | unsupported. Portable services: "FileScape cannot open … on Linux yet: it has no Linux shell adapter …" (`Unsupported`) | same | `xdg-open` / `gio open`; macOS `open` |
+| Show in folder, item selected | SHOpenFolderAndSelectItems | unsupported (as above) | same | `org.freedesktop.FileManager1.ShowItems` over D-Bus, else open the parent (`RevealSelectsItem = false`); macOS `open -R` |
+| Start a program with arguments | ShellExecuteEx, `WindowsCommandLine` quoting | unsupported (as above) | same | `Process.Start` with `ArgumentList`, `UseShellExecute = false`, stdio redirected to null, detached (`setsid`) |
 | Risky-to-open classification (FILE-03) | extension list (`LaunchRisk`) | Windows list only: the executable bit, `.desktop`, `.sh`, `.AppImage` are **not** recognised | `.app`, `.command`, `.pkg` not recognised | per-OS `LaunchRisk` (policy, Core) |
 | Terminal here | Windows Terminal (`wt.exe -d`) or PowerShell; a WSL folder opens `wsl.exe -d <distro> --cd` | none: `TerminalLaunch.For` gives null for a POSIX path, the row is not offered | same | `$TERMINAL`, `x-terminal-emulator`, `gnome-terminal --working-directory`, `konsole --workdir`; macOS `open -a Terminal` |
 | Open project in an editor | `.sln` association; VS Code (`Code.exe`); VS Code WSL remote | "No editor found for this project here" | same | `code` on PATH; a POSIX case in `EditorLaunch.Options` |
@@ -142,16 +167,29 @@ Preserve native filesystem semantics; do not force Windows rules onto POSIX.
   POSIX the equivalent hazard is a child holding FileScape's terminal or pipes: start with stdio redirected and in its
   own session (`DetachLaunches` is the flag the adapter receives).
 - **Messages.** Thumbnail reasons use `IThumbnailProvider.NoThumbnailClause`; the card's and the screenshot buttons'
-  tooltips take the file manager's name from `ShellCapabilities.FileManagerName`. Still Windows-worded: the root mark's
-  "Show in Explorer" label and its toasts, "This PC opened in File Explorer", Help text, and Places' "as Explorer does"
+  tooltips take the file manager's name from `ShellCapabilities.FileManagerName`, and the reader's Open its opener's
+  name from `ShellCapabilities.OpenerName`. Still Windows-worded: the root mark's "Show in Explorer" label and its
+  toasts, the card's "with Windows" Open tooltips and confirmations, the reader's "Enter there opens it with Windows"
+  toast, the picture viewer's and preview's "Open with Windows" buttons, Help text, and Places' "as Explorer does"
   note (all reached only on Windows data or harmless elsewhere; a port reviews them).
-- **Capabilities are reported and consumed.** Every shell reports `Capabilities` consistently with its results
-  (`WindowsShellActions` reports none off Windows; a recorder reports the OS shell's), and refusals carry
-  `ShellResult.Unsupported`. The card's Open and Show in folder are off with a "not available here" reason when the
-  shell cannot do them on live data (`SelectionActions.For(view, target, capabilities)`), the screenshot feedback's Show
-  in folder and Settings' Show folder follow `CanReveal`/`CanOpen`, the root mark's terminal and file-manager actions
-  need `CanStart`/`CanOpen`, and `Main.ReportShell` shows an unsupported result as "Not available here." in a neutral
-  colour, not as a failure.
+- **Capabilities are reported and consumed.** The OS shells report `Capabilities` consistently with their results
+  (`WindowsShellActions` reports none off Windows; `UnsupportedShellActions` none, refusing every action), and refusals
+  carry `ShellResult.Unsupported`. The recorder (`--test-shell=record`) is the deliberate exception: it reports the
+  OS shell's capabilities but records every request and answers success whatever they say, so a probe sees what the
+  UI asked for. Callers must therefore gate on `Capabilities` before acting; a path that does not would show successes
+  in record mode that a real user of that host would not get. The capability-consuming UI paths:
+  - the card's Open and Show in folder are off with a "not available here" reason when the shell cannot do them on
+    live data (`SelectionActions.For(view, target, capabilities)`); the hub's Open also needs
+    `ShellCapabilities.ComputerView` (Windows: `shell:MyComputerFolder`; none elsewhere), and the Show in folder
+    tooltip promises a selection only when `RevealSelectsItem` is true;
+  - the reading view (`ReaderActions`): its Open button is off with the reason when `!CanOpen` on live data, Open from
+    the reader (button or Enter) is refused before any "can run a program" question, web links in a document are
+    refused before the shell is asked, and the button's label and the question name `ShellCapabilities.OpenerName`
+    ("Windows") only where the shell gives one;
+  - the screenshot feedback's Show in folder and Settings' Show folder follow `CanReveal`/`CanOpen`;
+  - the root mark's terminal and file-manager actions need `CanStart`/`CanOpen`;
+  - every outcome is presented by `ShellOutcome` (`Main.ReportShell` and the reader alike): an unsupported result is
+    "Not available here." in a neutral colour, not a failure.
 - **Injected facts are required on Windows.** `WorldExplorer.Options` no longer defaults to Windows' discovery and
   reparse reader (Core has no interop). On Windows its constructor refuses a null `ReadReparseTag`, and null
   `Locations` with a null `LocationProvider`, rather than fall silently to POSIX behaviour; pass `PlatformServices`'
@@ -160,7 +198,7 @@ Preserve native filesystem semantics; do not force Windows rules onto POSIX.
 ## 4. What a Linux or macOS contributor writes, in order
 
 Each step is usable on its own and keeps Windows unchanged. Put Linux adapters in a new
-`src/FileScape.Platform.Linux` project (types `[SupportedOSPlatform("linux")]`), add a `linuxAdapter` factory
+`src/FileScape.Platform.Linux` project (`[assembly: SupportedOSPlatform("linux")]`), add a `linuxAdapter` factory
 parameter to `PlatformChoice.Create` (called only for `PlatformHost.Linux`), and pass it from `AppPlatform.Compose`.
 Extend `PlatformChoiceTests` with the Linux branch and keep the "adapter not loaded elsewhere" check.
 

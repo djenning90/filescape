@@ -16,7 +16,9 @@ public sealed record ShellResult(bool Succeeded, bool WasMock, string Message)
 /// <summary>
 /// What a shell implementation can do here (Milestone C, docs/porting.md), so the UI can say before an action what will
 /// happen, and a port can report a missing piece deliberately. <see cref="FileManagerName"/> is what the person knows the
-/// file manager as ("File Explorer" on Windows).
+/// file manager as ("File Explorer" on Windows); <see cref="ComputerView"/> is what Open hands the shell for FileScape's
+/// hub ("This computer"), if the platform has such a view (PD-6: Windows' "shell:" name is never given to another shell).
+/// Preserve: <see cref="Windows"/> is what the Windows adapter reports; its values are the Windows wording and paths.
 /// </summary>
 /// <param name="CanOpen">Open a file with its default app and a folder in the file manager.</param>
 /// <param name="CanReveal">Show an item's folder in the file manager.</param>
@@ -25,11 +27,26 @@ public sealed record ShellResult(bool Succeeded, bool WasMock, string Message)
 /// <param name="FileManagerName">The file manager's name for messages and labels.</param>
 public sealed record ShellCapabilities(bool CanOpen, bool CanReveal, bool RevealSelectsItem, bool CanStart, string FileManagerName)
 {
+    /// <summary>Windows' shell name for This PC: File Explorer opens it as the view of drives and devices.</summary>
+    public const string WindowsComputerView = "shell:MyComputerFolder";
+
+    /// <summary>
+    /// What <see cref="IShellActions.Open"/> is given to show this computer's drives and devices (the hub's Open), or null
+    /// when the platform's file manager has no such view: then the hub's Open is off on live data ("not available here").
+    /// </summary>
+    public string? ComputerView { get; init; }
+
+    /// <summary>
+    /// What the person knows as opening their files, for labels and questions ("Open with Windows"), or null when the
+    /// platform has no such name: then the wording is generic ("Open", "It will run with your permissions").
+    /// </summary>
+    public string? OpenerName { get; init; }
+
     /// <summary>Nothing is available: a platform without a shell adapter, or synthetic data.</summary>
     public static readonly ShellCapabilities None = new(false, false, false, false, "the file manager");
 
     /// <summary>Everything Windows' shell offers (ShellExecuteEx, SHOpenFolderAndSelectItems).</summary>
-    public static readonly ShellCapabilities Windows = new(true, true, true, true, "File Explorer");
+    public static readonly ShellCapabilities Windows = new(true, true, true, true, "File Explorer") { ComputerView = WindowsComputerView, OpenerName = "Windows" };
 }
 
 /// <summary>Deliberate user-initiated actions on a path. Nothing in FileScape calls these automatically (FILE-02).</summary>

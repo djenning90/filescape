@@ -15,8 +15,8 @@ namespace FileScape.Platform.Windows;
 /// and Ctrl+C then killed the person's app. A process started by Explorer is outside the job.
 /// </para>
 /// <para>
-/// Preserve: call from a thread with COM initialised as single-threaded (the app's main thread; WindowsShellActions does
-/// CoInitializeEx). It is fire-and-forget — Explorer reports nothing back, so callers check what they can beforehand
+/// Preserve: call from a thread with COM initialised as single-threaded (the app's main thread; WindowsShellActions asks for
+/// STA before every action, before this route too: PL-1). It is fire-and-forget — Explorer reports nothing back, so callers check what they can beforehand
 /// (the file exists) and say that Windows was asked. False (with the reason) when there is no desktop shell to ask (no
 /// Explorer, another shell): callers fall back to their own ShellExecuteEx.
 /// </para>

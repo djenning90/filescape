@@ -14,6 +14,9 @@ namespace FileScape.App;
 /// checked on disk then read here (a text file), gone to (a folder, or another file's folder with it selected), or said
 /// to be missing; http, https and mailto go to the browser or mail program through the shell (recorded, not launched,
 /// under <c>--test-shell=record</c>); anything else is refused with the reason. Images are never loaded, remote or local.
+/// Open and web links follow the shell's capabilities (PD-2, <see cref="ReaderActions"/>): where the shell cannot open
+/// (live data, no adapter) they are "not available here" before anything is asked, shown as ReportShell shows it
+/// (<see cref="ShellOutcome"/>: neutral, never the failure colour).
 /// Preserve: nothing here runs on its own — every read and every launch follows a deliberate key or click — and every
 /// outcome is said in the reader's status line and as a toast drawn above the reader.
 /// </summary>
@@ -25,6 +28,9 @@ public partial class Main
     /// <summary>Folders climbed from a document to find its repository root for a link written with a leading '/' (a deep
     /// docs tree is rarely deeper; each step is one existence check, on a click).</summary>
     private const int ProjectRootSearchDepth = 12;
+
+    /// <summary>The data the session's shell acts on is live (real files), as of the last StartScan: the reader's rules use it.</summary>
+    private bool _readerLive;
 
     /// <summary>Called once the HUD exists: the reader's link clicks and its Open button.</summary>
     private void ConnectReader()
@@ -113,10 +119,12 @@ public partial class Main
                 return;
             case MarkdownLinkKind.Web:
             {
-                var r = _shell.Open(target.Address);
+                // PD-2: refused before the shell is asked where it cannot open (a recorder would record it as done).
+                var r = ReaderActions.Refuse(_readerLive, _shell.Capabilities) ?? _shell.Open(target.Address);
                 LastShellMessage = r.Message;
                 LastShellResult = r;
-                ReaderSays(r.Succeeded ? $"{MarkdownLinks.Describe(target)} ({r.Message})" : r.Message, bad: !r.Succeeded && !r.WasMock);
+                var report = ShellOutcome.Of(r);
+                ReaderSays(r.Succeeded ? $"{MarkdownLinks.Describe(target)} ({r.Message})" : report.Text, report.Tone);
                 return;
             }
         }
@@ -158,35 +166,49 @@ public partial class Main
     }
 
     /// <summary>The outcome of something done in the reader: its status line, and a toast drawn above it.</summary>
-    private void ReaderSays(string text, bool bad)
+    private void ReaderSays(string text, bool bad) => ReaderSays(text, bad ? ShellTone.Failed : ShellTone.Succeeded);
+
+    /// <summary>
+    /// As above, by tone (<see cref="ShellOutcome"/>): a failure in the failure colour; an unsupported action in the neutral
+    /// colour ReportShell uses, as long as a failure; anything else (a success, or the mock's description) as a success,
+    /// as the reader always showed it.
+    /// </summary>
+    private void ReaderSays(string text, ShellTone tone)
     {
+        var bad = tone == ShellTone.Failed;
+        var color = bad ? new Color(1f, 0.5f, 0.45f) : tone == ShellTone.Unsupported ? UnsupportedToastColor : new Color(0.6f, 1f, 0.7f);
         _hud.SetReaderStatus(text, bad, sticky: true);
-        _hud.Toast(text, bad ? new Color(1f, 0.5f, 0.45f) : new Color(0.6f, 1f, 0.7f), bad ? ShellFailureToastSeconds : 6);
+        _hud.Toast(text, color, tone is ShellTone.Failed or ShellTone.Unsupported ? ShellFailureToastSeconds : 6);
     }
 
     /// <summary>
-    /// Open with Windows from the reader (its button, or Enter while reading). The file being read is the selection when
-    /// it came from the world, so the usual Open runs (with its confirmations); a file reached through a link is opened
-    /// by its path, after the same check for files that run code.
+    /// Open with Windows from the reader (its button, or Enter while reading). First, where the shell cannot open, it is
+    /// "not available here" and nothing is asked (PD-2). The file being read is the selection when it came from the world,
+    /// so the usual Open runs (with its confirmations); a file reached through a link is opened by its path, after the
+    /// same check for files that run code (<see cref="ReaderActions.DecideOpen"/>).
     /// </summary>
     private void OpenFromReader(string path)
     {
-        if (_tree != null && _selection.Selected >= 0 && string.Equals(_tree.FullPath(_selection.Selected), path, StringComparison.OrdinalIgnoreCase))
+        var isSelection = _tree != null && _selection.Selected >= 0 && string.Equals(_tree.FullPath(_selection.Selected), path, StringComparison.OrdinalIgnoreCase);
+        var d = ReaderActions.DecideOpen(path, isSelection, _readerLive, _shell.Capabilities);
+        switch (d.Step)
         {
-            RequestOpen();
-        }
-        else if (LaunchRisk.RunsCode(path))
-        {
-            Confirm($"“{System.IO.Path.GetFileName(path)}” can run a program or script.\nWindows will execute it with your permissions.\n\nOpen it with Windows?", () => ReportShell(_shell.Open(path)));
-            return;
-        }
-        else
-        {
-            ReportShell(_shell.Open(path));
+            case ReaderOpenStep.Unsupported:
+                ReportShell(d.Refusal!);
+                break;
+            case ReaderOpenStep.OpenSelection:
+                RequestOpen();
+                break;
+            case ReaderOpenStep.Confirm:
+                Confirm(d.Question!, () => ReportShell(_shell.Open(path)));
+                return;
+            default:
+                ReportShell(_shell.Open(path));
+                break;
         }
 
         if (ConfirmShowing) _hud.SetReaderStatus("Asking first: see the question above.", bad: false, sticky: true);
-        else if (LastShellResult is { } r) _hud.SetReaderStatus(r.Message, bad: !r.Succeeded && !r.WasMock, sticky: true);
+        else if (LastShellResult is { } r && ShellOutcome.Of(r) is var report) _hud.SetReaderStatus(report.Text, bad: report.Tone == ShellTone.Failed, sticky: true);
     }
 
     /// <summary>

@@ -9,7 +9,7 @@ walking: SphereWalker JumpModel Walk OverlookSteps BenchJump LookLeveling Naviga
 overview: Overview UniverseLayout TelescopeSurvey
 gallery: Gallery MediaWorld ThumbnailPlan ShellThumbnail
 places: Place PlanetComposer PlanetRelief ArrivalComposition ConnectedPlace RootMark ProminenceAndProject ProjectBench BenchJump WorldCharacter WorldLayout LayoutAndInteraction SampleSky
-panels: PanelOwnership SelectionActions FaceToggle LessonText Markdown DeveloperActions FileAction HubAndLocation PlayCommands PanelFit IntegrationFix
+panels: PanelOwnership SelectionActions ReaderActions FaceToggle LessonText Markdown DeveloperActions FileAction HubAndLocation PlayCommands PanelFit IntegrationFix
 input: PanelOwnership SelectionActions FaceToggle DeveloperActions NavigationAndConsistency UsabilityPass PlayCommands ScreenshotRestore
 navigation: Departure DestinationTree Traversal HubAndLocation WorldExplorer ListAhead NavigationAndConsistency TravelRoutes SurfaceResume
 scanning: WindowsScanner SyntheticAndModel WindowsWorld WorldExplorer ListAhead Traversal
@@ -18,4 +18,4 @@ text: UiText LiteralText PanelFit LessonText Markdown HelpSheet IntegrationFix
 clock: JourneyClock
 stalls: NeighbourhoodScheduling PlanetComposer
 screenshot: Screenshot
-platform: Platform
+platform: Platform ReaderActions
