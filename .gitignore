@@ -19,3 +19,6 @@ build/
 
 # Local agent worktrees and settings (never published)
 .claude/
+
+# tools/update-synth.sh stages a new snapshot beside the old one (removed on exit; left only by a hard kill)
+external/.filescape-synth.update-*
