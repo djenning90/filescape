@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using FileScape.Core.Platform;
 using FileScape.Platform.Windows;
+using Godot;
 
 namespace FileScape.App;
 
@@ -32,9 +33,11 @@ public static class AppPlatform
         set => _services = value;
     }
 
-    /// <summary>Composes the services for this OS: the Windows adapter on Windows (its assembly is loaded only there).</summary>
+    /// <summary>Composes the services for this OS: the Windows adapter on Windows (its assembly is loaded only there). If
+    /// the adapter cannot be loaded, the portable services answer and the reason is logged (PlatformChoice, PL-2).</summary>
     public static PlatformServices Compose(bool recordShell, bool detachLaunches) =>
-        PlatformChoice.Create(PlatformChoice.CurrentHost, recordShell, detachLaunches, OperatingSystem.IsWindows() ? WindowsServices : null);
+        PlatformChoice.Create(PlatformChoice.CurrentHost, recordShell, detachLaunches, OperatingSystem.IsWindows() ? WindowsServices : null,
+            adapterFailed: reason => GD.PushWarning("[platform] " + reason));
 
     /// <summary>How this process was started (ConsoleLaunch.Detect, before the services exist: they need its job state).
     /// Windows only; it names the adapter, so like <see cref="WindowsServices"/> it is never inlined.</summary>
