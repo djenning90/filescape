@@ -36,8 +36,10 @@ public sealed class SkySynthGoldenFactAttribute : FactAttribute
 /// between them; <see cref="SkySynth.SetExperience"/> overlook/overview transitions and returns; the minimum dwell, quick
 /// hops and the memory's resume and forgetting; every cue (movement, launch and landing, selection, hazard warning, fall
 /// and return, bell, lighthouse, scenery replies, recovery twirl, last effort); flights and their builds; mute, master and
-/// music volume; the sketches through <see cref="SkySynth.RenderSketch(SketchScore, AuroraFeatures, int, int)"/> with
-/// and without each aurora feature; the behaviour baseline's own cue script; whole cycles of every score (the cycle hashes' script). Beside each hash: the
+/// music volume; the sketches through <see cref="SynthEngine.RenderScore(SketchScore, InstrumentVoicing, AuroraFeatures, int, int)"/> with
+/// and without each aurora feature; the behaviour baseline's own cue script; whole cycles of every score (the cycle hashes' script); all at the
+/// engine's default voicing (Expressive since synth 0.6), then every scenario again at <see cref="InstrumentVoicing.Classic"/> under a
+/// "/classic" label, which must equal the 0.5 lines (tools/golden-classic-check.py). Beside each hash: the
 /// <see cref="SkySynth.MelodyObserver"/> stream's count and hash, the synth's observable state at the end (identity, key,
 /// piece, <see cref="SkySynth.LastArrival"/>, <see cref="SkySynth.LastBellToll"/>…), and as text the
 /// <see cref="SkySynth.AlignToGrid"/> answers, a few full note streams and the static tables (keys, tempi, pieces).</para>
@@ -114,6 +116,13 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         }
 
         public SkySynth S { get; }
+
+        /// <summary>The voicing the scenario renders at: a sketch script passes it to the offline render (<see cref="Sketch"/>).</summary>
+        public InstrumentVoicing Voicing { get; init; } = SynthEngine.DefaultVoicing;
+
+        /// <summary>A sketch rendered offline at this take's <see cref="Voicing"/> (<see cref="SynthEngine.RenderScore(SketchScore, InstrumentVoicing, AuroraFeatures, int, int)"/>).</summary>
+        public void Sketch(SketchScore score, AuroraFeatures auroraOff = AuroraFeatures.None, int sampleRateHz = SkySynth.DefaultSampleRateHz, int seed = 72) =>
+            Add(SkySynth.RenderScore(score, Voicing, auroraOff, sampleRateHz, seed));
 
         public int NoteCount { get; private set; }
 
@@ -202,8 +211,12 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>A scenario: its label, how its synth is made (null for a pure sketch render), its script, and whether its full note stream is written.</summary>
-    private sealed record Scenario(string Label, Func<SkySynth?> Make, Action<Take> Run, bool Notes = false);
+    /// <summary>
+    /// A scenario: its label, how its synth is made (null for a pure sketch render), its script, whether its full note
+    /// stream is written, and the voicing it renders at (null: the engine's default, <see cref="SynthEngine.DefaultVoicing"/>;
+    /// set on the synth as soon as it is made, before its script, and on the take for the sketch renders).
+    /// </summary>
+    private sealed record Scenario(string Label, Func<SkySynth?> Make, Action<Take> Run, bool Notes = false, InstrumentVoicing? Voicing = null);
 
     private static string R(float x) => x.ToString("R", CultureInfo.InvariantCulture);
 
@@ -272,7 +285,8 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
             t.Play(3);
         });
 
-    private static IEnumerable<Scenario> Scenarios()
+    /// <summary>Sections 1–13: every scenario at the default voicing (see <see cref="Scenarios"/> for 14).</summary>
+    private static IEnumerable<Scenario> DefaultScenarios()
     {
         // 1. Steady state: every identity's representative place at visits 1–3 (its score chosen before the first downbeat,
         //    as the cycle hashes do), on five palettes.
@@ -820,7 +834,7 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
                 var score = m();
                 t.Value("duration-ticks", score.Duration.Ticks.ToString(CultureInfo.InvariantCulture));
                 t.Value("notes", score.Notes.Count.ToString(CultureInfo.InvariantCulture));
-                t.Add(SkySynth.RenderSketch(score));
+                t.Sketch(score);
             });
         }
 
@@ -828,10 +842,10 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         {
             var o = off;
             yield return new($"sketch/aurora-comparison-after/off-{o.ToString().Replace(", ", "+", StringComparison.Ordinal)}", () => null, t =>
-                t.Add(SkySynth.RenderSketch(ModeSketches.AuroraComparison(true), o)));
+                t.Sketch(ModeSketches.AuroraComparison(true), o));
         }
 
-        yield return new("sketch/homecoming-0/seed7-rate48000", () => null, t => t.Add(SkySynth.RenderSketch(StarterThemeScores.Homecoming(0), 48000, 7)));
+        yield return new("sketch/homecoming-0/seed7-rate48000", () => null, t => t.Sketch(StarterThemeScores.Homecoming(0), sampleRateHz: 48000, seed: 7));
 
         // 12. AlignToGrid at two moments of every identity's score, and across a change of world.
         foreach (var id in Enum.GetValues<MusicIdentity>())
@@ -890,6 +904,36 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         }
     }
 
+    // ---- BEGIN synth 0.6 voicing (slices INST, DEFAULTS) ---------------------------------------------------------------
+    // 14. The voicing (synth 0.6). Sections 1–13 render at the engine's default voicing, InstrumentVoicing.Expressive since
+    //     0.6, so their lines changed where a scenario plays a re-voiced instrument (the 0.6 DEFAULTS report lists each).
+    //     Added at the default: the cues on a band-3 place. Then every scenario again at InstrumentVoicing.Classic, its label
+    //     ending in "/classic": those lines must equal the 0.5 lines of the same base label exactly (Classic is the original
+    //     sound, kept selectable for comparison; tools/golden-classic-check.py checks it against a 0.5 "before" file).
+    //     FileScape keeps an identical copy of this test: keep this block whole and at the end.
+    /// <summary>Every scenario: sections 1–13 and the band-3 cues at the default voicing, then all of them at Classic.</summary>
+    private static IEnumerable<Scenario> Scenarios()
+    {
+        var atDefault = DefaultScenarios().Concat(BandThreeCues()).ToList();
+        foreach (var sc in atDefault) yield return sc;
+        foreach (var sc in atDefault) yield return sc with { Label = sc.Label + "/classic", Voicing = InstrumentVoicing.Classic };
+    }
+
+    /// <summary>The cues on a band-3 place (no 0.5 line: their Classic lines are the comparison).</summary>
+    private static IEnumerable<Scenario> BandThreeCues()
+    {
+        foreach (var (name, cue) in new (string, Action<SkySynth>)[]
+        {
+            ("belltoll", s => s.BellToll()), ("launch", s => s.Launch()), ("land-6-arrive", s => { s.Land(6); s.Arrive(); }),
+            ("select", s => s.Select()), ("jump", s => s.Jump()),
+        })
+        {
+            yield return Cue(name, cue, PlanetTheme.Library, Band(3));
+        }
+    }
+
+    // ---- END synth 0.6 voicing (slices INST, DEFAULTS) -----------------------------------------------------------------
+
     /// <summary>The static tables the mapping must reproduce: keys per palette and place, tempi, experience modes and pieces, the starter catalogue, the theme.</summary>
     private static IEnumerable<string> StaticLines()
     {
@@ -935,7 +979,9 @@ public class SkySynthGoldenTests(ITestOutputHelper output)
         Parallel.For(0, scenarios.Count, i =>
         {
             var sc = scenarios[i];
-            var take = new Take(sc.Make(), sc.Notes);
+            var synth = sc.Make();
+            if (sc.Voicing is { } voicing && synth is not null) synth.Voicing = voicing;
+            var take = new Take(synth, sc.Notes) { Voicing = sc.Voicing ?? SynthEngine.DefaultVoicing };
             sc.Run(take);
             var block = new List<string> { $"{sc.Label} {take.Hash()}" };
             if (take.S is { } s)
