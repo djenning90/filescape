@@ -11,8 +11,11 @@ namespace FileScape.Platform.Windows;
 [SupportedOSPlatform("windows")]
 public static class WindowsPlatform
 {
+    /// <summary>The services without a log (a method group that fits <see cref="PlatformChoice.Create"/>'s factory).</summary>
+    public static PlatformServices Create() => Create(null);
+
     /// <param name="log">Where the adapter's diagnostic lines go (the app's log); null drops them.</param>
-    public static PlatformServices Create(Action<string>? log = null) => new()
+    public static PlatformServices Create(Action<string>? log) => new()
     {
         Host = PlatformHost.Windows,
         HostName = "Windows",
