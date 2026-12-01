@@ -26,7 +26,7 @@ app/ (Godot 4.7 .NET)                                     FileScape.Core (net10.
 ┌───────────────────────────────────────────────┐        └────────────────────────────────────────────────┘
 │ src/FileScape.Platform.Windows (net10.0)      │──implements──▲
 │ every DllImport / COM / registry call;        │
-│ every type [SupportedOSPlatform("windows")]   │
+│ [assembly: SupportedOSPlatform("windows")]    │
 └───────────────────────────────────────────────┘
 ```
 
@@ -56,7 +56,7 @@ app/ (Godot 4.7 .NET)                                     FileScape.Core (net10.
   `FileSystemEnumerable`, `LinkTarget`, `File.GetUnixFileMode`, `Process`.
 
 Enforcement: `tests/FileScape.Core.Tests/PlatformBoundaryTests.cs` (sources and the Core assembly hold no interop
-outside an explicit, shrinking list; every adapter type is Windows-only; Core does not reference the adapter; only the
+outside an explicit, shrinking list; the adapter assembly is marked Windows-only, read from its metadata; Core does not reference the adapter; only the
 composition names the adapter in the app; Windows executables named in Core or app code are on an explicit list) and
 `PlatformChoiceTests.cs` / `PlatformChoiceWindowsTests.cs`. For `app/Scripts` the boundary check is a source scan only
 (the app's assembly is Godot's and is not loaded by the tests).
@@ -164,7 +164,7 @@ Preserve native filesystem semantics; do not force Windows rules onto POSIX.
 ## 4. What a Linux or macOS contributor writes, in order
 
 Each step is usable on its own and keeps Windows unchanged. Put Linux adapters in a new
-`src/FileScape.Platform.Linux` project (types `[SupportedOSPlatform("linux")]`), add a `linuxAdapter` factory
+`src/FileScape.Platform.Linux` project (`[assembly: SupportedOSPlatform("linux")]`), add a `linuxAdapter` factory
 parameter to `PlatformChoice.Create` (called only for `PlatformHost.Linux`), and pass it from `AppPlatform.Compose`.
 Extend `PlatformChoiceTests` with the Linux branch and keep the "adapter not loaded elsewhere" check.
 

@@ -2632,7 +2632,7 @@ as FileScape while naming remains open.
   COM thumbnails, known folders, reparse tags, the image clipboard, console and job detection) was spread through Core
   and the app, with no way to say "this platform cannot do that" other than failing.
 - **Decision:** every `DllImport`, COM and registry call lives in `src/FileScape.Platform.Windows` (plain `net10.0`,
-  every type `[SupportedOSPlatform("windows")]`); Core holds policy and small seams: `IShellActions` with
+  the assembly `[SupportedOSPlatform("windows")]`, checked from its metadata); Core holds policy and small seams: `IShellActions` with
   `ShellCapabilities` (CanOpen, CanReveal, RevealSelectsItem, CanStart, FileManagerName) and `ShellResult.Unsupported`,
   `ILocationProvider`, `IStandardFolders`, `IThumbnailProvider`, `IImageClipboard`, a `ReadReparseTag` delegate and
   `ConsoleState`. `PlatformServices` (a record of those, plus terminal and editor discovery as functions) is built once

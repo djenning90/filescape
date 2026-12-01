@@ -11,7 +11,8 @@ namespace FileScape.Core.Tests;
 /// (<c>NativeLibrary</c>, <c>delegate* unmanaged</c>) and the Windows registry — lives in the Windows adapter project,
 /// not in FileScape.Core or the app's scripts; Windows executables that Core or the app start by name are listed too.
 /// Two checks: a scan of the C# sources of Core and <c>app/Scripts</c> (an attribute anywhere in an attribute list), and
-/// a reflection pass over the Core assembly for P/Invoke methods and COM types (interfaces and classes). The app's
+/// a reflection pass over the Core assembly for P/Invoke methods and COM types (interfaces and classes). The adapter's
+/// assembly is checked from its metadata (never loaded) for the assembly-level Windows-only marker. The app's
 /// assembly is Godot's and is not loaded by these tests, so for <c>app/Scripts</c> the source scan is the only check.
 /// <para>
 /// What a change must preserve: the known violations are listed explicitly with the reason each is still there, and the
@@ -142,34 +143,40 @@ public class PlatformBoundaryTests
         KnownCoreInteropTypes.Keys.Except(found).Should().BeEmpty("a listed type no longer declares interop: remove it from the known list");
     }
 
-    /// <summary>A top-level type declaration in a C# source line (the doc-coverage tool's pattern, simplified).</summary>
-    private static readonly Regex TypeDeclaration = new(
-        @"^(?:public|internal)\s+(?:(?:static|sealed|abstract|partial|readonly)\s+)*(?:class|record struct|record|struct|enum|interface)\s+(\w+)",
-        RegexOptions.Compiled);
-
     [Fact]
-    public void Every_windows_adapter_type_is_marked_windows_only()
+    public void The_windows_adapter_assembly_is_marked_windows_only()
     {
-        // From the sources, not by reflection: loading FileScape.Platform.Windows on Linux is what PlatformChoiceTests forbid.
-        var dir = Path.Combine(RepoRoot(), "src", "FileScape.Platform.Windows");
-        var unmarked = new List<string>();
-        var count = 0;
-        foreach (var f in Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
+        // PD-4: one assembly-level [SupportedOSPlatform("windows")] covers every type, however it is declared, so CA1416
+        // makes each caller guard it. Read from the built assembly's metadata, never loaded: loading
+        // FileScape.Platform.Windows in a Linux test process is what PlatformChoiceTests forbid.
+        var path = Path.Combine(AppContext.BaseDirectory, "FileScape.Platform.Windows.dll");
+        File.Exists(path).Should().BeTrue("the tests reference the adapter, so its build sits beside them");
+        AssemblyPlatforms(path).Should().Contain("windows", "the adapter assembly carries [assembly: SupportedOSPlatform(\"windows\")] (src/FileScape.Platform.Windows/AssemblyAttributes.cs)");
+        AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name).Should().NotContain("FileScape.Platform.Windows",
+            "reading metadata does not load the assembly");
+    }
+
+    /// <summary>The platform names of the assembly-level SupportedOSPlatform attributes in the file at <paramref name="path"/>, read from its metadata without loading it.</summary>
+    private static List<string> AssemblyPlatforms(string path)
+    {
+        using var stream = File.OpenRead(path);
+        using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
+        var md = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+        var found = new List<string>();
+        foreach (var h in md.GetAssemblyDefinition().GetCustomAttributes())
         {
-            if (Path.GetRelativePath(dir, f).Split(Path.DirectorySeparatorChar).Any(p => p.StartsWith("obj", StringComparison.Ordinal) || p.StartsWith("bin", StringComparison.Ordinal))) continue;
-            var lines = File.ReadAllLines(f);
-            for (var i = 0; i < lines.Length; i++)
-            {
-                if (TypeDeclaration.Match(lines[i]) is not { Success: true } m) continue; // top level only: column 0
-                count++;
-                var j = i - 1;
-                while (j >= 0 && lines[j].TrimStart().StartsWith('[') && !lines[j].Contains("SupportedOSPlatform(\"windows\")", StringComparison.Ordinal)) j--;
-                if (j < 0 || !lines[j].Contains("[SupportedOSPlatform(\"windows\")]", StringComparison.Ordinal)) unmarked.Add($"{Path.GetFileName(f)}: {m.Groups[1].Value}");
-            }
+            var attr = md.GetCustomAttribute(h);
+            if (attr.Constructor.Kind != System.Reflection.Metadata.HandleKind.MemberReference) continue;
+            var ctor = md.GetMemberReference((System.Reflection.Metadata.MemberReferenceHandle)attr.Constructor);
+            if (ctor.Parent.Kind != System.Reflection.Metadata.HandleKind.TypeReference) continue;
+            var type = md.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)ctor.Parent);
+            if (md.GetString(type.Namespace) != "System.Runtime.Versioning" || md.GetString(type.Name) != "SupportedOSPlatformAttribute") continue;
+            var blob = md.GetBlobReader(attr.Value);
+            if (blob.ReadUInt16() != 1) continue; // the custom attribute blob's prolog (ECMA-335 II.23.3)
+            if (blob.ReadSerializedString() is { } platform) found.Add(platform);
         }
 
-        count.Should().BeGreaterThan(5, "the adapter's types were found");
-        unmarked.Should().BeEmpty("every type in the Windows adapter carries [SupportedOSPlatform(\"windows\")], so CA1416 makes each caller guard it");
+        return found;
     }
 
     [Fact]
