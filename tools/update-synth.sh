@@ -65,8 +65,12 @@ case "$UPSTREAM" in
     ;;
 esac
 date="$(git -C "$tmp/upstream" show -s --format=%cI "$sha")"
-version="$(git -C "$tmp/upstream" show "$sha:Directory.Build.props" | sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' | head -1)"
-[[ -n "$version" ]] || { echo "update-synth: no <Version> in the upstream's Directory.Build.props at $sha" >&2; exit 1; }
+# The version: from 0.6 the engine folder's own Directory.Build.props carries it (the copy-out engine folder; the root
+# file only imports it); older commits kept it in the root file.
+version_of() { git -C "$tmp/upstream" show "$sha:$1" 2>/dev/null | sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' | head -1; }
+version="$(version_of src/FileScape.Synth/Directory.Build.props)"
+[[ -n "$version" ]] || version="$(version_of Directory.Build.props)"
+[[ -n "$version" ]] || { echo "update-synth: no <Version> in the upstream's src/FileScape.Synth/Directory.Build.props or Directory.Build.props at $sha" >&2; exit 1; }
 
 rm -rf "$stage"; mkdir -p "$stage"
 git -C "$tmp/upstream" archive --format=tar "$sha" -- "${SNAPSHOT_PATHS[@]}" | tar -x -C "$stage"
@@ -110,7 +114,9 @@ How FileScape uses it: \`src/FileScape.Core/FileScape.Core.csproj\` references t
 \`src/FileScape.Synth/FileScape.Synth.csproj\`, and FileScape's own music, the optional bank
 \`banks/FileScapeMusic/src/FileScape.Synth.FileScapeMusic.csproj\` (FileScape includes it explicitly; see its README);
 \`app/FileScape.App.csproj\` compiles \`godot/SynthPlayer.cs\` into the app (Godot C# nodes compile inside the Godot project).
-The synth's own \`Directory.Build.props\` applies here, not FileScape's root one. When the synth is published as a
+The synth's own build settings apply here, not FileScape's root ones: the engine folder carries its own
+\`Directory.Build.props\` (with guards against a host's targets, central package management and editorconfig), which the
+snapshot's root \`Directory.Build.props\` imports for the bank. When the synth is published as a
 package, FileScape switches to a \`PackageReference\` with a lock file and this folder and the script are removed.
 EOF
 
