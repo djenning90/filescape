@@ -8,9 +8,11 @@ namespace FileScape.Core.Platform;
 /// its capability as unsupported (<see cref="PortableServices"/>).
 /// If the adapter's assembly cannot be loaded or bound (missing or mismatched in an export: the factory then throws
 /// <see cref="FileNotFoundException"/>, <see cref="FileLoadException"/>, <see cref="TypeLoadException"/> or
-/// <see cref="BadImageFormatException"/> when it is first called), the portable services answer instead and the reason
-/// goes to <c>adapterFailed</c>, so FileScape runs with every OS action "not available here" rather than stopping
-/// part-way through start-up (PL-2). Any other exception from the factory is a programming error and propagates.
+/// <see cref="BadImageFormatException"/> when it is first called, or a <see cref="MissingMemberException"/> when an older
+/// adapter lacks a member this build calls), the portable services answer instead, carrying the reason in
+/// <see cref="PlatformServices.AdapterFailure"/>, and the reason goes to <c>adapterFailed</c>. They cannot run FileScape on
+/// Windows (no reparse-tag reader for the scanner), so the app reports the reason and stops cleanly rather than stopping
+/// part-way through start-up (PL-2 and its review). Any other exception from the factory is a programming error and propagates.
 /// Preserve: the factory is called only for <see cref="PlatformHost.Windows"/> (and at most once per call); the test
 /// mode is applied the same way on every host, after the choice. That this keeps the adapter unloaded depends on the
 /// caller too: the factory must be a method whose own body alone names the adapter (AppPlatform.WindowsServices).
@@ -42,11 +44,11 @@ public static class PlatformChoice
         {
             return adapter();
         }
-        catch (Exception e) when (e is FileNotFoundException or FileLoadException or TypeLoadException or BadImageFormatException)
+        catch (Exception e) when (e is FileNotFoundException or FileLoadException or TypeLoadException or BadImageFormatException or MissingMemberException)
         {
-            adapterFailed?.Invoke($"the {PortableServices.NameOf(host)} platform adapter could not be loaded ({e.GetType().Name}: {e.Message}); " +
-                "FileScape runs without it: opening, showing in folder, starting programs, known folders, thumbnails and the image clipboard are not available.");
-            return PortableServices.For(host);
+            var reason = $"the {PortableServices.NameOf(host)} platform adapter (FileScape.Platform.Windows.dll) could not be loaded ({e.GetType().Name}: {e.Message})";
+            adapterFailed?.Invoke(reason);
+            return PortableServices.For(host) with { AdapterFailure = reason };
         }
     }
 }

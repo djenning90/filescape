@@ -62,9 +62,11 @@ public static class ConsoleLaunch
             }
         }
         // The adapter assembly missing or mismatched (FileNotFound, FileLoad, TypeLoad, BadImageFormat when ProbeConsole is
-        // compiled; PL-2) is a reason too: start-up goes on, and AppPlatform.Compose falls back to the portable services.
+        // compiled; MissingMember when an older adapter lacks a member; PL-2) is a reason too: start-up goes on to
+        // AppPlatform.Compose, whose fallback carries the reason, and Main stops cleanly with it.
         catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException or InvalidOperationException or ArgumentException
-                                      or FileNotFoundException or FileLoadException or TypeLoadException or BadImageFormatException)
+                                      or FileNotFoundException or FileLoadException or TypeLoadException or BadImageFormatException
+                                      or MissingMemberException)
         {
             Describe = $"not determined ({e.GetType().Name})";
         }

@@ -31,6 +31,13 @@ public sealed record PlatformServices
     /// <summary>The OS these services are for.</summary>
     public required PlatformHost Host { get; init; }
 
+    /// <summary>
+    /// Why the host's adapter could not be loaded, when these are the portable services standing in for it (null
+    /// otherwise). On Windows the stand-in cannot list folders (the scanner needs the adapter's reparse-tag reader to tell
+    /// junctions from folders), so the app reports this and stops cleanly instead of running half-started (PL-2 review).
+    /// </summary>
+    public string? AdapterFailure { get; init; }
+
     /// <summary>The OS's name for messages ("Windows", "Linux", "macOS").</summary>
     public required string HostName { get; init; }
 

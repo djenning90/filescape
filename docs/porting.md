@@ -38,9 +38,11 @@ app/ (Godot 4.7 .NET)                                     FileScape.Core (net10.
 - **`FileScape.Platform.Windows`** holds the Windows implementations. It references Core; Core never references it.
   It targets plain `net10.0` (not `-windows`), so it builds on Linux, and the assembly is
   `[assembly: SupportedOSPlatform("windows")]` (`AssemblyAttributes.cs`), so the analyzer makes every caller guard it.
-  If its assembly cannot be loaded at start-up (missing or mismatched in an export), `PlatformChoice` falls back to the
-  portable services and the app logs why (`ConsoleLaunch.Detect` records the failure too), so FileScape still starts
-  with every OS action "not available here" (tested with a throwing factory; not observed with a broken export).
+  If its assembly cannot be loaded or bound at start-up (missing or mismatched in an export), `PlatformChoice` falls back
+  to the portable services carrying the reason (`AdapterFailure`; `ConsoleLaunch.Detect` records the failure too). They
+  cannot list folders on Windows (the scanner needs the adapter's reparse-tag reader), so `Main._Ready` reports the
+  reason (an alert for a person, an error line under automation) and quits with exit code 1 instead of half-starting
+  (tested with a throwing factory; not observed with a broken export).
 - **The composition point** is `PlatformChoice.Create(host, recordShell, detachLaunches, windowsAdapter)` in Core,
   called by `AppPlatform.Compose` in the app. It is the only place that decides per OS. The Windows factory is passed
   in and called only on Windows; `AppPlatform` passes a separate, never-inlined method (`WindowsServices`) whose body

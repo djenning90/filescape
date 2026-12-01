@@ -195,6 +195,15 @@ public partial class Main : Node3D
         var args = CommandLine.Parse(OS.GetCmdlineUserArgs());
         // The platform services (Milestone C, docs/porting.md): composed once, here, for the whole run.
         AppPlatform.Services = AppPlatform.Compose(recordShell: args.TestShellRecord, detachLaunches: ConsoleLaunch.InJob);
+        if (AppPlatform.Services.AdapterFailure is { } adapterFailure && AppPlatform.Services.Host == FileScape.Core.Platform.PlatformHost.Windows)
+        {
+            // PL-2 review: the stand-in services cannot list folders on Windows, so say why and stop, rather than half-start.
+            GD.PushError($"[platform] FileScape cannot start: {adapterFailure}");
+            if (args.Automation == null)
+                OS.Alert($"FileScape cannot start: {adapterFailure}.\n\nThis copy of FileScape is incomplete or mixes files from different builds. Reinstall it: every file must come from the same build as FileScape.exe.", "FileScape");
+            GetTree().Quit(1);
+            return;
+        }
         // 96 dpi is Windows' 100 % scale; the UI follows the screen's scaling between 100 % and 300 % unless --ui-scale says otherwise.
         var dpiScale = Mathf.Clamp(DisplayServer.ScreenGetDpi() / 96f, 1f, 3f);
         GetWindow().ContentScaleFactor = args.UiScale ?? dpiScale;

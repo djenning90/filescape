@@ -2645,8 +2645,8 @@ as FileScape while naming remains open.
   `IStandardFolders`, `IThumbnailProvider`, `IImageClipboard`, a `ReadReparseTag` delegate and `ConsoleState`.
   `PlatformServices` (a record of those, plus terminal and editor discovery as functions) is built once by
   `PlatformChoice.Create`, called from `AppPlatform.Compose` in `Main._Ready`; the Windows factory is a never-inlined
-  method so composing elsewhere does not load the adapter, and if the adapter cannot be loaded the portable services
-  answer and the reason is logged. Other hosts get `PortableServices`: every capability reported unsupported, nothing
+  method so composing elsewhere does not load the adapter, and if the adapter cannot be loaded or bound the portable
+  services answer with the reason, which `Main._Ready` reports before quitting cleanly (they cannot scan on Windows). Other hosts get `PortableServices`: every capability reported unsupported, nothing
   throws. The UI consumes the capabilities — the card, the hub's Open (only with a ComputerView), the reading view
   (`ReaderActions`), the screenshot buttons, the root mark — so unavailable actions are off with a "not available here"
   reason, refused before any confirmation, and every outcome is presented by one rule (`ShellOutcome`): unsupported is

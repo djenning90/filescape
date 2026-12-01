@@ -90,6 +90,8 @@ public class PlatformChoiceTests
     [InlineData(typeof(FileLoadException))]
     [InlineData(typeof(TypeLoadException))]
     [InlineData(typeof(BadImageFormatException))]
+    [InlineData(typeof(MissingMethodException))]
+    [InlineData(typeof(MissingFieldException))]
     public void An_adapter_that_cannot_be_loaded_falls_back_to_the_portable_services_and_says_why(Type failure)
     {
         // PL-2: a missing or mismatched FileScape.Platform.Windows.dll fails when the factory is first compiled and called.
@@ -103,6 +105,7 @@ public class PlatformChoiceTests
         p.OsShell(true).Capabilities.Should().Be(ShellCapabilities.None, "every OS action is then not available here");
         p.OsShell(true).Open(@"C:\a.txt").Unsupported.Should().BeTrue();
         reasons.Should().ContainSingle().Which.Should().Contain(failure.Name).And.Contain("could not be loaded");
+        p.AdapterFailure.Should().Be(reasons[0], "the app reads it to stop cleanly on Windows (the stand-in cannot list folders there)");
     }
 
     [Fact]
@@ -111,6 +114,7 @@ public class PlatformChoiceTests
         PlatformServices Broken() => throw new InvalidOperationException("a bug in the adapter");
         var reasons = new List<string>();
         var act = () => PlatformChoice.Create(PlatformHost.Windows, false, false, Broken, reasons.Add);
+        PlatformChoice.Create(PlatformHost.Linux, false, false, null).AdapterFailure.Should().BeNull("no adapter for the host is not a failure");
         act.Should().Throw<InvalidOperationException>();
         reasons.Should().BeEmpty();
     }
