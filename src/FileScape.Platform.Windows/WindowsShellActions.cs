@@ -180,8 +180,9 @@ public sealed class WindowsShellActions : IShellActions
     private void EnsureSingleThreadedApartment()
     {
         var hr = CoInitializeEx(IntPtr.Zero, CoinitApartmentThreaded | CoinitDisableOle1Dde);
-        if (hr == RpcEChangedMode && Interlocked.Exchange(ref _apartmentReported, 1) == 0)
-            Log?.Invoke($"[shell] this thread is in COM's multithreaded apartment (CoInitializeEx: RPC_E_CHANGED_MODE 0x{hr:X8}); shell actions run anyway, but shell extensions expect a single-threaded one");
+        // The once-per-process flag is spent only by a shell that can log (review of PL-1).
+        if (hr == RpcEChangedMode && Log != null && Interlocked.Exchange(ref _apartmentReported, 1) == 0)
+            Log($"[shell] this thread is in COM's multithreaded apartment (CoInitializeEx: RPC_E_CHANGED_MODE 0x{hr:X8}); shell actions run anyway, but shell extensions expect a single-threaded one");
     }
 
     /// <summary>1 once the RPC_E_CHANGED_MODE line has been logged (once per process, whichever shell instance saw it).</summary>

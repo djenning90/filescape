@@ -70,9 +70,10 @@ public class PlatformBoundaryTests
         + @"|\bMicrosoft\.Win32\b(?!\.SafeHandles)|\bRegistry\.(?:CurrentUser|LocalMachine|ClassesRoot|Users|CurrentConfig)\b|\bRegistryKey\b",
         RegexOptions.Compiled);
 
-    /// <summary>An attribute named one of <paramref name="names"/> ('|'-separated) used in an attribute list: after '[', ',' or a target, before '(', ']' or ','.</summary>
+    /// <summary>An attribute named one of <paramref name="names"/> ('|'-separated) used in an attribute list: after '[', ',' or a target, before '(', ']' or ','.
+    /// Any qualification counts (full, partial such as <c>Marshalling.</c> or <c>InteropServices.</c>, or a namespace alias such as <c>RIS.</c>; review of PD-1).</summary>
     private static string AttributePattern(string names) =>
-        @"(?:[\[,]|\b(?:assembly|module|method|type|return|field|param|property|event)\s*:)\s*(?:global::)?(?:System\.Runtime\.InteropServices\.(?:Marshalling\.)?)?"
+        @"(?:[\[,]|\b(?:assembly|module|method|type|return|field|param|property|event)\s*:)\s*(?:global::)?(?:\w+(?:::\w+)?\.)*"
         + $"(?:{names})(?:Attribute)?" + @"\s*[\](,]";
 
     /// <summary>A <c>using</c> alias for an interop attribute (<c>using DI = System.Runtime.InteropServices.DllImportAttribute;</c>): group 1 is the alias.</summary>
@@ -201,6 +202,9 @@ public class PlatformBoundaryTests
                 var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(proj)!, one.Replace('\\', '/')));
                 var dir = Path.GetDirectoryName(full)!;
                 var name = Path.GetFileName(full);
+                // A recursive glob is not expanded here: refuse it rather than scan nothing (review of PD-1).
+                if (one.Contains("**", StringComparison.Ordinal))
+                    throw new NotSupportedException($"{Path.GetFileName(proj)} compiles {one}: a '**' glob; list the files or teach this scan to expand it");
                 IEnumerable<string> files = name.Contains('*', StringComparison.Ordinal)
                     ? (Directory.Exists(dir) ? Directory.EnumerateFiles(dir, name) : [])
                     : File.Exists(full) ? [full] : throw new FileNotFoundException($"{Path.GetFileName(proj)} compiles {one}, which is not there", full);
@@ -357,6 +361,9 @@ public class PlatformBoundaryTests
     [InlineData("[StructLayout(LayoutKind.Sequential), DllImport(\"x\")]", true)]
     [InlineData("[Guid(\"0000\"), ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]", true)]
     [InlineData("[System.Runtime.InteropServices.LibraryImportAttribute(\"x\")]", true)]
+    [InlineData("[Marshalling.GeneratedComInterface]", true)]
+    [InlineData("[InteropServices.LibraryImport(\"x\")]", true)]
+    [InlineData("using RIS = System.Runtime.InteropServices;\n[RIS.LibraryImport(\"x\")]", true)]
     [InlineData("var h = NativeLibrary.Load(\"libc\");", true)]
     [InlineData("delegate* unmanaged<int, void> f;", true)]
     [InlineData("var t = Type.GetTypeFromCLSID(id);", true)]
