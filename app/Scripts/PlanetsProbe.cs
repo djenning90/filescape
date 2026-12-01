@@ -169,6 +169,13 @@ public partial class PlanetsProbe : ProbeBase
     {
         await Until(() => App.Tree is { Count: > 1 } && App.Experience == Experience.Planets && P.Composition != null, 30);
         await WaitSettled();
+        // The world is first composed Veiled while its listing lands ("listing now…"), then recomposed: the checks below
+        // keep this composition, so it must be the listed one (review-hardening T2, 2026-11-30).
+        var listedAt = ClockSeconds;
+        var listedAlready = P.ShowsOwnListing;
+        await Until(() => P.ShowsOwnListing, 20);
+        if (!listedAlready) Log(F($"  waited {ClockSeconds - listedAt:0.00} s after settling for the world's own listing (the race of T2)"));
+        Check(P.ShowsOwnListing, F($"the Starter Sky shows its own listing before the walk ({P.Composition?.Theme}, {P.Composition?.Shape.Radius:0.0} m)"));
         _recording = true;
         var root = App.Navigator.Current;
         var comp = P.Composition!;

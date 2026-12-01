@@ -26,6 +26,19 @@ public partial class PlanetWorld
     /// <summary>The way back's pad carries its marker treatment on this world (PLANET-95; probes and the state file).</summary>
     public bool WayBackMarked => _current?.Visual?.WayBackMarked ?? false;
 
+    /// <summary>
+    /// The world you stand on shows its own folder's listing: the folder is listed, no recomposition is waiting, and the
+    /// composition shown is the one the tree gives now. Until then a world arrived at before its listing is composed as
+    /// Veiled ("listing now…") and is swapped for its real composition when the listing lands (MaybeRecompose). A probe
+    /// that reads <see cref="Composition"/> once and keeps it waits for this first (2026-11-30, review-hardening T2: under
+    /// load the Starter Sky's listing landed after planets-ui1.0 had kept the 12 m Veiled composition, so a walk on the real
+    /// 22.9 m world measured +10.97 m off the ground).
+    /// </summary>
+    public bool ShowsOwnListing =>
+        _current != null && _pendingRecompose == null && _s.Tree is { } tree && tree.Contains(_current.FolderId)
+        && tree[_current.FolderId].ScanState == Core.Model.DirScanState.Complete
+        && _current.Comp.Signature == PlanetComposer.Signature(tree, _current.FolderId);
+
     /// <summary>The planet you stand on, as drawn (probes read its thumbnail counters).</summary>
     public PlanetVisual? CurrentVisual => _current?.Visual;
 
