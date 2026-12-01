@@ -35,6 +35,9 @@ public partial class Hud
     /// <summary>The speed sliders move in steps of 0.5 m/s (within Preferences.MinSpeed…MaxSpeed).</summary>
     private const double SpeedStepMetresPerSecond = 0.5;
 
+    /// <summary>The Music rows' label column, UI units: wide enough for "Starter Sky and This computer" (≈ 198 at 1.0), so both drop-downs line up.</summary>
+    private const float MusicLabelWidth = 205;
+
     /// <summary>The settings' small print colour (notes under the choices, where the preferences are saved).</summary>
     private static readonly Color SettingsNoteColor = new(0.7f, 0.78f, 0.92f);
 
@@ -141,7 +144,7 @@ public partial class Hud
         Section("Music");
         var mrow = new HBoxContainer();
         mrow.AddThemeConstantOverride("separation", 10);
-        mrow.AddChild(new Label { Text = "Starter Sky and This computer", CustomMinimumSize = new Vector2(150, 0) });
+        mrow.AddChild(new Label { Text = "Starter Sky and This computer", CustomMinimumSize = new Vector2(MusicLabelWidth, 0) });
         _starterMusic = new OptionButton { FocusMode = Control.FocusModeEnum.All, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         foreach (var t in StarterThemes.All) _starterMusic.AddItem(StarterThemes.Title(t) + (t == StarterThemes.GameDefault ? " (default)" : ""));
         for (var i = 0; i < StarterThemes.All.Count; i++) _starterMusic.SetItemTooltip(i, StarterThemes.Description(StarterThemes.All[i]));
@@ -150,7 +153,7 @@ public partial class Hud
         v.AddChild(mrow);
         var vrow = new HBoxContainer();
         vrow.AddThemeConstantOverride("separation", 10);
-        vrow.AddChild(new Label { Text = "Instrument voicing", CustomMinimumSize = new Vector2(150, 0), TooltipText = "How the instruments of every world's music and the cues are voiced. The notes are the same either way.", MouseFilter = Control.MouseFilterEnum.Stop });
+        vrow.AddChild(new Label { Text = "Instrument voicing", CustomMinimumSize = new Vector2(MusicLabelWidth, 0), TooltipText = "How the instruments of every world's music and the cues are voiced. The notes are the same either way.", MouseFilter = Control.MouseFilterEnum.Stop });
         _musicVoicing = new OptionButton { FocusMode = Control.FocusModeEnum.All, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         foreach (var mv in MusicVoicings.All) _musicVoicing.AddItem(MusicVoicings.Title(mv) + (mv == MusicVoicings.GameDefault ? " (default)" : ""));
         for (var i = 0; i < MusicVoicings.All.Count; i++) _musicVoicing.SetItemTooltip(i, MusicVoicings.Description(MusicVoicings.All[i]));
