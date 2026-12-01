@@ -71,6 +71,19 @@ public partial class SkyAudio : SynthPlayer
     /// <summary>The synth itself (render cursor, key, voices), for diagnostics and probes (read without the lock: counters only).</summary>
     public SkySynth Synth => _synth;
 
+    // Since synth 0.5 the playback node (SynthPlayer) hands out the general engine (SynthEngine); FileScape's synth is
+    // the bank's SkySynth. These typed forms of the node's Do and Read keep every call below on SkySynth and still go
+    // through the node's audio lock; the state travels in a value tuple and the lambdas are static, so a per-frame call
+    // allocates nothing (as before). They call the base explicitly: inside this class an unqualified Do would
+    // resolve to these overloads again.
+    private void Do(Action<SkySynth> call) => base.Do(call, static (e, c) => c((SkySynth)e));
+
+    private void Do<TState>(TState state, Action<SkySynth, TState> call) => base.Do((state, call), static (e, x) => x.call((SkySynth)e, x.state));
+
+    private T Read<T>(Func<SkySynth, T> read) => base.Read(read, static (e, r) => r((SkySynth)e));
+
+    private T Read<TState, T>(TState state, Func<SkySynth, TState, T> read) => base.Read((state, read), static (e, x) => x.read((SkySynth)e, x.state));
+
     /// <summary>Bell flowers rung since start (probes).</summary>
     public int ChimeCount { get; private set; }
 

@@ -19,11 +19,11 @@ public enum DiatonicMode
 /// <summary>
 /// The arithmetic of the diatonic modes (PLANET-79, AD-72): each mode's semitones above its tonic, the pitch of a scale
 /// degree in any octave, the quality of the triad built on a degree, and the mode's characteristic degree (the one note
-/// that tells it apart from the nearest major or minor scale). Pure and allocation-light; SkySynth's own scales
-/// (<c>SkySynth.Music.cs</c>: Lydian, Dorian, …) are separate arrays and are not changed by anything here.
+/// that tells it apart from the nearest major or minor scale). Pure and allocation-light; a generator's own scales
+/// (the FileScape bank's <c>SkySynth.Music.cs</c>: Lydian, Dorian, …) are separate arrays and are not changed by anything here.
 /// <para>
 /// Degrees are 0-based scale indices (0 = the tonic, 6 = the seventh, 7 = the tonic an octave up; negative degrees go
-/// down), the numbering of <see cref="ThemeNote.Degree"/>. Semitones are relative to the tonic.
+/// down), the numbering of the FileScape bank's ThemeNote.Degree. Semitones are relative to the tonic.
 /// </para>
 /// </summary>
 public static class Modes

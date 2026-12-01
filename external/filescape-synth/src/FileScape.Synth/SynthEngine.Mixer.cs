@@ -1,6 +1,6 @@
 namespace FileScape.Synth;
 
-/// <summary>The instrument layers of the procedural music, each with its own level (<see cref="SkySynth.SetLayerLevel"/>).</summary>
+/// <summary>The instrument layers of the procedural music, each with its own level (<see cref="SynthEngine.SetLayerLevel"/>).</summary>
 public enum MusicLayer
 {
     /// <summary>The kit and the percussion: kicks, snares, claps, hats, crashes, shakers, keystrokes, clockwork, toms, timpani, the heartbeat.</summary>
@@ -29,7 +29,7 @@ public enum MusicLayer
 /// checks; FileScape never sets these. A layer level applies to notes scheduled after it is set (a held pad keeps the
 /// level it started with); the brightness acts from the next block. Nothing allocates.</para>
 /// </summary>
-public sealed partial class SkySynth
+public partial class SynthEngine
 {
     /// <summary>The loudest <see cref="SetLayerLevel"/> allows: twice the layer's written level.</summary>
     public const float MaxLayerLevel = 2f;
@@ -83,7 +83,7 @@ public sealed partial class SkySynth
     }
 
     /// <summary>Schedules a music note of <paramref name="layer"/> (see <see cref="Enqueue(long, NoteSpec)"/>), at the layer's level.</summary>
-    private void Enqueue(MusicLayer layer, long frame, NoteSpec note)
+    protected void Enqueue(MusicLayer layer, long frame, NoteSpec note)
     {
         var level = _layerLevels[(int)layer];
         if (level != 1f) note = note with { Gain = note.Gain * level }; // at 1 the note is passed on untouched

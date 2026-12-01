@@ -171,10 +171,13 @@ src/FileScape.Platform.Windows: every DllImport / COM / registry call FileScape 
   outside AppPlatform. The one interop exception compiled into the app is the vendored SynthPlayer's MMCSS/winmm calls
 FileScape.Core/Music: WorldMusic (FileScape's mapping into the synth: PlanetTheme → KeyPalette, WorldCharacter →
   MusicPlace, IdentityOf, GameMinimumDwell 3.5 s) and MusicActivity
-external/filescape-synth: vendored FileScape Synth 0.3.0 (upstream djenning90/filescape-synth 8bf0dd6, read-only,
-  refreshed only by tools/update-synth.sh): library src/FileScape.Synth (SkySynth: generative music and tempo-locked
-  effects, offline-testable; no FileScape, filesystem, planet or Godot types) and the Godot adapter godot/SynthPlayer.cs
-  (compiled into the app); app/Scripts/Planets/SkyAudio.cs is FileScape's subclass of SynthPlayer (AD-102)
+external/filescape-synth: vendored FileScape Synth 0.5.0 (upstream djenning90/filescape-synth, the commit in its
+  PROVENANCE.md; read-only, refreshed only by tools/update-synth.sh): the engine src/FileScape.Synth (SynthEngine:
+  synthesis, written scores and sequences with a transport; no FileScape, filesystem, planet or Godot types), FileScape's
+  own music as the synth's optional bank banks/FileScapeMusic/src (SkySynth : SynthEngine: the adaptive scores, themes,
+  tempo-locked cues and their mappings), which Core includes explicitly (AD-104), and the Godot adapter
+  godot/SynthPlayer.cs (compiled into the app; typed to SynthEngine); app/Scripts/Planets/SkyAudio.cs is FileScape's
+  subclass of SynthPlayer and reaches SkySynth through typed Do/Read wrappers (AD-102, AD-104)
 FileScape.Core/Samples: SampleSky (the Starter Sky: real files for the first impression)
 ```
 

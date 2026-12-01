@@ -9,14 +9,16 @@ no credentials, no sibling checkout and no prebuilt binaries. **Do not edit thes
 | | |
 |---|---|
 | Upstream | https://github.com/djenning90/filescape-synth |
-| Commit | `089e98c98fab2a2768cb936c240b4eb9c6b67417` |
-| Commit date | 2026-11-30T19:47:44-08:00 |
-| Version | 0.4.0 |
-| Paths | `LICENSE` `CREDITS.md` `Directory.Build.props` `src/FileScape.Synth` `godot/SynthPlayer.cs` |
+| Commit | `7355b4239b3123c91375e23c0a201550a7d88d92` |
+| Commit date | 2026-12-01T01:21:42-08:00 |
+| Version | 0.5.0 |
+| Paths | `LICENSE` `CREDITS.md` `Directory.Build.props` `src/FileScape.Synth` `banks/FileScapeMusic/src` `banks/FileScapeMusic/README.md` `godot/SynthPlayer.cs` |
 | Licence | MIT (`LICENSE`), Copyright (c) 2026 David Jennings |
 | Manifest | `SHA256SUMS`: every file here except itself |
 
-How FileScape uses it: `src/FileScape.Core/FileScape.Core.csproj` references `src/FileScape.Synth/FileScape.Synth.csproj`;
+How FileScape uses it: `src/FileScape.Core/FileScape.Core.csproj` references the engine,
+`src/FileScape.Synth/FileScape.Synth.csproj`, and FileScape's own music, the optional bank
+`banks/FileScapeMusic/src/FileScape.Synth.FileScapeMusic.csproj` (FileScape includes it explicitly; see its README);
 `app/FileScape.App.csproj` compiles `godot/SynthPlayer.cs` into the app (Godot C# nodes compile inside the Godot project).
 The synth's own `Directory.Build.props` applies here, not FileScape's root one. When the synth is published as a
 package, FileScape switches to a `PackageReference` with a lock file and this folder and the script are removed.

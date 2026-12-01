@@ -10,7 +10,7 @@ namespace FileScape.Synth;
 // What a change must preserve: the filter stays stable for any cutoff up to 0.45 × the sample rate and any resonance up to
 // AnalogMaxResonance (the trapezoidal SVF is stable for any positive coefficients, recomputed here at the control rate);
 // the drive's make-up keeps a full-scale saw near full scale; nothing allocates per sample.
-public sealed partial class SkySynth
+public partial class SynthEngine
 {
     /// <summary>
     /// The highest resonance a note may ask for (0..1 of the way to self-oscillation): 0.95 is damping 0.1, Q 10, a
@@ -57,7 +57,7 @@ public sealed partial class SkySynth
         var a3 = g * a2;
         float ic1 = v.Ic1, ic2 = v.Ic2;
         float p0 = v.U0, p1 = v.U1, p2 = v.U2;
-        float i0 = inc * v.D0, i1 = inc * v.D1, i2 = inc * v.D2;
+        float i0 = inc * v.D0, i1 = CopyIncrement(inc, v.D1), i2 = CopyIncrement(inc, v.D2); // D0 = 1 (R2FIX-1)
         float w2 = v.W2, norm = v.UnisonNorm, drive = v.Drive, makeUp = v.DriveNorm;
         var copies = v.D1 == 1f && w2 == 0f ? 1 : w2 == 0f ? 2 : 3; // as the saw stack: a single saw, a pair or three
         for (; i < end; i++)
@@ -148,9 +148,22 @@ public sealed partial class SkySynth
 
     /// <summary>
     /// The aurora features an offline render switches off (PLANET-173, AD-95: the demonstration of what each contributes;
-    /// <see cref="RenderSketch"/>). The game never sets this, so its aurora sounds are unchanged.
+    /// <see cref="RenderScore(Scores.SketchScore, AuroraFeatures, int, int)"/>). The game never sets this, so its aurora sounds are unchanged.
     /// </summary>
     private AuroraFeatures _auroraOff = AuroraFeatures.None;
+
+    /// <summary>
+    /// The aurora features switched off on aurora notes voiced from now on (<see cref="AuroraFeatures"/>; default
+    /// <see cref="AuroraFeatures.None"/>: everything on, the sound as written). A creative control for a player (the
+    /// playground's "aurora features" switch on written pieces), the live counterpart of
+    /// <see cref="RenderScore(Scores.SketchScore, AuroraFeatures, int, int)"/>; notes already sounding keep theirs. At its
+    /// default it changes nothing (the golden file renders with it unset).
+    /// </summary>
+    public AuroraFeatures AuroraFeaturesOff
+    {
+        get => _auroraOff;
+        set => _auroraOff = value & (AuroraFeatures.Detune | AuroraFeatures.Drive | AuroraFeatures.FilterMotion | AuroraFeatures.Resonance);
+    }
 
     /// <summary>
     /// <paramref name="spec"/> with the features in <paramref name="off"/> switched off (PLANET-173): the detuned copies and
@@ -178,7 +191,7 @@ public sealed partial class SkySynth
 
 /// <summary>
 /// The aurora voice's features (AD-79), as flags an offline render can switch off one at a time to hear what each adds
-/// (PLANET-173, AD-95; <see cref="SkySynth.RenderSketch"/>). Nothing in the game switches any off.
+/// (PLANET-173, AD-95; <see cref="SynthEngine.RenderScore(Scores.SketchScore, AuroraFeatures, int, int)"/>). Nothing in the game switches any off.
 /// </summary>
 [Flags]
 public enum AuroraFeatures

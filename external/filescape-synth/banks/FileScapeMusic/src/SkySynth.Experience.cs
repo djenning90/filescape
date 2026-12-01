@@ -59,26 +59,26 @@ public sealed partial class SkySynth
     public MusicPlace Place => _place;
 
     /// <summary>A world change is waiting for the dwell (the music playing now is the previous world's; the next starts at its phrase boundary).</summary>
-    public bool ChangeHeld => _decks[_current] is { Deferred: true } d && d.Origin > _frame;
+    public bool ChangeHeld => _decks[_current] is { Deferred: true } d && d.Origin > Frame;
 
     /// <summary>How long the music playing now has played since its first downbeat (0 before any), for probes and tests.</summary>
     public TimeSpan PlayingFor
     {
         get
         {
-            var d = ClockAt(_frame);
-            return _frame <= d.Origin ? TimeSpan.Zero : TimeSpan.FromSeconds((_frame - d.Origin) / (double)_rate);
+            var d = ClockAt(Frame);
+            return Frame <= d.Origin ? TimeSpan.Zero : TimeSpan.FromSeconds((Frame - d.Origin) / (double)SampleRateHz);
         }
     }
 
     /// <summary>The identity of the music sounding now (the previous world's while a change waits for its downbeat).</summary>
-    public MusicIdentity PlayingIdentity => ClockAt(_frame).Identity;
+    public MusicIdentity PlayingIdentity => ClockAt(Frame).Identity;
 
     /// <summary>The key of the music sounding now (<see cref="Key"/> is the current world's, which a held change has not started yet).</summary>
-    public MusicalKey PlayingKey => ToKey(ClockAt(_frame).Profile);
+    public MusicalKey PlayingKey => ToKey(ClockAt(Frame).Profile);
 
     /// <summary>The palette (key) of the music sounding now.</summary>
-    public KeyPalette PlayingPalette => ClockAt(_frame).Palette;
+    public KeyPalette PlayingPalette => ClockAt(Frame).Palette;
 
     /// <summary>The last <see cref="Arrive"/>: the frame its chord sounds and the key's root it sounds in (−1, −1 before any), for tests.</summary>
     public (long Frame, int RootMidi) LastArrival { get; private set; } = (-1, -1);
@@ -161,8 +161,8 @@ public sealed partial class SkySynth
     private long DwellEndStep(Deck playing)
     {
         if (MinimumDwell <= TimeSpan.Zero || !playing.Live) return -1;
-        var dwellEnd = playing.Origin + (long)Math.Round(MinimumDwell.TotalSeconds * _rate);
-        if (_frame >= dwellEnd) return -1;
+        var dwellEnd = playing.Origin + (long)Math.Round(MinimumDwell.TotalSeconds * SampleRateHz);
+        if (Frame >= dwellEnd) return -1;
         const int phrase = DwellPhraseBars * 16;
         var k = Math.Max(playing.NextStep, playing.IntroSteps);
         // Bounded: the phrase boundary is at most one phrase after the dwell's end.
@@ -213,7 +213,11 @@ public sealed partial class SkySynth
         var steps = piece.Steps(d.ScoreVariation);
         while (d.NextNote < steps.Length && steps[d.NextNote].Step == pos)
         {
-            PlaySketchNote(steps[d.NextNote].Note, frame, d.Group, d.ScoreTranspose, layered: true);
+            var note = steps[d.NextNote].Note;
+            // Away from the written tempo (TempoScale) a written length follows the steps, so legato stays legato; at the
+            // written tempo the note is passed on untouched.
+            if (d.Bpm != d.Style.Bpm) note = note with { Length = note.Length * (d.Style.Bpm / (double)d.Bpm) };
+            PlayWrittenNote(note, frame, d.Group, d.ScoreTranspose, layered: true);
             d.NextNote++;
         }
 
@@ -222,14 +226,14 @@ public sealed partial class SkySynth
     }
 
     /// <summary>The name of the written piece sounding now (an experience's, or the hub's starter theme, AD-95), or null when the music is generated, for probes and tests.</summary>
-    public string? PlayingPieceName => ClockAt(_frame).Piece?.Name;
+    public string? PlayingPieceName => ClockAt(Frame).Piece?.Name;
 
     /// <summary>The variation of the piece playing now (−1 when the music is a world's), for probes and tests.</summary>
-    public int PieceVariation => ClockAt(_frame) is { Piece: { } piece } d ? d.NextStep == 0 ? piece.VariationOf(d.StepOffset / CycleSixteenths) : d.ScoreVariation : -1;
+    public int PieceVariation => ClockAt(Frame) is { Piece: { } piece } d ? d.NextStep == 0 ? piece.VariationOf(d.StepOffset / CycleSixteenths) : d.ScoreVariation : -1;
 
     /// <summary>
     /// The bar of the music playing now (its cycle's bar, 0–15; −1 in an intro), for probes and tests; on the first downbeat,
     /// before its first step is played, the bar it starts in.
     /// </summary>
-    public int PlayingBar => ClockAt(_frame) is var d && d.NextStep == 0 ? (d.IntroSteps > 0 ? -1 : (int)(Mod(d.StepOffset, CycleSixteenths) / 16)) : d.Bar;
+    public int PlayingBar => ClockAt(Frame) is var d && d.NextStep == 0 ? (d.IntroSteps > 0 ? -1 : (int)(Mod(d.StepOffset, CycleSixteenths) / 16)) : d.Bar;
 }

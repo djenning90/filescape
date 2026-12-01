@@ -44,7 +44,7 @@ public class SynthSnapshotTests
     {
         var snapshot = SnapshotDir();
         var manifest = Manifest(snapshot);
-        manifest.Should().ContainKeys("LICENSE", "PROVENANCE.md", "src/FileScape.Synth/FileScape.Synth.csproj", "godot/SynthPlayer.cs");
+        manifest.Should().ContainKeys("LICENSE", "PROVENANCE.md", "src/FileScape.Synth/FileScape.Synth.csproj", "banks/FileScapeMusic/src/FileScape.Synth.FileScapeMusic.csproj", "godot/SynthPlayer.cs");
         var wrong = new List<string>();
         foreach (var (path, hash) in manifest)
         {

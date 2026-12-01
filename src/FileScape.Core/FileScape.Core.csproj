@@ -13,6 +13,9 @@
     <!-- FileScape Synth (music and sound effects), built from the vendored snapshot: external/filescape-synth/PROVENANCE.md.
          Core uses it in the music mapping (Music/) and for the starter-music preference only. -->
     <ProjectReference Include="..\..\external\filescape-synth\src\FileScape.Synth\FileScape.Synth.csproj" />
+    <!-- FileScape's own music (adaptive scores, themes, cues and their mappings) is the synth's optional bank since
+         synth 0.5: FileScape includes it explicitly. -->
+    <ProjectReference Include="..\..\external\filescape-synth\banks\FileScapeMusic\src\FileScape.Synth.FileScapeMusic.csproj" />
   </ItemGroup>
   <!-- Milestone C (docs/porting.md): Core is portable. The platform analyzer (CA1416, an error under
        TreatWarningsAsErrors) already checks it against Linux, macOS and Windows by the SDK's defaults

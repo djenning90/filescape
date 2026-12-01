@@ -75,7 +75,7 @@ public sealed partial class SkySynth
             // A reversed swell over the break into the build.
             if (bar == EscapeBreakBar && inBar == 0)
             {
-                var len = (float)(32 * d.FramesPerSixteenth / _rate);
+                var len = (float)(32 * d.FramesPerSixteenth / SampleRateHz);
                 Enqueue(frame, NoteSpec.Noise(200, 3000, len, q: 1.5f) with { Attack = len, Decay = 0.05f, Gain = 0.035f, Send = 0.5f, Group = g });
             }
 
@@ -101,7 +101,7 @@ public sealed partial class SkySynth
             if (bar == CycleBars - 1 && inBar >= 8) Snare(SnareKind.Snare, frame + (long)(d.FramesPerSixteenth / 2), (0.3f + 0.6f * q) * 0.85f, 0.15f, g);
             if (bar == EscapeBuildBar && inBar == 0)
             {
-                var len = (float)(30 * d.FramesPerSixteenth / _rate);
+                var len = (float)(30 * d.FramesPerSixteenth / SampleRateHz);
                 Enqueue(frame, NoteSpec.Noise(300, 7000, len, q: 1.4f) with { Attack = len, Decay = 0.05f, Gain = 0.04f, Send = 0.4f, Group = g });
             }
         }
@@ -144,16 +144,20 @@ public sealed partial class SkySynth
     /// The hazard world's pad: the AD-52 drone two octaves down (the root twice, 7 cents either side, and the fifth), held
     /// across four bars (it is on the key's root whatever the chord, so restriking it every bar would only pile up voices),
     /// and the dark strings on each chord, quicker to come and go than the abyss's (the chords change every bar at 152 BPM).
+    /// <para>DECKS-3 (review 2026-11-30), an open pre-existing defect: the drone is never struck. DroneUntil starts at
+    /// long.MinValue, and long.MinValue minus FramesPerSixteenth wraps to near long.MaxValue, so the test below is always
+    /// false (the same since before 089e98c). Fixing it changes the hazard world's sound and the golden file: David's
+    /// decision. SkySynthLiveTempoTests.DECKS3_open_defect_the_hazard_drone_is_never_struck_even_after_ChangeKey pins it.</para>
     /// </summary>
     private void EscapePad(Deck d, int chord, float hold, long frame)
     {
         var p = d.Profile;
         var g = d.Group;
-        if (frame >= d.DroneUntil - (long)d.FramesPerSixteenth)
+        if (frame >= d.DroneUntil - (long)d.FramesPerSixteenth) // never true: DECKS-3 (see above)
         {
             var bars = d.Bar < 0 ? 4 : 4 - d.Bar % 4;
-            var droneHold = (float)((bars * 16 - Math.Max(0, d.InBar)) * d.FramesPerSixteenth / _rate) + 0.05f;
-            d.DroneUntil = frame + (long)(droneHold * _rate);
+            var droneHold = (float)((bars * 16 - Math.Max(0, d.InBar)) * d.FramesPerSixteenth / SampleRateHz) + 0.05f;
+            d.DroneUntil = frame + (long)(droneHold * SampleRateHz);
             var detune = MathF.Pow(2f, 7f / 1200f);
             ReadOnlySpan<(float Ratio, int Semitones, float Pan)> drone = [(detune, 0, -0.3f), (1f / detune, 0, 0.3f), (1f, 7, 0f)];
             foreach (var (ratio, semis, pan) in drone)
@@ -188,7 +192,7 @@ public sealed partial class SkySynth
         };
         Enqueue(MusicLayer.Melody, at, spec with { Gain = gain * 0.75f, Pan = -0.15f });
         Enqueue(MusicLayer.Melody, at, spec with { FreqHz = spec.FreqHz * UnstableTwinRatio, GlideToHz = spec.GlideToHz * UnstableTwinRatio, VibratoHz = 0.93f, Gain = gain * 0.6f, Pan = 0.3f });
-        if (hold < 2 * d.FramesPerSixteenth / _rate - 0.03f) return;
+        if (hold < 2 * d.FramesPerSixteenth / SampleRateHz - 0.03f) return;
         Enqueue(MusicLayer.Melody, at, NoteSpec.Saw(hz * 0.5f, 2, 10f, 1800f) with
         {
             ToneToHz = 900f, ToneGlide = MathF.Max(0.05f, hold), Attack = 0.004f, Decay = 0.6f, Sustain = 0.5f, Hold = hold, Release = 0.1f, Gain = gain * 0.3f, Pan = -0.15f, Send = 0.3f, Group = g,
@@ -206,7 +210,7 @@ public sealed partial class SkySynth
     {
         var p = d.Profile;
         var midi = p.Root + 12 + ScaleNote(p.Scale, MapDegree(degree, p.Scale.Length));
-        var hold = MathF.Max(0.04f, (float)(lengthSixteenths * d.FramesPerSixteenth / _rate) - 0.02f);
+        var hold = MathF.Max(0.04f, (float)(lengthSixteenths * d.FramesPerSixteenth / SampleRateHz) - 0.02f);
         EscapeLead(d, at, MidiHz(midi), hold, 0.075f * velocity * d.Style.LeadGain, 0f);
         MelodyObserver?.Invoke(new MelodyNote(at, midi, MelodyPart.Motif, d.Variation));
     }

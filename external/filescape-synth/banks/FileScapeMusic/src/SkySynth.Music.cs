@@ -34,8 +34,12 @@ public sealed partial class SkySynth
 
     private static readonly ThemeNote[] ThemeNotes = BuildTheme();
 
-    /// <summary>Recently left worlds and where each was left (sixteenths into its music), most recent first.</summary>
-    private readonly (long Key, long Position)[] _memory = new (long, long)[RememberedWorlds];
+    /// <summary>
+    /// Recently left worlds, most recent first: each one's world key (the key it was left in, or heading for), where it was
+    /// left (sixteenths into its music) and the palette whose arrangement it played (<see cref="Deck.ArrangementPalette"/>:
+    /// its own palette, unless a <see cref="ChangeKey"/> moved its key, DECKS-1), so a return resumes the same music.
+    /// </summary>
+    private readonly (long Key, long Position, KeyPalette Arrangement)[] _memory = new (long, long, KeyPalette)[RememberedWorlds];
     private int _memoryCount;
 
     // ---------------------------------------------------------------- worlds
@@ -102,14 +106,25 @@ public sealed partial class SkySynth
         var id = score;
         var key = WorldKeyOf(id, palette, place, _hubTheme);
         // The same world and visit (and, on the hub, the same starter theme: AD-95) is already playing.
-        if (cur.Live && cur.Palette == palette && SameSpot(cur.Place, place) && cur.Visits == visits && cur.Identity == score && cur.WorldKey == key) return;
+        // A key change waiting for its bar (ChangeKey) counts as made: the deck is heading for that key; naming the key
+        // still playing instead cancels it (as ChangeKey back does). Neither happens in FileScape (it never calls ChangeKey).
+        if (cur.Live && HeadingPalette(cur) == palette && SameSpot(cur.Place, place) && cur.Visits == visits && cur.Identity == score && HeadingWorldKey(cur) == key) return;
+        if (cur is { Live: true, PendingKey: not null } && cur.Palette == palette && SameSpot(cur.Place, place) && cur.Visits == visits && cur.Identity == score && cur.WorldKey == key)
+        {
+            cur.PendingKey = null;
+            return;
+        }
+
         var other = _decks[1 - _current];
         var prompt = experienceChange || BypassesDwell(cur.Identity, id);
         if (cur.Live && cur.NextStep == 0)
         {
             // The current world has not reached its first downbeat: retarget it, or, back to the world still playing, stay.
-            if (other.Live && other.WorldKey == key && other.StopFrame != long.MaxValue)
+            // The world still playing counts in the key it is heading for (a waiting ChangeKey, kept while it ends: DECKS-2)
+            // or in the key it plays; named in the latter, its waiting change is cancelled (as ChangeKey back does).
+            if (other.Live && (HeadingWorldKey(other) == key || other.WorldKey == key) && other.StopFrame != long.MaxValue)
             {
+                if (HeadingWorldKey(other) != key) other.PendingKey = null;
                 other.StopFrame = long.MaxValue;
                 other.Place = place;
                 other.Visits = visits;
@@ -129,7 +144,7 @@ public sealed partial class SkySynth
             return;
         }
 
-        if (cur.Live && cur.WorldKey == key)
+        if (cur.Live && HeadingWorldKey(cur) == key)
         {
             // The same world (a sibling folder of the same band and theme, or a revisit): keep the groove, mark the arrival.
             cur.Place = place;
@@ -144,7 +159,8 @@ public sealed partial class SkySynth
         }
 
         // A new world: the old one plays to its next beat, which becomes the new one's first downbeat; or, held by the
-        // minimum dwell (AD-79), to the end of the phrase it is in.
+        // minimum dwell (AD-79), to the end of the phrase it is in. A key change it was waiting for is kept (DECKS-2): it
+        // counts as made, so the world is remembered under that key (and, held to a later bar line, changes there).
         ClearDeck(other);
         var k = cur.NextStep;
         while (Mod(k, cur.StepsPerBeat) != 0) k++; // the next beat of its pulse (every fourth sixteenth; every second in half time)
@@ -164,48 +180,51 @@ public sealed partial class SkySynth
     }
 
     /// <summary>
-    /// Prepares a deck for a world whose first downbeat is at <paramref name="origin"/>: its score and key, its clock,
-    /// where in its music it starts (a remembered position, or later cycles for a developed world) and its random stream.
-    /// Everything is a function of the seed, the world and the number of switches so far, so a session replays exactly.
-    /// </summary>
-    /// <summary>
     /// Sets a deck's clock from its style and <see cref="TempoScale"/>: its tempo, the pulse's sixteenth (the effects' grid)
-    /// and the score's, which is twice the pulse's in a half-time arrangement (AD-52). TempoScale is 1 unless a host asks
-    /// (the playground): Bpm × 1f is Bpm exactly, so the default changes no sample.
+    /// and the score's, which is twice the pulse's in a half-time arrangement (AD-52), and records the scale applied
+    /// (<see cref="RetimeAtBeat"/> compares it with the engine's). TempoScale is 1 unless a host asks (the playground):
+    /// Bpm × 1f is Bpm exactly, so the default changes no sample.
     /// </summary>
     private void ApplyTempo(Deck d)
     {
-        d.Bpm = d.Style.Bpm * _tempoScale;
-        d.GridFramesPerSixteenth = _rate * 60.0 / (d.Bpm * 4.0); // frames per minute ÷ sixteenths per minute (4 per beat); fractional, and each step's frame is computed from the origin, so the clock never drifts
+        d.AppliedScale = TempoScale;
+        d.Bpm = d.Style.Bpm * TempoScale;
+        d.GridFramesPerSixteenth = SampleRateHz * 60.0 / (d.Bpm * 4.0); // frames per minute ÷ sixteenths per minute (4 per beat); fractional, and each step's frame is computed from the origin, so the clock never drifts
         d.FramesPerSixteenth = d.Style.HalfTime ? d.GridFramesPerSixteenth * 2 : d.GridFramesPerSixteenth;
     }
 
+    /// <summary>
+    /// Prepares a deck for a world whose first downbeat is at <paramref name="origin"/>: its score and key, its clock,
+    /// where in its music it starts (a remembered position, or later cycles for a developed world) and its random stream.
+    /// Everything is a function of the seed, the world and the number of switches so far, so a session replays exactly.
+    /// <para>A remembered world comes back with the arrangement it was left with (DECKS-1): after a <see cref="ChangeKey"/>
+    /// that is the palette it was started in (its progression, pad, densities, variations and random stream's world key),
+    /// in the place's key. A world not remembered takes the place's palette for both, as always (FileScape never calls
+    /// ChangeKey, so for it the two are always the same and nothing here changes a sample).</para>
+    /// </summary>
     private void Configure(Deck d, MusicPlace place, MusicIdentity id, int visits, long origin, bool quickHop)
     {
         var palette = place.Palette;
         d.Identity = id;
         d.Style = Styles[(int)id];
+        d.WorldKey = WorldKeyOf(id, palette, place, _hubTheme);
+        var saved = Recall(d.WorldKey, out var remembered);
         d.Palette = palette;
+        d.ArrangementPalette = saved >= 0 ? remembered : palette;
+        d.PendingKey = null;
         d.Place = place;
         d.Visits = Math.Max(1, visits);
         d.Development = Math.Clamp(visits, 1, FullDevelopment);
-        d.Profile = KeyProfiles[(int)id][(int)palette];
-        d.Piece = PieceFor(id);
-        if (d.Piece is { Mode: DiatonicMode.Dorian }) d.Profile = OverviewDorianProfiles[(int)palette]; // AD-79: the star chart from a minor place
         var hubPiece = id == MusicIdentity.Hub ? StarterThemes.PieceOf(_hubTheme) : null;
-        if (hubPiece != null)
-        {
-            // AD-95: the hub plays its chosen starter theme's written piece, in the place's root and the piece's own mode
-            // (so the effects pitched while it plays agree with it).
-            d.Piece = hubPiece;
-            d.Profile = HubPieceProfile(palette, hubPiece.Mode);
-        }
-
+        d.Piece = hubPiece ?? PieceFor(id);
+        d.ArrangementProfile = ProfileFor(id, d.ArrangementPalette, d.Piece, hubPiece != null);
+        d.Profile = KeyedProfile(id, palette, d.ArrangementProfile, d.ArrangementPalette, d.Piece);
         d.ScoreTranspose = TransposeTo(d.Profile.Root);
         d.Deferred = false;
         d.Echo = place.Echo && IsBand(id);
-        d.WorldKey = WorldKeyOf(id, palette, place, _hubTheme);
         d.Origin = origin;
+        d.AnchorStep = 0; // the clock counts from the origin until a tempo change re-anchors it (RetimeAtBeat)
+        d.TempoHoldStep = -1;
         // The pulse's sixteenth (the effects' grid) and the score's: the same, except in a half-time arrangement, whose
         // score steps are eighths of the pulse (AD-52).
         ApplyTempo(d);
@@ -221,15 +240,17 @@ public sealed partial class SkySynth
         d.StopFrame = long.MaxValue;
         d.Live = true;
         d.QuickHop = quickHop;
-        var saved = Recall(d.WorldKey);
         d.Resumed = saved >= 0;
         // A return resumes on the next half-cycle; a later visit (forgotten) starts a later, varied cycle.
         d.StepOffset = d.Resumed ? (saved + HalfCycleSixteenths - 1) / HalfCycleSixteenths * HalfCycleSixteenths : (long)(d.Development - 1) * CycleSixteenths;
         if (d.Piece != null && d.Resumed) d.StepOffset = d.Piece.NextSectionStart(saved); // a piece resumes at its next section (AD-79)
         d.IntroSteps = id == MusicIdentity.Repository && !d.Resumed ? 16 : 0; // one bar for the repository's arrival flourish
         // The deck's random stream: the seed, the world and the switch count hashed together (golden-ratio and xxHash
-        // multipliers, then Mix), so each arrival varies yet the same session replays sample for sample.
-        d.Rng = new Random(unchecked((int)Mix((uint)_seed * 0x9E3779B1u ^ (uint)d.WorldKey ^ (uint)(d.WorldKey >> 32) ^ (uint)_switches * 0x85EBCA77u)));
+        // multipliers, then Mix), so each arrival varies yet the same session replays sample for sample. The world is the
+        // one the arrangement belongs to (its world key in the arrangement's palette: the deck's own, unless a ChangeKey
+        // moved the key, DECKS-1), so a world brought back in a new key plays as it would have in its own.
+        var streamKey = d.ArrangementPalette == palette ? d.WorldKey : WorldKeyOf(id, d.ArrangementPalette, place, _hubTheme);
+        d.Rng = new Random(unchecked((int)Mix((uint)_seed * 0x9E3779B1u ^ (uint)streamKey ^ (uint)(streamKey >> 32) ^ (uint)_switches * 0x85EBCA77u)));
         d.NeedChord = true;
         d.CycleReady = false;
         d.FillFrom = long.MinValue;
@@ -257,19 +278,22 @@ public sealed partial class SkySynth
         return ((long)id << 56) | ((long)palette << 48) | ((p.AltFigure ? 1L : 0L) << 47) | (p.MemoryId & 0x7FFF_FFFF_FFFFL);
     }
 
-    /// <summary>Where a remembered world was left (sixteenths into its music), or −1.</summary>
-    private long Recall(long key)
+    /// <summary>Where a remembered world was left (sixteenths into its music), or −1; <paramref name="arrangement"/> is the palette whose arrangement it played.</summary>
+    private long Recall(long key, out KeyPalette arrangement)
     {
         for (var i = 0; i < _memoryCount; i++)
         {
-            if (_memory[i].Key == key) return _memory[i].Position;
+            if (_memory[i].Key != key) continue;
+            arrangement = _memory[i].Arrangement;
+            return _memory[i].Position;
         }
 
+        arrangement = default;
         return -1;
     }
 
-    /// <summary>Remembers where a world was left (most recent first; the oldest is forgotten when full).</summary>
-    private void Remember(long key, long position)
+    /// <summary>Remembers where a world was left and the palette whose arrangement it played (most recent first; the oldest is forgotten when full).</summary>
+    private void Remember(long key, long position, KeyPalette arrangement)
     {
         var i = 0;
         while (i < _memoryCount && _memory[i].Key != key) i++;
@@ -280,25 +304,18 @@ public sealed partial class SkySynth
         }
 
         for (; i > 0; i--) _memory[i] = _memory[i - 1];
-        _memory[0] = (key, position);
+        _memory[0] = (key, position, arrangement);
     }
 
     /// <summary>Clears a deck's groups (plain and pumped): its voices release in ≈ 40 ms and its scheduled notes are dropped.</summary>
     private void ClearDeck(Deck d)
     {
-        foreach (var v in _voices)
+        foreach (var v in Voices)
         {
             if (v.Active && d.Owns(v.Group)) v.Kill(ClearedDeckT60Seconds);
         }
 
-        for (var i = _pending.Count - 1; i >= 0; i--)
-        {
-            if (d.Owns(_pending[i].Note.Group))
-            {
-                _pending[i] = _pending[^1];
-                _pending.RemoveAt(_pending.Count - 1);
-            }
-        }
+        RemovePending(d, static (_, note, deck) => deck.Owns(note.Group)); // from the end, swap-removing, as always
     }
 
     /// <summary>A true modulo (never negative), unlike C#'s %.</summary>
@@ -309,7 +326,8 @@ public sealed partial class SkySynth
     /// <summary>
     /// Runs each live deck's sixteenth-note steps that fall before <paramref name="blockEnd"/> (and before its stop frame),
     /// so notes are scheduled one block ahead at most. A deck whose stop frame falls in this block stops there: it remembers
-    /// where it was, releases its voices and drops its notes scheduled from then on.
+    /// where it was, releases its voices and drops its notes scheduled from then on. A deck whose clock is not yet at
+    /// <see cref="SynthEngine.TempoScale"/> takes it at the first beat it schedules (<see cref="RetimeAtBeat"/>).
     /// </summary>
     private void ScheduleMusic(long blockEnd)
     {
@@ -321,29 +339,25 @@ public sealed partial class SkySynth
             {
                 var f = StepFrame(d, d.NextStep);
                 if (f >= blockEnd || f >= d.StopFrame) break;
-                OnStep(d, d.NextStep, Math.Max(f, _frame));
+                if (d.AppliedScale != TempoScale) RetimeAtBeat(d, f); // never at the default: FileScape never sets the scale
+                OnStep(d, d.NextStep, Math.Max(f, Frame));
                 d.NextStep++;
             }
 
             if (d.StopFrame < blockEnd)
             {
-                // Its successor's first downbeat: this world stops, remembers where it was, and its tails fade.
+                // Its successor's first downbeat: this world stops, remembers where it was (under the key it was heading for,
+                // DECKS-2), and its tails fade.
                 d.Live = false;
                 d.FadeTarget = 0;
-                Remember(d.WorldKey, Math.Max(d.StepOffset, d.NextStep - d.IntroSteps + d.StepOffset));
-                foreach (var v in _voices)
+                Remember(HeadingWorldKey(d), Math.Max(d.StepOffset, d.NextStep - d.IntroSteps + d.StepOffset), d.ArrangementPalette);
+                d.PendingKey = null;
+                foreach (var v in Voices)
                 {
                     if (v.Active && d.Owns(v.Group)) v.Release();
                 }
 
-                for (var j = _pending.Count - 1; j >= 0; j--)
-                {
-                    if (d.Owns(_pending[j].Note.Group) && _pending[j].Frame >= d.StopFrame)
-                    {
-                        _pending[j] = _pending[^1];
-                        _pending.RemoveAt(_pending.Count - 1);
-                    }
-                }
+                RemovePending(d, static (frame, note, deck) => deck.Owns(note.Group) && frame >= deck.StopFrame);
             }
         }
     }
@@ -356,6 +370,7 @@ public sealed partial class SkySynth
     /// </summary>
     private void OnStep(Deck d, long step, long frame)
     {
+        if (d.PendingKey != null) TryChangeKey(d, step); // never in FileScape: only ChangeKey sets it
         if (d.Piece != null)
         {
             ScoreStep(d, step, frame); // an experience's written piece (AD-79): its own notes, nothing generated
@@ -414,7 +429,7 @@ public sealed partial class SkySynth
         if (change || d.NeedChord)
         {
             d.NeedChord = false;
-            PlayPad(d, chord, (float)(holdSixteenths * d.FramesPerSixteenth / _rate) + 0.05f, frame); // held 50 ms past the change, so chords overlap rather than gap
+            PlayPad(d, chord, (float)(holdSixteenths * d.FramesPerSixteenth / SampleRateHz) + 0.05f, frame); // held 50 ms past the change, so chords overlap rather than gap
         }
 
         d.Chord = chord;
@@ -705,7 +720,7 @@ public sealed partial class SkySynth
         {
             var midi = p.Root + 12 + ScaleNote(p.Scale, MapDegree(n.Degree, p.Scale.Length));
             var at = frame + (long)(n.Step * fps);
-            Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.Glass, MidiHz(midi), (float)(n.Length * fps / _rate)) with { Gain = 0.06f, Pan = 0.1f, Group = d.Group });
+            Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.Glass, MidiHz(midi), (float)(n.Length * fps / SampleRateHz)) with { Gain = 0.06f, Pan = 0.1f, Group = d.Group });
             MelodyObserver?.Invoke(new MelodyNote(at, midi, MelodyPart.Motif, d.Variation));
         }
     }
@@ -735,7 +750,7 @@ public sealed partial class SkySynth
             {
                 var midi = p.Root + 12 + ScaleNote(p.Scale, chord + answer[i]);
                 var at = frame + (long)((10 + 2 * i) * fps);
-                Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.Square, MidiHz(midi), (float)(2 * fps / _rate)) with { Gain = 0.05f, Pan = -0.2f, Group = d.Group });
+                Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.Square, MidiHz(midi), (float)(2 * fps / SampleRateHz)) with { Gain = 0.05f, Pan = -0.2f, Group = d.Group });
                 MelodyObserver?.Invoke(new MelodyNote(at, midi, MelodyPart.Motif, d.Variation));
             }
         }
@@ -840,7 +855,7 @@ public sealed partial class SkySynth
     {
         var p = d.Profile;
         var midi = p.Root + 12 + ScaleNote(p.Scale, MapDegree(degree, p.Scale.Length));
-        var hold = (float)(lengthSixteenths * d.FramesPerSixteenth / _rate) - 0.02f;
+        var hold = (float)(lengthSixteenths * d.FramesPerSixteenth / SampleRateHz) - 0.02f;
         if (lead >= Lead.SuperSaw)
         {
             // The AD-52 instruments (stacked, echoed or doubled: PlayLead); their worlds ignore the drone and cluster pads.
@@ -883,7 +898,7 @@ public sealed partial class SkySynth
         var midi = p.Root + 12 + ScaleNote(p.Scale, best);
         Enqueue(MusicLayer.Melody, frame, NoteSpec.Tone(Wave.Triangle, MidiHz(midi)) with
         {
-            Attack = 0.03f, Decay = 1.2f, Sustain = 0.45f, Hold = (float)(7 * d.FramesPerSixteenth / _rate), Release = 0.5f,
+            Attack = 0.03f, Decay = 1.2f, Sustain = 0.45f, Hold = (float)(7 * d.FramesPerSixteenth / SampleRateHz), Release = 0.5f,
             Gain = 0.035f * velocity, ToneHz = 1500, Pan = -0.35f, Send = 0.4f, Group = d.Group,
         });
         MelodyObserver?.Invoke(new MelodyNote(frame, midi, MelodyPart.Counter, d.Variation));
@@ -990,49 +1005,8 @@ public sealed partial class SkySynth
 
     // ---------------------------------------------------------------- the kit (all synthesised)
 
-    // Each kit piece takes a velocity (0..1, scaling its gain) and the voice group of the deck that plays it.
-
-    /// <summary>A kick: a sine falling 190 → 48 Hz in 60 ms, with a short noise click for the beater.</summary>
-    private void Kick(long at, float vel, int g)
-    {
-        Enqueue(MusicLayer.Drums, at, NoteSpec.Tone(Wave.Sine, 190f) with { GlideToHz = 48f, Glide = 0.06f, Attack = 0.001f, Decay = 0.32f, Gain = 0.2f * vel, Send = 0.02f, Group = g });
-        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(2600, 1800, 0.01f, q: 1.2f) with { Attack = 0.0005f, Decay = 0.012f, Gain = 0.04f * vel, Send = 0, Group = g });
-    }
-
-    /// <summary>The style's backbeat: a clap (band-passed noise), a rim (bright noise and a high click) or a snare (noise over a falling body tone).</summary>
-    private void Snare(SnareKind kind, long at, float vel, float pan, int g)
-    {
-        switch (kind)
-        {
-            case SnareKind.Clap:
-                Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(1350, 1150, 0.05f, q: 1.1f) with { Attack = 0.003f, Decay = 0.14f, Gain = 0.1f * vel, Pan = pan, Send = 0.2f, Group = g });
-                break;
-            case SnareKind.Rim:
-                Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(2700, 2400, 0.02f, q: 3f) with { Attack = 0.0005f, Decay = 0.035f, Gain = 0.07f * vel, Pan = pan, Send = 0.12f, Group = g });
-                Enqueue(MusicLayer.Drums, at, NoteSpec.Tone(Wave.Triangle, 820f) with { Attack = 0.0005f, Decay = 0.03f, Gain = 0.03f * vel, Pan = pan, Send = 0.05f, Group = g });
-                break;
-            default:
-                Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(1900, 1500, 0.1f, q: 0.75f) with { Attack = 0.001f, Decay = 0.17f, Gain = 0.09f * vel, Pan = pan, Send = 0.15f, Group = g });
-                Enqueue(MusicLayer.Drums, at, NoteSpec.Tone(Wave.Triangle, 190f) with { GlideToHz = 160f, Glide = 0.05f, Attack = 0.001f, Decay = 0.08f, Gain = 0.05f * vel, Pan = pan, Send = 0.05f, Group = g });
-                break;
-        }
-    }
-
-    /// <summary>A closed hi-hat: very short, very high band-passed noise.</summary>
-    private void ClosedHat(long at, float vel, float pan, int g) =>
-        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(9200, 8600, 0.02f, q: 1.6f) with { Attack = 0.0005f, Decay = 0.035f, Gain = 0.055f * vel, Pan = pan, Send = 0.04f, Group = g });
-
-    /// <summary>An open hi-hat: high noise with a longer tail.</summary>
-    private void OpenHat(long at, float vel, int g) =>
-        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(7800, 7000, 0.15f, q: 1.3f) with { Attack = 0.001f, Decay = 0.22f, Gain = 0.04f * vel, Pan = 0.3f, Send = 0.1f, Group = g });
-
-    /// <summary>A soft crash for arrivals: wide, high noise whose cutoff falls over 1.2 s (T60 1.5 s), well into the reverb.</summary>
-    private void Crash(long at, float vel, int g, MusicLayer? layer = MusicLayer.Drums)
-    {
-        var spec = NoteSpec.Noise(7000, 5200, 1.2f, q: 0.5f) with { Attack = 0.002f, Decay = 1.5f, Gain = 0.05f * vel, Pan = 0.2f, Send = 0.35f, Group = g };
-        if (layer is { } l) Enqueue(l, at, spec);
-        else Enqueue(at, spec);
-    }
+    // The kit's kick, snare, hats and crash are the engine's instruments (SynthEngine.Instruments.cs); these are this
+    // bank's own pieces. Each takes a velocity (0..1, scaling its gain) and the voice group of the deck that plays it.
 
     /// <summary>The terminal's enter key: a low, muffled thock (low-passed noise and a falling sine).</summary>
     private void Enter(long at, int g)
@@ -1089,7 +1063,7 @@ public sealed partial class SkySynth
             case BassKind.Sub:
                 Enqueue(MusicLayer.Bass, at, NoteSpec.Tone(Wave.Sine, hz) with
                 {
-                    Attack = 0.03f, Decay = 2f, Sustain = 0.6f, Hold = (float)(7 * d.FramesPerSixteenth / _rate), Release = 0.5f, Gain = 0.05f * vel, Send = 0.1f, Group = g,
+                    Attack = 0.03f, Decay = 2f, Sustain = 0.6f, Hold = (float)(7 * d.FramesPerSixteenth / SampleRateHz), Release = 0.5f, Gain = 0.05f * vel, Send = 0.1f, Group = g,
                 });
                 break;
             case BassKind.Square:
@@ -1135,28 +1109,6 @@ public sealed partial class SkySynth
 
     /// <summary>Each arpeggio sound's level, balanced by ear against the lead (rationale for the exact values not recorded).</summary>
     private static float ArpGain(ArpKind kind) => kind switch { ArpKind.Glass => 0.04f, ArpKind.Pluck => 0.032f, _ => 0.024f };
-
-    /// <summary>A lead instrument's note held for <paramref name="holdSeconds"/> (gain, pan and group are the caller's).</summary>
-    private static NoteSpec LeadSpec(Lead lead, float hz, float holdSeconds) => lead switch
-    {
-        Lead.Glass => NoteSpec.Bell(hz, ratio: 3.5f, index: 1.8f, indexDecay: 0.12f) with { Attack = 0.002f, Decay = 0.9f, Sustain = 0.25f, Hold = holdSeconds, Release = 0.5f, Send = 0.45f, ToneHz = 7000 },
-        Lead.Square => NoteSpec.Tone(Wave.SoftSquare, hz) with { Attack = 0.004f, Decay = 0.5f, Sustain = 0.45f, Hold = holdSeconds, Release = 0.12f, Send = 0.22f, ToneHz = 2400 },
-        Lead.Digital => NoteSpec.Bell(hz, ratio: 1f, index: 1.3f, indexDecay: 0.25f) with { Attack = 0.003f, Decay = 0.6f, Sustain = 0.4f, Hold = holdSeconds, Release = 0.15f, Send = 0.25f, ToneHz = 4000 },
-        Lead.Marimba => NoteSpec.Bell(hz, ratio: 4f, index: 0.9f, indexDecay: 0.04f) with { Attack = 0.002f, Decay = 0.6f, Sustain = 0f, Hold = holdSeconds, Release = 0.3f, Send = 0.3f, ToneHz = 6000 },
-        Lead.Pluck => NoteSpec.Tone(Wave.SoftSquare, hz) with { Attack = 0.003f, Decay = 0.4f, Sustain = 0.3f, Hold = holdSeconds, Release = 0.15f, Send = 0.3f, ToneHz = 3000 },
-        Lead.Wood => NoteSpec.Bell(hz, ratio: 2.76f, index: 1.1f, indexDecay: 0.05f) with { Attack = 0.002f, Decay = 0.7f, Sustain = 0.1f, Hold = holdSeconds, Release = 0.3f, Send = 0.35f, ToneHz = 4000 },
-        Lead.Glow => NoteSpec.Bell(hz, ratio: 2f, index: 1.2f, indexDecay: 0.5f) with { Attack = 0.008f, Decay = 1.0f, Sustain = 0.3f, Hold = holdSeconds, Release = 0.5f, Send = 0.55f, ToneHz = 6000 },
-        Lead.SuperSaw => NoteSpec.Saw(hz, 3, 14f, 4200f) with { Attack = 0.006f, Decay = 0.6f, Sustain = 0.55f, Hold = holdSeconds, Release = 0.25f, Send = 0.35f },
-        Lead.Flute => NoteSpec.Tone(Wave.Sine, hz) with { Attack = 0.06f, Decay = 1.5f, Sustain = 0.8f, Hold = holdSeconds, Release = 0.25f, Send = 0.6f, ToneHz = 3000, VibratoHz = 5f, VibratoDepth = 0.003f },
-        Lead.Oboe => NoteSpec.Bell(hz, ratio: 1f, index: 0.9f, indexDecay: 0f) with { Attack = 0.04f, Decay = 1.5f, Sustain = 0.8f, Hold = holdSeconds, Release = 0.2f, Send = 0.55f, ToneHz = 3200, VibratoHz = 5.5f, VibratoDepth = 0.0025f },
-        Lead.Clarinet => NoteSpec.Tone(Wave.SoftSquare, hz) with { Attack = 0.05f, Decay = 1.5f, Sustain = 0.8f, Hold = holdSeconds, Release = 0.2f, Send = 0.55f, ToneHz = 1900, VibratoHz = 4.5f, VibratoDepth = 0.002f },
-        Lead.Horn => NoteSpec.Saw(hz, 2, 4f, 380f) with { ToneToHz = 1200f, ToneGlide = 0.35f, Attack = 0.1f, Decay = 1.5f, Sustain = 0.85f, Hold = holdSeconds, Release = 0.45f, Send = 0.7f, VibratoHz = 4.5f, VibratoDepth = 0.0015f },
-        Lead.Violins => NoteSpec.Saw(hz, 3, 8f, 2400f) with { Attack = 0.07f, Decay = 1.5f, Sustain = 0.85f, Hold = holdSeconds, Release = 0.4f, Send = 0.6f, VibratoHz = 5.5f, VibratoDepth = 0.003f },
-        Lead.Cello => NoteSpec.Saw(hz, 3, 7f, 1700f) with { Attack = 0.08f, Decay = 1.5f, Sustain = 0.85f, Hold = holdSeconds, Release = 0.45f, Send = 0.55f, VibratoHz = 5f, VibratoDepth = 0.003f },
-        Lead.Liquid => NoteSpec.Bell(hz, ratio: 1f, index: 1.6f, indexDecay: 0.4f) with { Attack = 0.004f, Decay = 1.2f, Sustain = 0.35f, Hold = holdSeconds, Release = 0.6f, Send = 0.5f, ToneHz = 5000, VibratoHz = 4.5f, VibratoDepth = 0.002f },
-        Lead.Unstable => NoteSpec.Bell(hz, ratio: 1f, index: 1.1f, indexDecay: 0.8f) with { Attack = 0.02f, Decay = 1.4f, Sustain = 0.4f, Hold = holdSeconds, Release = 0.7f, Send = 0.6f, ToneHz = 3500, VibratoHz = 0.7f, VibratoDepth = 0.006f },
-        _ => NoteSpec.Bell(hz, ratio: 2f, index: 1.5f, indexDecay: 0.35f) with { Attack = 0.004f, Decay = 0.8f, Sustain = 0.32f, Hold = holdSeconds, Release = 0.4f, Send = 0.35f, ToneHz = 5200 },
-    };
 
     // ---------------------------------------------------------------- pad and theme
 
@@ -1237,8 +1189,8 @@ public sealed partial class SkySynth
         var group = d.Group;
         var midi = p.Root + 12 + ScaleNote(p.Scale, note.Degree);
         var hz = MidiHz(midi);
-        var sixteenth = (float)(d.FramesPerSixteenth / _rate);
-        var at = Math.Max(_frame, StepFrame(d, step) + (long)Math.Round(note.Delay * d.FramesPerSixteenth));
+        var sixteenth = (float)(d.FramesPerSixteenth / SampleRateHz);
+        var at = Math.Max(Frame, StepFrame(d, step) + (long)Math.Round(note.Delay * d.FramesPerSixteenth));
         var themeGain = (p.Pad == PadKind.Normal ? 1f : 0.55f) * st.LeadGain;
         switch (note.Part)
         {
@@ -1297,20 +1249,22 @@ public sealed partial class SkySynth
     /// <summary>
     /// Prepares cycle <paramref name="cycle"/>'s theme notes in the deck's key: the written theme mapped into the scale,
     /// then transformed by the cycle's variation (and the world: the hub's open question, the terminal's re-struck notes).
+    /// <paramref name="keep"/> rebuilds the cycle with the variation it already has (a key change into a scale of another
+    /// length, <see cref="ApplyKeyChange"/>); null chooses it (<see cref="VariationFor"/>), as always.
     /// Allocation-free (the deck's note array is reused).
     /// </summary>
-    private void BuildCycle(Deck deck, long cycle)
+    private void BuildCycle(Deck deck, long cycle, ThemeVariation? keep = null)
     {
         var p = deck.Profile;
         var len = p.Scale.Length;
         var hub = deck.Identity == MusicIdentity.Hub;
-        var variation = VariationFor(deck, cycle);
+        var variation = keep ?? VariationFor(deck, cycle);
         deck.Variation = variation;
         var notes = deck.Notes;
         var n = 0;
         var theme = ThemeNotes;
         // (Sixteenth 96 is bar 7, the cadence; 32–63 are bars 3–4, the answer.)
-        var graceDelay = 1f - 0.05f / (float)(deck.FramesPerSixteenth / _rate); // a grace note sounds 50 ms before its note
+        var graceDelay = 1f - 0.05f / (float)(deck.FramesPerSixteenth / SampleRateHz); // a grace note sounds 50 ms before its note
         var pivot = int.MinValue;
         var previous = int.MinValue;
         for (var i = 0; i < theme.Length; i++)
@@ -1466,13 +1420,15 @@ public sealed partial class SkySynth
 
     /// <summary>
     /// The variation of a world's cycle: plain on cycles 0, 4, 8, …; otherwise a seeded choice per seed, identity, theme and
-    /// cycle that never repeats the last one. The hub keeps its gentle ones (its cadence is its question).
+    /// cycle that never repeats the last one. The hub keeps its gentle ones (its cadence is its question). The theme is the
+    /// palette the world was started in (<see cref="Deck.ArrangementPalette"/>), so an in-place <see cref="ChangeKey"/>
+    /// keeps the variations; without one it is the deck's palette, as always.
     /// </summary>
     private ThemeVariation VariationFor(Deck d, long cycle)
     {
         if (cycle % 4 == 0) return ThemeVariation.Plain;
         // 1 + h % 5 picks one of the five non-plain variations (ThemeVariation's values 1–5); a repeat moves on to the next.
-        var h = Mix((uint)_seed * 0x9E3779B1u ^ (uint)((int)d.Palette + 1) * 0x85EBCA77u ^ (uint)cycle * 0xC2B2AE3Du ^ (uint)d.Identity * 0x27D4EB2Fu);
+        var h = Mix((uint)_seed * 0x9E3779B1u ^ (uint)((int)d.ArrangementPalette + 1) * 0x85EBCA77u ^ (uint)cycle * 0xC2B2AE3Du ^ (uint)d.Identity * 0x27D4EB2Fu);
         var v = 1 + (int)(h % 5);
         if ((ThemeVariation)v == d.Variation) v = 1 + v % 5;
         var variation = (ThemeVariation)v;
@@ -1552,57 +1508,6 @@ public sealed partial class SkySynth
     }
 
     // ---------------------------------------------------------------- identities (the scores)
-
-    /// <summary>A lead instrument for the theme and motifs (its sound in <see cref="LeadSpec"/>): one per identity, in <see cref="MusicIdentity"/> order.</summary>
-    private enum Lead
-    {
-        Bell,
-        Glass,
-        Square,
-        Digital,
-        Marimba,
-        Pluck,
-        Wood,
-        Glow,
-
-        // AD-52's instruments (PlayLead stacks, doubles or echoes them; LeadSpec gives each voice).
-
-        /// <summary>The festival's supersaw: two three-saw stacks spread left and right, with a bell an octave up for its attack.</summary>
-        SuperSaw,
-
-        /// <summary>The orchestra's flute (a sine with breath and vibrato).</summary>
-        Flute,
-
-        /// <summary>The orchestra's oboe (steady-index FM: reedy).</summary>
-        Oboe,
-
-        /// <summary>The orchestra's clarinet (odd harmonics: the soft square, filtered).</summary>
-        Clarinet,
-
-        /// <summary>The orchestra's horns (paired saws whose filter opens as the note swells).</summary>
-        Horn,
-
-        /// <summary>The orchestra's first violins (a three-saw section with vibrato).</summary>
-        Violins,
-
-        /// <summary>The orchestra's cellos (a darker, lower section).</summary>
-        Cello,
-
-        /// <summary>Drum and bass's glowing lead (a soft FM electric piano) with a dotted echo.</summary>
-        Liquid,
-
-        /// <summary>The hazard world's lead: two slightly detuned, slowly wobbling bells whose long notes sag.</summary>
-        Unstable,
-    }
-
-    /// <summary>A style's backbeat sound (<see cref="Snare"/>), or none (the hub has no kit).</summary>
-    private enum SnareKind
-    {
-        None,
-        Snare,
-        Clap,
-        Rim,
-    }
 
     /// <summary>A style's extra percussion (<see cref="Percussion"/>), the part of the groove that says which world this is.</summary>
     private enum PercKind
@@ -1821,6 +1726,11 @@ public sealed partial class SkySynth
     /// One of the two music players. The current world plays on one deck; a world change prepares the other, starts it on
     /// the next beat and lets the old one stop and fade there, so tempo changes never share a clock. Holds the world's
     /// score and key, its clock, where it is in its music, its random stream and the cycle's prepared theme notes.
+    /// <para>T2 (2026-12-01): a deck also changes in place. Its clock takes a new <see cref="SynthEngine.TempoScale"/> at a
+    /// beat by re-anchoring (<see cref="AnchorFrame"/>/<see cref="AnchorStep"/>; <see cref="Origin"/> stays its first
+    /// downbeat), and its key changes at a bar line through <see cref="PendingKey"/> while <see cref="ArrangementPalette"/>
+    /// and <see cref="ArrangementProfile"/> keep the world's own arrangement (SkySynth.LiveChanges.cs). What a change must
+    /// preserve: with AnchorStep 0 and no pending key, every field means and computes what it did before (the golden file).</para>
     /// </summary>
     private sealed class Deck(int group)
     {
@@ -1834,7 +1744,25 @@ public sealed partial class SkySynth
         public bool Owns(int g) => g == Group || g == PumpGroup;
         public MusicIdentity Identity;
         public Style Style = Styles[0];
+
+        /// <summary>The palette (key) the deck plays in now: its world's, or the one a <see cref="ChangeKey"/> moved it to.</summary>
         public KeyPalette Palette;
+
+        /// <summary>
+        /// The palette the deck's world was started in (<see cref="Configure"/>) and its key profile then: an in-place
+        /// <see cref="ChangeKey"/> keeps them, so the cycles' variations (<see cref="VariationFor"/>) and the arrangement's
+        /// own sound (progression, pad, densities) stay, and only the key's root and scale move. They are remembered with
+        /// the world's position, so a world resumed after a ChangeKey keeps them too (DECKS-1).
+        /// </summary>
+        public KeyPalette ArrangementPalette;
+        public Profile ArrangementProfile = Profiles[0];
+
+        /// <summary>A key change asked for by <see cref="ChangeKey"/>, waiting for its bar line (null: none), and the bar lines it has waited at.</summary>
+        public KeyChange? PendingKey;
+        public int KeyChangeBarsWaited;
+
+        /// <summary>Set by the scan in <see cref="TryChangeKey"/>: a pitched note of this deck is queued at or after the bar line.</summary>
+        public bool TonalQueued;
         public MusicPlace Place;
         public int Visits = 1;
         public int Development = 1;
@@ -1850,12 +1778,31 @@ public sealed partial class SkySynth
         /// </summary>
         public long Origin;
 
-        /// <summary>The deck's tempo, beats per minute: its style's, times the <see cref="TempoScale"/> in force when it was configured.</summary>
+        /// <summary>The deck's tempo, beats per minute: its style's, times the <see cref="TempoScale"/> its clock last took (<see cref="AppliedScale"/>).</summary>
         public float Bpm = 120f;
         public double FramesPerSixteenth = 1;
         public double GridFramesPerSixteenth = 1;
         public int StepsPerBeat = 4;
         public long NextStep;
+
+        /// <summary>
+        /// Where the clock counts from (<see cref="StepFrame"/>): step <see cref="AnchorStep"/> sounds at
+        /// <see cref="AnchorFrame"/>, later steps at the current tempo from there. AnchorStep 0 means the origin (until a
+        /// tempo change, always), so the arithmetic is the one the clock always had. A tempo change re-anchors the clock on
+        /// the beat where it takes effect (<see cref="RetimeAtBeat"/>); <see cref="Origin"/> keeps meaning the first downbeat.
+        /// </summary>
+        public long AnchorFrame;
+        public long AnchorStep;
+
+        /// <summary>The <see cref="SynthEngine.TempoScale"/> the clock was last set from (<see cref="ApplyTempo"/>): 1 unless a host moves it.</summary>
+        public float AppliedScale = 1f;
+
+        /// <summary>A tempo change waits until this step (a beat): a drop due there was placed on the clock as it is (<see cref="ArrivalDrop"/>); −1: none.</summary>
+        public long TempoHoldStep = -1;
+
+        /// <summary>The deck's queued notes being moved to a new tempo (<see cref="RetimeAtBeat"/>): a fixed buffer, so Render never allocates.</summary>
+        public readonly (long Frame, NoteSpec Note)[] Retimed = new (long, NoteSpec)[MaxRetimedNotes];
+        public int RetimedCount;
 
         /// <summary>The deck's gain (its style's <c>Level</c>: the arrangements' loudness balance).</summary>
         public float Level = 1f;

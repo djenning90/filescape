@@ -28,7 +28,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$REPO/external/filescape-synth"
 UPSTREAM_URL="https://github.com/djenning90/filescape-synth"
 UPSTREAM="${SYNTH_UPSTREAM:-$UPSTREAM_URL.git}"
-SNAPSHOT_PATHS=(LICENSE CREDITS.md Directory.Build.props src/FileScape.Synth godot/SynthPlayer.cs)
+SNAPSHOT_PATHS=(LICENSE CREDITS.md Directory.Build.props src/FileScape.Synth banks/FileScapeMusic/src banks/FileScapeMusic/README.md godot/SynthPlayer.cs)
 
 ref="${1:-}"
 [[ -n "$ref" && "$ref" != -* ]] || { sed -n '2,4p' "$0"; exit 2; }
@@ -106,7 +106,9 @@ no credentials, no sibling checkout and no prebuilt binaries. **Do not edit thes
 | Licence | MIT (\`LICENSE\`), $copyright |
 | Manifest | \`SHA256SUMS\`: every file here except itself |
 
-How FileScape uses it: \`src/FileScape.Core/FileScape.Core.csproj\` references \`src/FileScape.Synth/FileScape.Synth.csproj\`;
+How FileScape uses it: \`src/FileScape.Core/FileScape.Core.csproj\` references the engine,
+\`src/FileScape.Synth/FileScape.Synth.csproj\`, and FileScape's own music, the optional bank
+\`banks/FileScapeMusic/src/FileScape.Synth.FileScapeMusic.csproj\` (FileScape includes it explicitly; see its README);
 \`app/FileScape.App.csproj\` compiles \`godot/SynthPlayer.cs\` into the app (Godot C# nodes compile inside the Godot project).
 The synth's own \`Directory.Build.props\` applies here, not FileScape's root one. When the synth is published as a
 package, FileScape switches to a \`PackageReference\` with a lock file and this folder and the script are removed.

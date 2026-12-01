@@ -2662,3 +2662,31 @@ as FileScape while naming remains open.
   a port ships).
 - **Revisit if:** a Linux or macOS adapter is written (add its contract tests and the "adapter not loaded" check on
   that host), or the Godot app is first launched on Linux (section 6 of porting.md lists what is unproven).
+
+## AD-104 FileScape's music is the synth's optional bank, which FileScape includes explicitly; the synth's engine plays any music with a live transport (2026-12-01, [standard music import brief](briefs/synth-standard-music-import.md))
+
+- **Context:** DJ wants the standalone synth to perform existing music from standard files (MIDI, local or a direct
+  link), wants FileScape's own compositions removable from it ("remove one file"), and reported that the playground's
+  palette changes sped the music up and the tempo slider did nothing while music played.
+- **Decision:** synth 0.5.0 splits the engine from FileScape's music. `FileScape.Synth` is the general engine
+  (`SynthEngine`: synthesis, written scores and sequences played through a transport with live tempo, pause, seek and
+  lane controls; a protected generator API). FileScape's adaptive scores, themes, tempo-locked cues and their mappings
+  are the synth's optional bank, `banks/FileScapeMusic` (`SkySynth : SynthEngine`, the old API kept as the facade, the
+  same namespaces). Deleting that folder removes them from every synth host with nothing else to edit (the synth's
+  `tools/check-without-bank.sh` proves it builds, tests, imports and renders without it). **FileScape includes the bank
+  explicitly:** `FileScape.Core.csproj` references both projects from the vendored snapshot, and
+  `tools/update-synth.sh` vendors `banks/FileScapeMusic/src` and its README beside the engine. MIDI import
+  (`FileScape.Synth.Midi`) is not vendored: FileScape does not use it.
+- **API consequence in FileScape:** the playback node `SynthPlayer` now hands out the engine (`Do`/`Read` with a
+  `SynthEngine`), so `SkyAudio` has private typed wrappers that cast to its `SkySynth` and still run under the node's
+  audio lock, allocation-free (value-tuple state, static lambdas; they call `base.Do`/`base.Read` explicitly, because
+  inside SkyAudio an unqualified call resolves to the wrappers themselves). Nothing else in FileScape changed.
+- **Preserved, with evidence:** FileScape never sets `TempoScale` and never calls the new in-place `ChangeKey`, and
+  `SetPalette` keeps its game meaning (a new world in the new key). The golden file (2044 lines) and the behaviour
+  baseline (122 lines) are identical before and after, on WSL and on Windows (2026-12-01).
+- **Alternatives:** keeping one assembly with the music hidden (DJ asked for removal, not hiding); a runtime-discovered
+  plug-in (reflection loading in Godot exports is fragile); a single-file bank (forbidden by the brief: one giant file);
+  vendoring the MIDI import too (no FileScape use).
+- **Revisit if:** the synth is published as packages (FileScape then takes the engine and bank packages), or FileScape
+  wants to play imported music itself.
+

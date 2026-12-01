@@ -6,8 +6,9 @@
        FileScape's at the extraction, 2026-11-29), and the separate Windows output folders, because Windows and WSL
        builds share one source tree. -->
   <PropertyGroup>
-    <!-- The library's version (semantic versioning). Raise it with every release a host pins. -->
-    <Version>0.4.0</Version>
+    <!-- The library's version (semantic versioning; 0.x: a minor version may break the API). Raise it with every release a host
+         pins, and record the change in CHANGELOG.md. 0.5.0 is unreleased (not tagged). -->
+    <Version>0.5.0</Version>
     <Authors>David Jennings</Authors>
     <Copyright>Copyright (c) 2026 David Jennings</Copyright>
     <Product>FileScape Synth</Product>

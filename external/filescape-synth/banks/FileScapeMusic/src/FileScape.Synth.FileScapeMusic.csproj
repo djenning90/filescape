@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The FileScape music bank (banks/FileScapeMusic/README.md): FileScape's adaptive scores, themes, cues, places and
+       compositions, as a generator on the engine (SkySynth : SynthEngine). It references the engine and nothing else
+       (BankArchitectureTests); hosts include it through ../FileScapeMusic.props, never from the solution, so deleting
+       the bank's folder leaves every other project building.
+       What a change must preserve: the namespaces (FileScape.Synth, .Compositions, .Scores), so a host that names the
+       repertoire keeps compiling once it references this assembly; the reference to the engine only. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>FileScape.Synth</RootNamespace>
+    <AssemblyName>FileScape.Synth.FileScapeMusic</AssemblyName>
+    <Description>FileScape's music for FileScape Synth: the adaptive world scores, themes, cues and compositions (an optional bank).</Description>
+    <!-- A release must not carry the build machine's paths. -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/banks/FileScapeMusic/src/</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\FileScape.Synth\FileScape.Synth.csproj" />
+    <!-- The engine's internal TimeSpan helpers (ToSecondsF, FromSeconds), compiled in rather than made public API. -->
+    <Compile Include="..\..\..\src\FileScape.Synth\Durations.cs" Link="Engine\Durations.cs" />
+  </ItemGroup>
+</Project>

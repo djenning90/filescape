@@ -5,9 +5,9 @@ using Godot;
 namespace FileScape.Synth.Godot;
 
 /// <summary>
-/// Plays a <see cref="SkySynth"/> in a Godot game: an <see cref="AudioStreamPlayer"/> fed by an
-/// <see cref="AudioStreamGenerator"/> (stereo, at the synth's rate, a 0.5 s ring buffer) from the node's own audio thread,
-/// which wakes every few milliseconds and renders just enough frames to keep <see cref="TargetFill"/> queued, so an effect
+/// Plays a <see cref="SynthEngine"/> (the engine, or a generator built on it such as the FileScape bank's SkySynth) in a
+/// Godot game: an <see cref="AudioStreamPlayer"/> fed by an <see cref="AudioStreamGenerator"/> (stereo, at the synth's
+/// rate, a 0.5 s ring buffer) from the node's own audio thread, which wakes every few milliseconds and renders just enough frames to keep <see cref="TargetFill"/> queued, so an effect
 /// called this frame is heard after roughly that much (plus the driver's own output latency). The thread does not depend
 /// on Godot's frame callback: the music keeps flowing while the main loop stalls (loading, shader compilation at startup,
 /// the Windows move and resize loop, which stop <c>_Process</c>).
@@ -15,8 +15,15 @@ namespace FileScape.Synth.Godot;
 /// Why it exists: this is FileScape's SkyAudio node with FileScape's place types taken out (FileScape 3ea5e63,
 /// app/Scripts/Planets/SkyAudio.cs), so the playground and FileScape share one playback adapter. It is shipped as source
 /// (Godot C# nodes compile inside the host's Godot project; <c>FileScape.Synth.Godot.csproj</c> here only checks that it
-/// compiles). A host adds this file to its project and the library as a reference, and keeps its own meaning (which place
+/// compiles). A host adds this file to its project and the engine as a reference, and keeps its own meaning (which place
 /// a level is, when to duck) outside: FileScape's SkyAudio wraps it with its world mapping.
+/// </para>
+/// <para>
+/// The engine/bank split (2026-11-30): the player is typed to the engine, so it builds without any music bank. A host
+/// that drives a generator's own API (the FileScape bank's cues, worlds) keeps its own reference to that object and
+/// reaches it inside <see cref="Do"/> (or casts the engine it is handed); the player calls only the engine's
+/// <see cref="SynthEngine.Prepare"/> (in <see cref="_Ready"/>) and <see cref="SynthEngine.DescribeStateJson"/>
+/// (<see cref="MusicStateJson"/>), which a generator overrides.
 /// </para>
 /// <para>
 /// What a change must preserve (FileScape PLANET-50, FOLLOW-2, 2026-11-17: filling from <c>_Process</c> with 50 ms queued
@@ -113,7 +120,7 @@ public partial class SynthPlayer : Node
     /// <summary>How long leaving the tree waits for the audio thread to finish its top-up, milliseconds.</summary>
     private const int ThreadJoinTimeoutMs = 200;
 
-    private readonly SkySynth _synth;
+    private readonly SynthEngine _synth;
     private readonly int _rate;
     private readonly float[] _interleaved = new float[PushChunkFrames * 2];
     private readonly Vector2[] _frames = new Vector2[PushChunkFrames];
@@ -123,14 +130,14 @@ public partial class SynthPlayer : Node
     /// <summary>The generator's capacity in frames, read once when it is empty (so queued = capacity − available).</summary>
     private int _capacityFrames;
 
-    /// <summary>A synth with seed 1 on the hub's Hearth palette (Godot needs a parameterless constructor).</summary>
+    /// <summary>A plain engine with seed 1, silent until a host plays a score on it (Godot needs a parameterless constructor).</summary>
     public SynthPlayer()
-        : this(new SkySynth(seed: 1, KeyPalette.Hearth))
+        : this(new SynthEngine(seed: 1))
     {
     }
 
     /// <summary>Plays <paramref name="synth"/> (its sample rate becomes the generator's mix rate; Godot resamples to the device).</summary>
-    public SynthPlayer(SkySynth synth)
+    public SynthPlayer(SynthEngine synth)
     {
         _synth = synth;
         _rate = synth.SampleRateHz;
@@ -166,29 +173,31 @@ public partial class SynthPlayer : Node
     public int MixRateHz => _rate;
 
     /// <summary>Runs <paramref name="call"/> on the synth under the audio lock: every effect, change and setting goes through here (or <see cref="Read{T}"/>).</summary>
-    public void Do(Action<SkySynth> call)
+    public void Do(Action<SynthEngine> call)
     {
         lock (_gate) call(_synth);
     }
 
     /// <summary>
     /// Runs <paramref name="call"/> with <paramref name="state"/> on the synth under the audio lock. With a static lambda
-    /// nothing is allocated, so a per-frame call (a flight's progress, an edge warning) costs no garbage:
-    /// <c>player.Do(progress, static (s, p) =&gt; s.Fly(p))</c>.
+    /// nothing is allocated, so a per-frame call (a flight's progress, an edge warning) costs no garbage. The call is handed
+    /// the engine; a host that drives a generator's own API passes its own reference to the generator in the state (a value
+    /// tuple allocates nothing), here the FileScape bank's SkySynth <c>sky</c>:
+    /// <c>player.Do((sky, progress), static (_, t) =&gt; t.sky.Fly(t.progress))</c>.
     /// </summary>
-    public void Do<TState>(TState state, Action<SkySynth, TState> call)
+    public void Do<TState>(TState state, Action<SynthEngine, TState> call)
     {
         lock (_gate) call(_synth, state);
     }
 
     /// <summary>Reads from the synth under the audio lock (a consistent snapshot for diagnostics and probes).</summary>
-    public T Read<T>(Func<SkySynth, T> read)
+    public T Read<T>(Func<SynthEngine, T> read)
     {
         lock (_gate) return read(_synth);
     }
 
     /// <summary>Reads from the synth with <paramref name="state"/> under the audio lock (allocation-free with a static lambda).</summary>
-    public T Read<TState, T>(TState state, Func<SkySynth, TState, T> read)
+    public T Read<TState, T>(TState state, Func<SynthEngine, TState, T> read)
     {
         lock (_gate) return read(_synth, state);
     }
@@ -243,24 +252,20 @@ public partial class SynthPlayer : Node
     }
 
     /// <summary>
-    /// The music's state as a JSON object (AD-79): the activity, the identity chosen for the place (and its key: root,
-    /// mode) and the one sounding (playing, playingRoot), whether a change waits for the dwell, how long the sounding music
-    /// has played, its bar, the piece's variation, the tempo, the voices, the hub's theme and the written piece sounding.
+    /// The music's state as a JSON object, read under the audio lock: <see cref="SynthEngine.DescribeStateJson"/> (the
+    /// engine's voices and frames; the FileScape bank's SkySynth gives AD-79's fields: the activity, the identity and key,
+    /// the one sounding, the dwell, the bar, the piece, the tempo, the voices, the hub's theme).
     /// </summary>
     public string MusicStateJson()
     {
-        lock (_gate)
-        {
-            var s = _synth;
-            var key = s.Key;
-            return System.FormattableString.Invariant($"{{\"experience\":\"{s.Experience}\",\"identity\":\"{s.Identity}\",\"playing\":\"{s.PlayingIdentity}\",\"placeScore\":\"{s.Place.Score}\",\"held\":{(s.ChangeHeld ? "true" : "false")},\"playingFor\":{s.PlayingFor.TotalSeconds:0.000},\"bar\":{s.PlayingBar},\"variation\":{s.PieceVariation},\"root\":{key.RootMidiNote},\"mode\":\"{key.Mode}\",\"playingRoot\":{s.PlayingKey.RootMidiNote},\"bpm\":{s.TempoBeatsPerMinute:0.#},\"voices\":{s.ActiveVoices},\"musicVoices\":{s.ActiveMusicVoices},\"frames\":{s.FramesRendered},\"hubTheme\":\"{s.HubTheme}\",\"piece\":\"{s.PlayingPieceName ?? ""}\"}}");
-        }
+        lock (_gate) return _synth.DescribeStateJson();
     }
 
     public override void _Ready()
     {
-        // The written pieces are built here, outside the audio lock, not by the first SetExperience inside it (SR-5).
-        SkySynth.WarmUp();
+        // Anything slow is prepared here, outside the audio lock (SR-5: the FileScape bank builds its written pieces, not
+        // the first SetExperience inside the lock). The audio thread may already run: Prepare touches nothing Render uses.
+        _synth.Prepare();
         var generator = new AudioStreamGenerator
         {
             MixRateMode = AudioStreamGenerator.AudioStreamGeneratorMixRate.Custom,

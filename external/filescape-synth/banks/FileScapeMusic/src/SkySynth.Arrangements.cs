@@ -58,11 +58,8 @@ public sealed partial class SkySynth
     /// <summary>The drop comes on the first beat at least this long after the arrival, seconds: the landing and arrival chord are heard first, then the drop.</summary>
     private const float DropMinDelaySeconds = 0.15f;
 
-    /// <summary>The hazard lead's twin, a ratio above it (18 cents): close enough to beat slowly, far enough to sound uneasy.</summary>
-    private static readonly float UnstableTwinRatio = MathF.Pow(2f, 18f / 1200f);
-
     /// <summary>A flight is under way (<see cref="Fly"/> called within its timeout, short of arrival): the festival builds.</summary>
-    private bool FlightBuilding => _flyProgress < 1f && _frame - _lastFlyFrame <= (long)(FlyTimeoutSeconds * _rate);
+    private bool FlightBuilding => _flyProgress < 1f && Frame - _lastFlyFrame <= (long)(FlyTimeoutSeconds * SampleRateHz);
 
     /// <summary>The gain of a deck's pumped group at <paramref name="frame"/>: 1 − depth at the kick (after a 4 ms ramp), recovering exponentially.</summary>
     private float PumpGain(Deck d, long frame)
@@ -70,7 +67,7 @@ public sealed partial class SkySynth
         if (d.PumpDepth <= 0) return 1f;
         var k = frame >= d.PumpLast ? d.PumpLast : d.PumpPrev;
         if (k <= long.MinValue / 4 || frame < k) return 1f;
-        var t = (frame - k) * _invRate;
+        var t = (frame - k) * SecondsPerFrame;
         var dip = t < PumpAttackSeconds ? t / PumpAttackSeconds : MathF.Exp(-(t - PumpAttackSeconds) / PumpRecoverySeconds);
         return 1f - d.PumpDepth * dip;
     }
@@ -101,7 +98,7 @@ public sealed partial class SkySynth
 
         var target = _decks[_current];
         if (built < FlightBuildForDrop || !target.Live || target.Identity == MusicIdentity.Hub) return -1;
-        var earliest = _frame + Frames(DropMinDelaySeconds);
+        var earliest = Frame + Frames(DropMinDelaySeconds);
         if (target.NextStep == 0)
         {
             // A new world, before its first downbeat: make that downbeat the drop.
@@ -123,6 +120,7 @@ public sealed partial class SkySynth
 
         var s = target.NextStep;
         while (Mod(s, 4) != 0 || StepFrame(target, s) < earliest) s++;
+        target.TempoHoldStep = s; // the drop is placed on the clock as it is: a tempo change waits for it (RetimeAtBeat)
         if (target.Style.Arrangement == Arrangement.Festival)
         {
             // The same festival world: back to the top of its theme on that beat (AlignDrop), the fill cancelled.
@@ -308,7 +306,7 @@ public sealed partial class SkySynth
             {
                 Enqueue(MusicLayer.Bass, frame, NoteSpec.Tone(Wave.Sine, MidiHz(d.Profile.Root - 12 + BassSemitones(d.Profile, chord))) with
                 {
-                    Attack = 0.05f, Decay = 2f, Sustain = 0.8f, Hold = (float)(15 * d.FramesPerSixteenth / _rate), Release = 0.3f, Gain = 0.035f, Send = 0.1f, Group = g,
+                    Attack = 0.05f, Decay = 2f, Sustain = 0.8f, Hold = (float)(15 * d.FramesPerSixteenth / SampleRateHz), Release = 0.3f, Gain = 0.035f, Send = 0.1f, Group = g,
                 });
             }
 
@@ -372,7 +370,7 @@ public sealed partial class SkySynth
     private void CycleRisers(Deck d, long frame)
     {
         var p = d.Profile;
-        var len = (float)(4 * 16 * d.FramesPerSixteenth / _rate);
+        var len = (float)(4 * 16 * d.FramesPerSixteenth / SampleRateHz);
         Enqueue(frame, NoteSpec.Noise(300, 9000, len, q: 1.4f) with { Attack = len, Decay = 0.05f, Gain = 0.05f, Send = 0.4f, Group = d.Group });
         Enqueue(frame, NoteSpec.Saw(MidiHz(p.Root + 12), 3, 20f, 900f) with
         {
@@ -386,13 +384,6 @@ public sealed partial class SkySynth
         var p = d.Profile;
         var midi = p.Root + 12 + ScaleNote(p.Scale, chord + rung);
         Enqueue(MusicLayer.Harmony, at, NoteSpec.Saw(MidiHz(midi), 3, 12f, 2500f + 200f * rung) with { Attack = 0.003f, Decay = 0.16f, Gain = 0.03f * vel, Pan = rung % 2 == 0 ? -0.3f : 0.3f, Send = 0.35f, Group = d.PumpGroup });
-    }
-
-    /// <summary>The drop's kick: the kit's kick with a longer, lower sine tail (58 → 46 Hz) under it.</summary>
-    private void BigKick(long at, float vel, int g)
-    {
-        Kick(at, vel, g);
-        Enqueue(MusicLayer.Drums, at, NoteSpec.Tone(Wave.Sine, 58f) with { GlideToHz = 46f, Glide = 0.3f, Attack = 0.002f, Decay = 0.45f, Gain = 0.08f * vel, Send = 0f, Group = g });
     }
 
     /// <summary>The drop's offbeat bass: a short, filtered pair of saws on the chord's root (an octave up when <paramref name="up"/>); pumped.</summary>
@@ -419,7 +410,7 @@ public sealed partial class SkySynth
         else if (bar >= FestivalBuildBar)
         {
             var q0 = ((bar - FestivalBuildBar) * 16 + d.InBar) / 64f;
-            var q1 = MathF.Min(1f, q0 + (float)(hold * _rate / d.FramesPerSixteenth) / 64f);
+            var q1 = MathF.Min(1f, q0 + (float)(hold * SampleRateHz / d.FramesPerSixteenth) / 64f);
             (from, to, gain, attack) = (600f + 4400f * q0 * q0, 600f + 4400f * q1 * q1, 0.014f + 0.016f * q0, 0.05f);
         }
         else
@@ -467,9 +458,10 @@ public sealed partial class SkySynth
     /// The factor on the orchestra's long tails (the sections' and basses' releases over the chord change, the horns', the
     /// harp's ring and the bar-5 cymbal's), written in seconds at 144 BPM: 144 / the tempo (0.92 at 156), so a tail lasts
     /// as many beats as it did and the chords overlap as before. Attacks and the percussion's own decays stay in seconds
-    /// (they are the instruments' physics, not the phrasing); the reverb is shared by every world and unchanged.
+    /// (they are the instruments' physics, not the phrasing); the reverb is shared by every world and unchanged. The tempo
+    /// is the deck's (its style's times <see cref="SynthEngine.TempoScale"/>, since T2): equal to the style's at scale 1.
     /// </summary>
-    private static float OrchestraTails(Deck d) => OrchestraWrittenBpm / d.Style.Bpm;
+    private static float OrchestraTails(Deck d) => OrchestraWrittenBpm / d.Bpm;
 
     /// <summary>
     /// The orchestra's dynamics per bar, 0..1 (pp ≈ 0.4 … ff 1): through the theme a crescendo from the woodwind's solo to
@@ -537,7 +529,7 @@ public sealed partial class SkySynth
         var pause = bar == OrchestraClimaxBar - 1; // the sections stop for the general pause (AD-60)
         var tails = OrchestraTails(d);
         var release = pause ? 0.12f : 0.9f * tails;
-        if (pause) hold = MathF.Max(0.1f, hold - (float)((16 - OrchestraPauseSixteenth) * d.FramesPerSixteenth / _rate) - 0.05f);
+        if (pause) hold = MathF.Max(0.1f, hold - (float)((16 - OrchestraPauseSixteenth) * d.FramesPerSixteenth / SampleRateHz) - 0.05f);
         ReadOnlySpan<(int Tone, int Octave, float Pan)> section = [(0, 0, 0.15f), (2, 12, -0.3f), (4, 12, -0.1f)];
         foreach (var (tone, octave, pan) in section)
         {
@@ -689,7 +681,7 @@ public sealed partial class SkySynth
     /// <summary>A suspended cymbal rolled up over <paramref name="sixteenths"/> (a bar: peaking on the next downbeat), then let ring for <paramref name="decaySeconds"/> (T60; short: choked).</summary>
     private void CymbalSwell(Deck d, long at, int sixteenths, float decaySeconds)
     {
-        var len = (float)(sixteenths * d.FramesPerSixteenth / _rate);
+        var len = (float)(sixteenths * d.FramesPerSixteenth / SampleRateHz);
         Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(5000, 8000, len, q: 0.6f) with { Attack = len, Decay = decaySeconds, Gain = 0.035f, Pan = -0.2f, Send = 0.6f, Group = d.Group });
     }
 
@@ -757,7 +749,7 @@ public sealed partial class SkySynth
             {
                 Enqueue(MusicLayer.Bass, frame, NoteSpec.Tone(Wave.Sine, MidiHz(p.Root - 24 + BassSemitones(p, chord))) with
                 {
-                    Attack = 0.08f, Decay = 2f, Sustain = 0.85f, Hold = (float)(15 * d.FramesPerSixteenth / _rate), Release = 0.4f, Gain = 0.05f, Send = 0.05f, Group = g,
+                    Attack = 0.08f, Decay = 2f, Sustain = 0.85f, Hold = (float)(15 * d.FramesPerSixteenth / SampleRateHz), Release = 0.4f, Gain = 0.05f, Send = 0.05f, Group = g,
                 });
             }
 
@@ -777,7 +769,7 @@ public sealed partial class SkySynth
             if (inBar % 2 == 0) ClosedHat(frame, 0.3f + 0.4f * q, inBar % 4 == 0 ? -0.3f : 0.3f, g);
             if (bar == DnbBuildBar && inBar == 0)
             {
-                var len = (float)(31 * d.FramesPerSixteenth / _rate);
+                var len = (float)(31 * d.FramesPerSixteenth / SampleRateHz);
                 Enqueue(frame, NoteSpec.Noise(300, 8000, len, q: 1.4f) with { Attack = len, Decay = 0.05f, Gain = 0.045f, Send = 0.4f, Group = g });
                 var hz = MidiHz(p.Root - 12 + BassSemitones(p, chord));
                 Enqueue(MusicLayer.Bass, frame, NoteSpec.Saw(hz, 2, 14f, 300f) with
@@ -814,7 +806,7 @@ public sealed partial class SkySynth
         if (play)
         {
             var semis = BassSemitones(p, chord) + (interval == -1 ? ScaleNote(p.Scale, chord + 4) - ScaleNote(p.Scale, chord) : interval);
-            Reese(d, frame, p.Root - 12 + semis, (float)(steps * d.FramesPerSixteenth / _rate) - 0.03f, heavy: drop);
+            Reese(d, frame, p.Root - 12 + semis, (float)(steps * d.FramesPerSixteenth / SampleRateHz) - 0.03f, heavy: drop);
         }
     }
 
@@ -909,7 +901,7 @@ public sealed partial class SkySynth
 
         if (bar % 2 == 1 && inBar == 0)
         {
-            var len = (float)(16 * d.FramesPerSixteenth / _rate);
+            var len = (float)(16 * d.FramesPerSixteenth / SampleRateHz);
             Enqueue(frame, NoteSpec.Noise(250, 2500, len, q: 1.5f) with { Attack = len, Decay = 0.04f, Gain = 0.03f, Send = 0.5f, Group = g });
         }
     }

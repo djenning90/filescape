@@ -98,7 +98,7 @@ public sealed partial class SkySynth
             var midi = p.Root + 12 + ScaleNote(p.Scale, degree);
             var hz = MidiHz(midi);
             var at = StepAt(d, frame, n.Start);
-            var hold = MathF.Max(0.04f, (float)(n.Length * d.FramesPerSixteenth / _rate) - 0.02f);
+            var hold = MathF.Max(0.04f, (float)(n.Length * d.FramesPerSixteenth / SampleRateHz) - 0.02f);
             var velocity = (n.Start == 0 ? 1f : 0.85f) * SecondThemeVelocity;
             var gain = 0.075f * velocity * d.Style.LeadGain;
             switch (d.Identity)

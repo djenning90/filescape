@@ -13,7 +13,7 @@ public enum WavFormat
 }
 
 /// <summary>
-/// Writes interleaved stereo samples (the synth's <see cref="SkySynth.Render(Span{float})"/> output) as a RIFF/WAVE file:
+/// Writes interleaved stereo samples (the synth's <see cref="SynthEngine.Render(Span{float})"/> output) as a RIFF/WAVE file:
 /// 16-bit PCM for listening and sharing, or 32-bit IEEE float for exact comparisons (the float bytes are the rendered
 /// samples, so two renders compare with <c>cmp</c>).
 /// <para>Why it exists: offline rendering (the command line, the playground's export, the tests' listening samples) needs

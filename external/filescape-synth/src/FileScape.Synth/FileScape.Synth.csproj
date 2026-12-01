@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- FileScape Synth: the engine (voices, mix, scheduling), the built-in scores and the authored compositions, in one
-       assembly. It references nothing but the .NET base library: no FileScape.Core, no Godot (ArchitectureTests). -->
+  <!-- FileScape Synth's engine: voices, instruments, mix, written-score playback and the generator hooks. It references
+       nothing but the .NET base library: no FileScape.Core, no Godot, and nothing of the optional FileScape music bank
+       (banks/FileScapeMusic), which builds on it (ArchitectureTests). -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>FileScape.Synth</RootNamespace>
     <AssemblyName>FileScape.Synth</AssemblyName>
-    <Description>Original, fully synthesised adaptive game music and effects in pure C#: no samples, no engine dependency.</Description>
+    <Description>An original, fully synthesised music engine in pure C#: voices, instruments, mix and score playback; no samples, no engine dependency.</Description>
     <!-- A release must not carry the build machine's paths. -->
     <PathMap>$(MSBuildThisFileDirectory)=/_/src/FileScape.Synth/</PathMap>
   </PropertyGroup>
