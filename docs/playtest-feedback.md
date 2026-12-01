@@ -36,3 +36,21 @@ Optional visual polish: the camera glyph is tiny and difficult to recognize. Dav
 camera icon, potentially a proper image/vector icon rather than an emoji. Right-aligning it near a corner is another
 possibility, not a settled layout requirement. David does not feel strongly about the specific treatment.
 Keep this separate from functional completion and the request to summon the compact controls strip again.
+
+## Synth playground: tempo and external music — 2026-11-30
+
+Owner observations, not yet reproduced independently:
+- Changing the palette changed the apparent tempo; returning to the original palette did not restore the original
+  speed. Investigate palette transitions, tempo state, and remembered clocks rather than assuming this is intentional.
+- Moving the tempo slider seemed to have no effect on the music playing. Source inspection confirms the current
+  TempoScale setter preserves an active deck's clock and applies its setting when music next starts; PlayScore's
+  supplied scores do not use TempoScale. This explains part of the UI mismatch, not the palette round-trip symptom.
+- The playground lacks Canon in D in its music list. The Canon currently runs as a separate example; owner would
+  like a more unified experience for trying music beyond the FileScape catalogue.
+- Owner values a general playground that can play supplied music without requiring the FileScape compositions.
+  Explore local score/MIDI import and eventually optional external sources. This is product direction to scope,
+  not authorization to scrape or bundle third-party catalogues and not a requirement already implemented.
+
+Developer-facing explanation requested: describe the independent .NET library and adapters, own-score scheduling,
+per-note expression, mixer controls, offline rendering/examples, dependency checks, and reproducible integration.
+Do not imply MIDI import, general live note input, or removal of bundled compositions from the assembly already exists.
