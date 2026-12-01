@@ -76,6 +76,9 @@ folder can be copied into an unrelated project. The player, MIDI import, Godot a
 remain separable. Integrate selected audible improvements back into FileScape and push completed verified work to both
 repositories. The synth is intended for eventual public launch; visibility/release/package publishing still awaits approval.
 The brief is ready to assign, not a claim of implementation or listening acceptance.
+FileScape's part (FSND, 2026-12-01): synth 0.6 is vendored and the game plays its Expressive voicing by default, with
+Classic one click away in Settings → Music (AD-105); in-game before/after clips are in the evidence folder. Whether it
+sounds better is David's call: nobody has listened yet.
 
 ## 3. Revive the surface world and explore nature
 

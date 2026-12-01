@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-01, general music import, live tempo and optional repertoire (synth 0.5.0, AD-104); see "Music import and optional repertoire (2026-12-01)". Before it, the review and hardening of the synth extraction and platform layer (2026-11-30). Before that, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
+Last updated: 2026-12-01, synth 0.6 in FileScape: Expressive instrument voicing by default, reversible in Settings (AD-105); see "Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)". Before it, general music import, live tempo and optional repertoire (synth 0.5.0, AD-104); see "Music import and optional repertoire (2026-12-01)". Before it, the review and hardening of the synth extraction and platform layer (2026-11-30). Before that, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
 
 Publication preparation update (2026-11-25): the normal checkout now tracks the cleaned public GitHub
 history. Candidate `e07392560983` is freshly exported and packaged with MIT, third-party notices, and .NET 10.0.15;
@@ -16,6 +16,38 @@ The [screenshot brief](briefs/screenshot-capture.md) is implemented: see "Screen
 Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.
+
+## Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)
+
+Part of the [expression brief](briefs/synth-expression-visualization-portability.md) §4 ([plan](briefs/synth-expression-visualization-portability-plan.md),
+FSND-1..3; AD-105). Evidence: `%LOCALAPPDATA%\FileScape\evidence\2026-12-01-expression\` (`golden\README-fsnd.md`,
+`in-game\clips.md`).
+
+- **Pin (FSND-1, demonstrated):** synth 0.6.0, upstream `1f7437c`, through `tools/update-synth.sh`; no FileScape API
+  change was needed; Core builds from the vendored snapshot with no sibling checkout. The engine folder is
+  self-contained (its own `Directory.Build.props` carries the version).
+- **Expressive by default, reversible (FSND-2, demonstrated in code and tests):** `Preferences.MusicVoicing`
+  (`musicVoicing`: `expressive` | `classic`, default Expressive), applied through `SkyAudio.SetVoicing`, Settings → Music →
+  "Instrument voicing". Probes choose a voicing with `FILESCAPE_MUSIC_VOICING` (audio only; never the preferences).
+- **Golden (demonstrated, WSL and Windows):** 433/433 `/classic` lines equal the 0.5 lines; 410 default lines change
+  (the same notes, re-voiced), each group explained in `golden\README-fsnd.md`; FileScape's lines equal the synth's own.
+- **Behaviour baseline (demonstrated, WSL and Windows):** layouts, composers and walkers byte-identical; the 6 audio lines
+  change; the new `audio-classic` section equals the old audio lines.
+- **DECKS-3:** still dormant (the drone code is unchanged; the Classic hazard lines equal 0.5).
+- **Tests:** WSL Core 1212 passed, 23 skipped; Windows Core 1210 passed, 25 skipped; 0 failed.
+- **Staged build (not promoted):** `485b1466742c` at
+  `C:\Users\David\AppData\Local\FileScape\staging-20261201-200627-1167268\FileScape.exe`.
+- **Journeys (demonstrated):** on `b59adb4dc2c4` (the same code but the Settings label column): planets-audio-gaps 9/0,
+  planets-sound 35/0, planets-music 13/0, planets-hazard 82/0 (3 skips: measurements, functional tier),
+  planets-dialog-keys 139/0, planets-screenshot 164/0; rerun on `485b1466742c` after the label fix:
+  planets-screenshot 164/0, planets-dialog-keys 139/0. planets-starter-music passed 9/0 in both voicings during the
+  recordings. These check continuity, levels, mute and wiring, not timbre.
+- **In-game clips (FSND-3, recorded, not listened to):** 8 matched Classic/Expressive pairs from the staged build
+  (Godot's own mix): the hub's Homecoming, the overlook, the overview, a repository world (rhythmic; no band world is
+  reached by these probes), the Hazard world, the edge warning and fall, wind-up/launch/landing, the bell toll.
+  Loudness within 0.2 LU per pair; the hub clip's detected onsets fall 1.67 → 1.20 /s (as the synth measured for the
+  orchestral world) — worth David's ear first. Table: `in-game\clips.md`.
+- **Unknown:** whether it sounds better. David's listening is the acceptance.
 
 ## Music import and optional repertoire (2026-12-01)
 
