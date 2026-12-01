@@ -158,6 +158,21 @@ public partial class PlanetsProbe : ProbeBase
         await Frames(3);
     }
 
+    /// <summary>
+    /// Waits (at most 20 s) until the world you stand on shows its own listing (<see cref="Planets.PlanetWorld.ShowsOwnListing"/>),
+    /// then checks it: a probe that keeps <c>P.Composition</c> must not keep the Veiled composition a world has before its
+    /// listing lands (review-hardening T2, planets-ui1.0; again in planets-relief, full-20261201-034809: a walk on the
+    /// recomposed Lantern Workshop measured against the 12 m pre-listing shape, an 8.27 m "gap"). The wait is logged.
+    /// </summary>
+    private async Task WaitOwnListing(string world, string before)
+    {
+        var from = ClockSeconds;
+        var already = P.ShowsOwnListing;
+        await Until(() => P.ShowsOwnListing, 20);
+        if (!already) Log(F($"  waited {ClockSeconds - from:0.00} s after settling for {world}'s own listing (the race of T2)"));
+        Check(P.ShowsOwnListing, F($"{world} shows its own listing before {before} ({P.Composition?.Theme}, {P.Composition?.Shape.Radius:0.0} m)"));
+    }
+
     /// <summary>The child of <paramref name="parent"/> with this name (case-insensitive), or −1.</summary>
     private int Child(int parent, string name) =>
         Tree[parent].Children.FirstOrDefault(c => string.Equals(Tree[c].Name, name, StringComparison.OrdinalIgnoreCase), -1);
@@ -171,11 +186,7 @@ public partial class PlanetsProbe : ProbeBase
         await WaitSettled();
         // The world is first composed Veiled while its listing lands ("listing now…"), then recomposed: the checks below
         // keep this composition, so it must be the listed one (review-hardening T2, 2026-11-30).
-        var listedAt = ClockSeconds;
-        var listedAlready = P.ShowsOwnListing;
-        await Until(() => P.ShowsOwnListing, 20);
-        if (!listedAlready) Log(F($"  waited {ClockSeconds - listedAt:0.00} s after settling for the world's own listing (the race of T2)"));
-        Check(P.ShowsOwnListing, F($"the Starter Sky shows its own listing before the walk ({P.Composition?.Theme}, {P.Composition?.Shape.Radius:0.0} m)"));
+        await WaitOwnListing("the Starter Sky", "the walk");
         _recording = true;
         var root = App.Navigator.Current;
         var comp = P.Composition!;

@@ -54,6 +54,7 @@ public partial class PlanetsProbe
         await Shot($"relief-{label}-landing");
         await Until(() => !P.Busy, 8);
         await WaitSettled();
+        await WaitOwnListing(name, "its relief is measured");
         var c = P.Composition!;
         var s = c.Shape;
         Check(c.FolderId == id, $"landed on {name}");
