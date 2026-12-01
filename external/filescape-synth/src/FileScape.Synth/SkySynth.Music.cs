@@ -1027,8 +1027,12 @@ public sealed partial class SkySynth
         Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(7800, 7000, 0.15f, q: 1.3f) with { Attack = 0.001f, Decay = 0.22f, Gain = 0.04f * vel, Pan = 0.3f, Send = 0.1f, Group = g });
 
     /// <summary>A soft crash for arrivals: wide, high noise whose cutoff falls over 1.2 s (T60 1.5 s), well into the reverb.</summary>
-    private void Crash(long at, float vel, int g) =>
-        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(7000, 5200, 1.2f, q: 0.5f) with { Attack = 0.002f, Decay = 1.5f, Gain = 0.05f * vel, Pan = 0.2f, Send = 0.35f, Group = g });
+    private void Crash(long at, float vel, int g, MusicLayer? layer = MusicLayer.Drums)
+    {
+        var spec = NoteSpec.Noise(7000, 5200, 1.2f, q: 0.5f) with { Attack = 0.002f, Decay = 1.5f, Gain = 0.05f * vel, Pan = 0.2f, Send = 0.35f, Group = g };
+        if (layer is { } l) Enqueue(l, at, spec);
+        else Enqueue(at, spec);
+    }
 
     /// <summary>The terminal's enter key: a low, muffled thock (low-passed noise and a falling sine).</summary>
     private void Enter(long at, int g)

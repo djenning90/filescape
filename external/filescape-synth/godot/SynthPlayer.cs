@@ -27,6 +27,14 @@ namespace FileScape.Synth.Godot;
 /// constants (4 ms, 0.05/0.2/8 s, 0.5 s, 512 frames, +5/−80 dB, the 0.2 duck); nothing allocated per fill while not
 /// recording; the JSON field names (FileScape's probes parse them).
 /// </para>
+/// <para>
+/// Tree lifecycle (2026-11-30, review SR-1): the node may leave and re-enter the tree (a host's RemoveChild then AddChild,
+/// or a Reparent of an ancestor). Leaving stops the audio thread and the player; entering again starts a new thread and,
+/// if the node is active, resumes playback once the node and its player are back inside (deferred: a player can only
+/// play inside the tree). <see cref="SetActive"/> outside the tree only records the wish. Each audio thread has its own
+/// stop flag, so a thread that outlives the 200 ms join on leaving still exits and never runs beside the next one's loop.
+/// A host that adds the node once and never moves it (FileScape) sees exactly the behaviour it always had.
+/// </para>
 /// Call everything from the main thread.
 /// </summary>
 public partial class SynthPlayer : Node
@@ -62,8 +70,20 @@ public partial class SynthPlayer : Node
     /// <summary>The most underruns <see cref="SkipLog"/> keeps (the first ones; later ones are only counted).</summary>
     private const int MaxSkipLogEntries = 40;
 
-    /// <summary>When underruns were noticed (diagnostics, FOLLOW-2): time since playback began, what was queued, the gap since the previous top-up.</summary>
-    public List<string> SkipLog { get; } = [];
+    /// <summary>
+    /// When underruns were noticed (diagnostics, FOLLOW-2): time since playback began, what was queued, the gap since the
+    /// previous top-up. A copy taken under the audio lock (the audio thread adds to the log while it plays).
+    /// </summary>
+    public IReadOnlyList<string> SkipLog
+    {
+        get
+        {
+            lock (_gate) return _skipLog.ToArray();
+        }
+    }
+
+    /// <summary>The underrun log itself: written by the audio thread under <see cref="_gate"/>, read only through <see cref="SkipLog"/>'s copy.</summary>
+    private readonly List<string> _skipLog = [];
 
     /// <summary>The player's volume while sound is on, dB (+5: FileScape's mix sat at ≈ −28 dBFS RMS, quiet for a game, 2026-11-11).</summary>
     private const float PlayerVolumeDb = 5f;
@@ -74,7 +94,18 @@ public partial class SynthPlayer : Node
     /// <summary>Guards the synth and the playback between the main thread and the audio thread.</summary>
     private readonly object _gate = new();
     private System.Threading.Thread? _thread;
-    private volatile bool _running;
+
+    /// <summary>The running audio thread's own stop flag (null while none runs): each thread gets a new one (SR-1).</summary>
+    private AudioLoopControl? _loop;
+
+    /// <summary>
+    /// One audio thread's stop flag. Why per thread: if leaving the tree gives up waiting for a stalled thread, a quick
+    /// re-entry starts another; with one shared flag, setting it again would keep the old loop running beside the new one.
+    /// </summary>
+    private sealed class AudioLoopControl
+    {
+        public volatile bool Running = true;
+    }
 
     /// <summary>Frames rendered and pushed per step (the scratch buffers' size, so nothing allocates per frame).</summary>
     private const int PushChunkFrames = 512;
@@ -174,12 +205,15 @@ public partial class SynthPlayer : Node
     /// <summary>The least audio found queued at a fill since <see cref="ResetQueueLow"/>, seconds: 0 means it ran dry.</summary>
     public double QueueLowSeconds { get; private set; } = double.MaxValue;
 
-    /// <summary>Starts a new <see cref="QueueLowSeconds"/> measurement.</summary>
+    /// <summary>Starts a new <see cref="QueueLowSeconds"/>, <see cref="LoopGapMaxMs"/> and <see cref="MixGapMaxMs"/> measurement (under the audio lock, so the audio thread cannot write an old maximum back).</summary>
     public void ResetQueueLow()
     {
-        QueueLowSeconds = double.MaxValue;
-        LoopGapMaxMs = 0;
-        MixGapMaxMs = 0;
+        lock (_gate)
+        {
+            QueueLowSeconds = double.MaxValue;
+            LoopGapMaxMs = 0;
+            MixGapMaxMs = 0;
+        }
     }
 
     /// <summary>
@@ -188,9 +222,24 @@ public partial class SynthPlayer : Node
     /// </summary>
     public string DiagnosticsJson()
     {
-        var log = string.Join(",", SkipLog.Select(l => "\"" + l.Replace("\"", "'") + "\""));
-        var low = QueueLowSeconds == double.MaxValue ? -1 : QueueLowSeconds * 1000;
-        return System.FormattableString.Invariant($"{{\"skips\":{Skips},\"audible\":{AudibleSkips},\"queuedMs\":{QueuedSeconds * 1000:0},\"lowMs\":{low:0},\"loopGapMaxMs\":{LoopGapMaxMs:0.#},\"mixGapMaxMs\":{MixGapMaxMs:0.#},\"gc0\":{GC.CollectionCount(0)},\"gc1\":{GC.CollectionCount(1)},\"gc2\":{GC.CollectionCount(2)},\"gcPauseMs\":{GC.GetTotalPauseDuration().TotalMilliseconds:0},\"latencyMs\":{AudioServer.GetOutputLatency() * 1000:0},\"recordS\":{RecordSeconds:0.000},\"recordOverruns\":{RecordOverruns},\"log\":[{log}]}}");
+        // The audio thread's counters are read together under the lock (a consistent snapshot; the log never changes
+        // while it is copied); the Godot and runtime figures outside it.
+        long skips, audible;
+        double queued, low, loopGap, mixGap;
+        string[] lines;
+        lock (_gate)
+        {
+            skips = Skips;
+            audible = AudibleSkips;
+            queued = QueuedSeconds;
+            low = QueueLowSeconds == double.MaxValue ? -1 : QueueLowSeconds * 1000;
+            loopGap = LoopGapMaxMs;
+            mixGap = MixGapMaxMs;
+            lines = _skipLog.ToArray();
+        }
+
+        var log = string.Join(",", lines.Select(l => "\"" + l.Replace("\"", "'") + "\""));
+        return System.FormattableString.Invariant($"{{\"skips\":{skips},\"audible\":{audible},\"queuedMs\":{queued * 1000:0},\"lowMs\":{low:0},\"loopGapMaxMs\":{loopGap:0.#},\"mixGapMaxMs\":{mixGap:0.#},\"gc0\":{GC.CollectionCount(0)},\"gc1\":{GC.CollectionCount(1)},\"gc2\":{GC.CollectionCount(2)},\"gcPauseMs\":{GC.GetTotalPauseDuration().TotalMilliseconds:0},\"latencyMs\":{AudioServer.GetOutputLatency() * 1000:0},\"recordS\":{RecordSeconds:0.000},\"recordOverruns\":{RecordOverruns},\"log\":[{log}]}}");
     }
 
     /// <summary>
@@ -210,6 +259,8 @@ public partial class SynthPlayer : Node
 
     public override void _Ready()
     {
+        // The written pieces are built here, outside the audio lock, not by the first SetExperience inside it (SR-5).
+        SkySynth.WarmUp();
         var generator = new AudioStreamGenerator
         {
             MixRateMode = AudioStreamGenerator.AudioStreamGeneratorMixRate.Custom,
@@ -308,38 +359,102 @@ public partial class SynthPlayer : Node
         _recordingTo = null;
     }
 
-    /// <summary>Starts the audio thread (it tops up the buffer while active; see <see cref="Fill"/>).</summary>
+    /// <summary>
+    /// Starts the audio thread (it tops up the buffer while active; see <see cref="Fill"/>). On a re-entry (the node has
+    /// been ready before) an active node resumes playback once it is back inside the tree.
+    /// </summary>
     public override void _EnterTree()
     {
         if (_thread != null) return;
-        _running = true;
+        var control = new AudioLoopControl();
+        _loop = control;
         _thread = new System.Threading.Thread(AudioLoop) { IsBackground = true, Name = ThreadName, Priority = System.Threading.ThreadPriority.AboveNormal };
-        _thread.Start();
+        _thread.Start(control);
+        // _Ready runs once per node: a re-entering node restarts its player here. Deferred, because the player (a child)
+        // enters the tree after this node and can only play inside it.
+        if (_player != null && _active) Callable.From(ResumeAfterReentry).CallDeferred();
     }
 
-    /// <summary>The audio thread: top up, sleep, until the node leaves the tree.</summary>
-    private void AudioLoop()
+    /// <summary>Resumes playback after a re-entry, if the node is still inside the tree and active by then.</summary>
+    private void ResumeAfterReentry()
     {
+        if (!IsInsideTree() || !_active || _player == null) return;
+        lock (_gate) StartPlayback();
+    }
+
+    /// <summary>
+    /// Starts the player if it is stopped (the startup headroom restarts with it), takes its playback and primes it at
+    /// once, before the first frame that might stall. Main thread, inside the tree, under <see cref="_gate"/>.
+    /// </summary>
+    private void StartPlayback()
+    {
+        if (!_player.Playing) { _player.Play(); _sinceStart.Restart(); }
+        _playback = _player.GetStreamPlayback() as AudioStreamGeneratorPlayback;
+        Fill();
+    }
+
+    /// <summary>The audio thread: top up, sleep, until the node leaves the tree (its own <paramref name="state"/>, an <see cref="AudioLoopControl"/>, is cleared).</summary>
+    private void AudioLoop(object? state)
+    {
+        var control = (AudioLoopControl)state!;
         var mmcss = JoinProAudioClass();
         var wake = Stopwatch.StartNew();
-        while (_running)
+        try
         {
-            // FOLLOW-2 diagnostics (2026-11-17, the real resize gap): how late this thread woke, and how long since the
-            // audio server last mixed, so a gap can be placed in this thread, the runtime's pauses or the driver's mixer.
-            LoopGapMaxMs = Math.Max(LoopGapMaxMs, wake.Elapsed.TotalMilliseconds);
-            wake.Restart();
-            MixGapMaxMs = Math.Max(MixGapMaxMs, AudioServer.GetTimeSinceLastMix() * 1000);
-            lock (_gate)
+            while (control.Running)
             {
-                if (_active) Fill();
-                DrainCapture();
+                // FOLLOW-2 diagnostics (2026-11-17, the real resize gap): how late this thread woke, and how long since the
+                // audio server last mixed, so a gap can be placed in this thread, the runtime's pauses or the driver's mixer.
+                // Measured outside the lock, folded into the maxima under it (so ResetQueueLow's reset is never undone).
+                var loopGapMs = wake.Elapsed.TotalMilliseconds;
+                wake.Restart();
+                var mixGapMs = AudioServer.GetTimeSinceLastMix() * 1000;
+                lock (_gate)
+                {
+                    LoopGapMaxMs = Math.Max(LoopGapMaxMs, loopGapMs);
+                    MixGapMaxMs = Math.Max(MixGapMaxMs, mixGapMs);
+                    if (_active) Fill();
+                    DrainCapture();
+                }
+
+                System.Threading.Thread.Sleep(FillIntervalMs);
             }
-
-            System.Threading.Thread.Sleep(FillIntervalMs);
         }
-
-        LeaveProAudioClass(mmcss);
+        catch (Exception e)
+        {
+            // An exception on a thread this node started would end the whole process (Godot guards only its own
+            // callbacks). Record it, stop filling (the generator runs dry: silence) and report it on the main thread.
+            lock (_gate) LastError ??= e;
+            ReportFailureDeferred();
+        }
+        finally
+        {
+            LeaveProAudioClass(mmcss);
+        }
     }
+
+    /// <summary>
+    /// The exception that stopped the audio thread (null while all is well; review SR-4). Once set the node renders no more
+    /// (<see cref="Fill"/> does nothing, so the player falls silent) and stays silent; the host may read this, log it, and
+    /// free and replace the node. The failure is also reported with <see cref="GD.PushError(string)"/> from the main thread.
+    /// </summary>
+    public Exception? LastError { get; private set; }
+
+    /// <summary>Asks the main thread to report <see cref="LastError"/> (Godot's deferred calls are safe to post from any thread).</summary>
+    private void ReportFailureDeferred()
+    {
+        try
+        {
+            Callable.From(ReportFailure).CallDeferred();
+        }
+        catch (Exception)
+        {
+            // Nothing more can be done from this thread: LastError still holds the failure for the host to read.
+        }
+    }
+
+    /// <summary>The main thread's report of the audio thread's failure.</summary>
+    private void ReportFailure() => GD.PushError($"SynthPlayer ({ThreadName}): the audio thread stopped and the music is silent: {LastError}");
 
     // ---------------------------------------------------------------- Windows scheduling (FOLLOW-2, 2026-11-17)
 
@@ -404,22 +519,18 @@ public partial class SynthPlayer : Node
 
     /// <summary>
     /// On while the host's scene with sound is shown: the music starts (muted ramp in), and off it stops filling, so the
-    /// rest of the game pays nothing for it (FileScape: the Planets view, 2026-11-11). Starts off.
+    /// rest of the game pays nothing for it (FileScape: the Planets view, 2026-11-11). Starts off. Outside the tree it
+    /// only records the choice: the node starts playing when it is (re-)entered and ready.
     /// </summary>
     public void SetActive(bool active)
     {
         if (_active == active) return;
         _active = active;
-        lock (_gate) _synth.Mute(!active || Muted);
-        if (_player == null) return;
+        lock (_gate) ApplySynthMute();
+        if (_player == null || !IsInsideTree()) return;
         if (active)
         {
-            lock (_gate)
-            {
-                if (!_player.Playing) { _player.Play(); _sinceStart.Restart(); }
-                _playback = _player.GetStreamPlayback() as AudioStreamGeneratorPlayback;
-                Fill(); // primed at once, before the first frame that might stall
-            }
+            lock (_gate) StartPlayback();
         }
         else
         {
@@ -442,7 +553,7 @@ public partial class SynthPlayer : Node
     public void SetMuted(bool muted)
     {
         Muted = muted;
-        lock (_gate) _synth.Mute(Muted || !_active);
+        lock (_gate) ApplySynthMute();
         // The player too, at once: the audio thread keeps up to 0.2 s queued ahead (FOLLOW-2), so muting the synth alone
         // let that much already-rendered sound play on after the click.
         if (_player != null) _player.VolumeDb = muted ? MutedVolumeDb : PlayerVolumeDb;
@@ -451,8 +562,25 @@ public partial class SynthPlayer : Node
     /// <summary>Flips <see cref="Muted"/>.</summary>
     public void ToggleMute() => SetMuted(!Muted);
 
-    /// <summary>Silences, or restores, all sound with a short ramp; never louder than <see cref="Muted"/> allows (it does not change Muted).</summary>
-    public void Mute(bool muted) { lock (_gate) _synth.Mute(muted || Muted || !_active); }
+    /// <summary>
+    /// The host's own silence (a cutscene, a video): silences, or restores, all sound with a short ramp; never louder than
+    /// <see cref="Muted"/> allows (it does not change Muted). It holds until the host calls <c>Mute(false)</c>:
+    /// <see cref="SetMuted"/> and <see cref="SetActive"/> keep it (review SR-3).
+    /// </summary>
+    public void Mute(bool muted)
+    {
+        lock (_gate)
+        {
+            _hostMuted = muted;
+            ApplySynthMute();
+        }
+    }
+
+    /// <summary>The host's <see cref="Mute"/>, kept so every recomputation of the synth's mute includes it (false by default).</summary>
+    private bool _hostMuted;
+
+    /// <summary>The synth is muted while the player chose <see cref="Muted"/>, the host asked for <see cref="Mute"/>, or the node is inactive. Under <see cref="_gate"/>.</summary>
+    private void ApplySynthMute() => _synth.Mute(Muted || _hostMuted || !_active);
 
     /// <summary>
     /// The largest absolute sample pushed to the output since <see cref="ResetOutputPeak"/> (linear, either channel): a
@@ -460,8 +588,11 @@ public partial class SynthPlayer : Node
     /// </summary>
     public float OutputPeak { get; private set; }
 
-    /// <summary>Starts a new <see cref="OutputPeak"/> measurement.</summary>
-    public void ResetOutputPeak() => OutputPeak = 0;
+    /// <summary>Starts a new <see cref="OutputPeak"/> measurement (under the audio lock, so a chunk being pushed cannot write the old peak back).</summary>
+    public void ResetOutputPeak()
+    {
+        lock (_gate) OutputPeak = 0;
+    }
 
     /// <summary>The music's level under a sound preview (linear, 20 %): the preview is clearly heard and the music
     /// does not stop (rationale for 0.2 not recorded).</summary>
@@ -470,11 +601,17 @@ public partial class SynthPlayer : Node
     /// <summary>Lowers the music under a sound preview (and restores it).</summary>
     public void Duck(bool ducked) { lock (_gate) _synth.MusicVolume = ducked ? DuckedMusicVolume : 1f; }
 
+    /// <summary>
+    /// Stops the audio thread (waiting up to <see cref="ThreadJoinTimeoutMs"/>; a thread still busy then exits on its own
+    /// flag after its top-up), writes any recording and stops the player. <see cref="SetActive"/>'s state is kept, so an
+    /// active node that re-enters plays again.
+    /// </summary>
     public override void _ExitTree()
     {
-        _running = false;
+        if (_loop != null) _loop.Running = false;
+        _loop = null;
         _thread?.Join(ThreadJoinTimeoutMs);
-        _thread = null;
+        _thread = null; // safe even if the join timed out: that thread's own flag is cleared, so it ends after its top-up
         lock (_gate) WriteRecording();
         lock (_gate)
         {
@@ -490,12 +627,12 @@ public partial class SynthPlayer : Node
     /// </summary>
     private void Fill()
     {
-        if (_playback == null) return;
+        if (_playback == null || LastError != null) return;
         _cost.Restart();
         var available = _playback.GetFramesAvailable();
         var queued = _capacityFrames - available;
         var skipsNow = _playback.GetSkips();
-        if (skipsNow != _lastSkips && SkipLog.Count < MaxSkipLogEntries) SkipLog.Add($"+{skipsNow - _lastSkips} at {_sinceStart.Elapsed.TotalSeconds:0.000} s (queued {queued * 1000 / _rate} ms, last fill {(_sinceFill.IsRunning ? _sinceFill.Elapsed.TotalMilliseconds : -1):0} ms ago, mix {AudioServer.GetTimeSinceLastMix() * 1000:0} ms ago, gc2 {GC.CollectionCount(2)})");
+        if (skipsNow != _lastSkips && _skipLog.Count < MaxSkipLogEntries) _skipLog.Add($"+{skipsNow - _lastSkips} at {_sinceStart.Elapsed.TotalSeconds:0.000} s (queued {queued * 1000 / _rate} ms, last fill {(_sinceFill.IsRunning ? _sinceFill.Elapsed.TotalMilliseconds : -1):0} ms ago, mix {AudioServer.GetTimeSinceLastMix() * 1000:0} ms ago, gc2 {GC.CollectionCount(2)})");
         if (_sinceStart.Elapsed > FirstSoundDuration) AudibleSkips += skipsNow - _lastSkips;
         _lastSkips = skipsNow;
         _sinceFill.Restart();

@@ -1110,6 +1110,7 @@ public sealed partial class SkySynth
     private void RenderBlock(Span<float> output, int n)
     {
         var blockEnd = _frame + n;
+        if (_score != null) FeedScore(); // a host's score (SkySynth.Sketches.cs), queued before the block's music as offline
         ScheduleMusic(blockEnd);
         StartDueNotes(blockEnd);
         if (_flyVoice != null && _frame - _lastFlyFrame > (long)(FlyTimeoutSeconds * _rate))
@@ -1577,6 +1578,7 @@ public sealed partial class SkySynth
     private void Enqueue(long frame, NoteSpec note)
     {
         if (note.Group == -1) note = note with { Group = GroupSfx };
+        if (_noteShape != null) note = Shaped(note, _noteShape); // a written note's expression (SkySynth.Sketches.cs); null for everything else
         _pending.Add((Math.Max(frame, _frame), note));
     }
 

@@ -21,7 +21,8 @@ public enum MusicLayer
 /// instrument layer (<see cref="MusicLayer"/>) and a brightness (a low-pass over the whole output).
 /// <para>Why it exists: the brief asks the playground for "useful instrument/effect controls"; the tempo, music level and
 /// reverb return alone left no way to hear the drums, bass, harmony or melody on their own or the music darkened. Every
-/// music note is tagged with its layer where it is scheduled (<c>Enqueue(MusicLayer, …)</c>); risers, drop impacts, the
+/// music note is tagged with its layer where it is scheduled (<c>Enqueue(MusicLayer, …)</c>; a written piece's notes by
+/// their <see cref="Scores.SketchPart"/>, since review SA-1, 2026-11-30); risers, drop impacts, the
 /// abyss's arrival (the hazard worlds' too) and every cue stay untagged and always play at their written level.</para>
 /// <para>What a change must preserve: at the defaults (every layer at 1, <see cref="Brightness"/> 1) the synth gives
 /// exactly the samples it always did (the gain is not even multiplied; the filter is not run), which the golden baseline

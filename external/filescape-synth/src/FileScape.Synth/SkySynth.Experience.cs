@@ -134,6 +134,21 @@ public sealed partial class SkySynth
         _ => null,
     };
 
+    /// <summary>
+    /// Builds the written pieces the synth plays on demand (the experiences' pieces, the hub's starter themes and the mode
+    /// sketches they are made from) now, so the first <see cref="SetExperience"/> or <see cref="SetHubTheme"/> does not
+    /// build them. Their static initialisers took ≈ 65 ms (review SR-5, 2026-11-30), which a real-time host would otherwise
+    /// spend inside its audio lock while the audio thread waits. Call it once at start-up from any thread, outside the
+    /// audio lock (the Godot adapter does, in <c>_Ready</c>). It changes no sample: the pieces are the same whenever built.
+    /// </summary>
+    public static void WarmUp()
+    {
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(ModeSketches).TypeHandle);
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(StarterThemeScores).TypeHandle);
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(ExperiencePieces).TypeHandle);
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(StarterThemes).TypeHandle);
+    }
+
     /// <summary>A change between these two is heard at once: a hazard world (danger, and the way out of it) or an experience's piece.</summary>
     private static bool BypassesDwell(MusicIdentity from, MusicIdentity to) =>
         IsExperience(from) || IsExperience(to) || from is MusicIdentity.Hazard or MusicIdentity.Abyss || to is MusicIdentity.Hazard or MusicIdentity.Abyss;
@@ -198,7 +213,7 @@ public sealed partial class SkySynth
         var steps = piece.Steps(d.ScoreVariation);
         while (d.NextNote < steps.Length && steps[d.NextNote].Step == pos)
         {
-            PlaySketchNote(steps[d.NextNote].Note, frame, d.Group, d.ScoreTranspose);
+            PlaySketchNote(steps[d.NextNote].Note, frame, d.Group, d.ScoreTranspose, layered: true);
             d.NextNote++;
         }
 
