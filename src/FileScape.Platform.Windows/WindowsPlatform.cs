@@ -11,11 +11,12 @@ namespace FileScape.Platform.Windows;
 [SupportedOSPlatform("windows")]
 public static class WindowsPlatform
 {
-    public static PlatformServices Create() => new()
+    /// <param name="log">Where the adapter's diagnostic lines go (the app's log); null drops them.</param>
+    public static PlatformServices Create(Action<string>? log = null) => new()
     {
         Host = PlatformHost.Windows,
         HostName = "Windows",
-        OsShell = outsideJob => new WindowsShellActions { OutsideJob = outsideJob },
+        OsShell = outsideJob => new WindowsShellActions { OutsideJob = outsideJob, Log = log },
         Locations = new WindowsLocations(),
         Folders = new WindowsStandardFolders(),
         Thumbnails = new WindowsThumbnails(),

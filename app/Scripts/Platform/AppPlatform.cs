@@ -53,5 +53,5 @@ public static class AppPlatform
 
     /// <summary>The Windows adapter's services; with the console's two above, the only methods here whose bodies name an adapter type (see Preserve).</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static PlatformServices WindowsServices() => OperatingSystem.IsWindows() ? WindowsPlatform.Create() : throw new PlatformNotSupportedException();
+    private static PlatformServices WindowsServices() => OperatingSystem.IsWindows() ? WindowsPlatform.Create(log: line => GD.Print(line)) : throw new PlatformNotSupportedException();
 }

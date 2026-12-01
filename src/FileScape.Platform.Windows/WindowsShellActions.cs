@@ -16,12 +16,23 @@ namespace FileScape.Platform.Windows;
 /// "How do you want to open this file?" for a type with no app). Show in Explorer never starts a child with
 /// FileScape's handles (SHOpenFolderAndSelectItems asks the running shell).
 /// </para>
+/// <para>
+/// COM apartment (PL-1): every action first asks for a single-threaded apartment on the calling thread
+/// (<see cref="EnsureSingleThreadedApartment"/>), before anything COM-backed runs, the desktop-shell route included: the
+/// first COM activation on a thread without an apartment would otherwise make the CLR join the multithreaded one, and
+/// ShellExecuteEx, SHOpenFolderAndSelectItems and DesktopShell expect STA. If the thread is already in the
+/// multithreaded apartment (RPC_E_CHANGED_MODE) the action still runs, and that is logged once per process.
+/// Preserve: the apartment request precedes every shell call on every route; the log line is written at most once.
+/// </para>
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class WindowsShellActions : IShellActions
 {
     /// <summary>Start what the person opens through the desktop shell, outside FileScape's job (set when FileScape runs in one).</summary>
     public bool OutsideJob { get; init; }
+
+    /// <summary>Where a diagnostic line goes (the app's log); null drops it.</summary>
+    public Action<string>? Log { get; init; }
 
     /// <summary>
     /// Open, reveal with the item selected, and start, in File Explorer's name; nothing off Windows, where every action
@@ -40,6 +51,7 @@ public sealed class WindowsShellActions : IShellActions
             return new ShellResult(false, false, "Opening files requires Windows.") { Unsupported = true };
         }
 
+        EnsureSingleThreadedApartment();
         // PLANET-191: a folder is opened with the explicit "open" verb, never the machine's default (which may be a terminal).
         var verb = ShellVerbs.ForOpen(path, !IsShellName(path) && Directory.Exists(path));
         if (OutsideJob)
@@ -62,7 +74,6 @@ public sealed class WindowsShellActions : IShellActions
             lpFile = path,
             nShow = SwShowNormal,
         };
-        _ = CoInitializeEx(IntPtr.Zero, CoinitApartmentThreaded | CoinitDisableOle1Dde);
         LetTheViewerComeForward();
         if (ShellExecuteExW(ref info))
         {
@@ -80,6 +91,7 @@ public sealed class WindowsShellActions : IShellActions
     public ShellResult Start(string program, IReadOnlyList<string> args)
     {
         if (!OperatingSystem.IsWindows()) return new ShellResult(false, false, "Starting programs requires Windows.") { Unsupported = true };
+        EnsureSingleThreadedApartment();
         if (OutsideJob && DesktopShell.TryShellExecute(program, WindowsCommandLine.Join(args), null, ShellVerbs.ForStart(), out _))
             return new ShellResult(true, false, $"Started {Path.GetFileName(program)} {WindowsCommandLine.Join(args)}");
         var info = new ShellExecuteInfo
@@ -91,7 +103,6 @@ public sealed class WindowsShellActions : IShellActions
             lpParameters = WindowsCommandLine.Join(args),
             nShow = SwShowNormal,
         };
-        _ = CoInitializeEx(IntPtr.Zero, CoinitApartmentThreaded | CoinitDisableOle1Dde);
         if (ShellExecuteExW(ref info)) return new ShellResult(true, false, $"Started {Path.GetFileName(program)} {info.lpParameters}");
         var error = Marshal.GetLastWin32Error();
         return new ShellResult(false, false, $"Could not start {Path.GetFileName(program)} (error {error}: {new Win32Exception(error).Message}).");
@@ -112,7 +123,7 @@ public sealed class WindowsShellActions : IShellActions
         // step), so it is the route in and out of a job; the desktop shell is only the fallback.
         if (!IsShellName(path) && !ItselfExists(path))
             return new ShellResult(false, false, $"Could not show {path} in File Explorer: it is no longer there (moved, renamed or deleted since FileScape listed it).");
-        _ = CoInitializeEx(IntPtr.Zero, CoinitApartmentThreaded | CoinitDisableOle1Dde);
+        EnsureSingleThreadedApartment();
         var hr = SHParseDisplayName(path, IntPtr.Zero, out var pidl, 0, out _);
         if (hr != 0)
         {
@@ -160,6 +171,24 @@ public sealed class WindowsShellActions : IShellActions
             return e is UnauthorizedAccessException; // denied: it is there, Windows only refuses to say more
         }
     }
+
+    /// <summary>
+    /// Asks for a single-threaded COM apartment on this thread (see the class summary). S_OK and S_FALSE (already STA)
+    /// are the normal answers; RPC_E_CHANGED_MODE means the thread is in the multithreaded apartment already, which the
+    /// shell does not expect: that is logged once per process, not on every action.
+    /// </summary>
+    private void EnsureSingleThreadedApartment()
+    {
+        var hr = CoInitializeEx(IntPtr.Zero, CoinitApartmentThreaded | CoinitDisableOle1Dde);
+        if (hr == RpcEChangedMode && Interlocked.Exchange(ref _apartmentReported, 1) == 0)
+            Log?.Invoke($"[shell] this thread is in COM's multithreaded apartment (CoInitializeEx: RPC_E_CHANGED_MODE 0x{hr:X8}); shell actions run anyway, but shell extensions expect a single-threaded one");
+    }
+
+    /// <summary>1 once the RPC_E_CHANGED_MODE line has been logged (once per process, whichever shell instance saw it).</summary>
+    private static int _apartmentReported;
+
+    /// <summary>CoInitializeEx's answer when the thread already has the other apartment model (winerror.h).</summary>
+    private const int RpcEChangedMode = unchecked((int)0x80010106);
 
     /// <summary>Win32 ERROR_FILE_NOT_FOUND and ERROR_PATH_NOT_FOUND (winerror.h).</summary>
     private const int FileNotFoundCode = 2, PathNotFoundCode = 3;
