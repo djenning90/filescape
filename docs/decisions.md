@@ -2603,7 +2603,11 @@ as FileScape while naming remains open.
   `FileScape.Synth` (synthesis, scheduling, and the authored pieces in `FileScape.Synth.Compositions`), the CLI
   `FileScape.Synth.Cli` (offline WAV renders), the Godot adapter `godot/SynthPlayer.cs` as source, and a Godot
   playground. The library knows nothing of FileScape: `KeyPalette` (same ordinals as PlanetTheme) and `MusicPlace`
-  replace PlanetTheme and WorldCharacter, enforced by a dependency test upstream. FileScape keeps the mapping
+  replace PlanetTheme and WorldCharacter, enforced by a dependency test upstream. That is a claim about types and
+  dependencies, not names: the public score and cue names keep FileScape's heritage (`MusicIdentity.Hub`,
+  `WindowsRoot`, `WslRoot`, `Repository`, the folder bands, `Hazard`; `LighthouseCall`, `SceneryReply`, `RecoveryTwirl`,
+  `HazardWarning`), and the score ordinals are hashed into the music, so renaming them is an API break to settle before
+  any public release (review-hardening SI-2, 2026-11-30). FileScape keeps the mapping
   (`FileScape.Core/Music/WorldMusic`, ordinals pinned by WorldMusicTests), `MusicActivity` and the only
   `GameMinimumDwell`. FileScape consumes a **vendored snapshot** `external/filescape-synth/` (library, adapter,
   licence, credits, its own Directory.Build.props) at an exact upstream commit recorded in `PROVENANCE.md`
