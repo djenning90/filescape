@@ -82,11 +82,11 @@ public partial class SynthEngine
         return (int)layer;
     }
 
-    /// <summary>Schedules a music note of <paramref name="layer"/> (see <see cref="Enqueue(long, NoteSpec)"/>), at the layer's level.</summary>
+    /// <summary>Schedules a music note of <paramref name="layer"/> (see <see cref="Enqueue(long, NoteSpec)"/>), at the layer's level (an audition's voices, <see cref="PlayChord"/>, at unity).</summary>
     protected void Enqueue(MusicLayer layer, long frame, NoteSpec note)
     {
         var level = _layerLevels[(int)layer];
-        if (level != 1f) note = note with { Gain = note.Gain * level }; // at 1 the note is passed on untouched
+        if (level != 1f && !_audition) note = note with { Gain = note.Gain * level }; // at 1 the note is passed on untouched; an audition (PlayChord) is at unity
         Enqueue(frame, note);
     }
 

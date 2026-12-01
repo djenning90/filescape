@@ -5,7 +5,8 @@ namespace FileScape.Synth;
 // The engine's sequence transport (synth 0.5, T1): one player for every kind of written music a host brings (a
 // SketchScore through PlayScore, an imported MIDI file, a generator's output as a Sequence), with play, pause, resume,
 // stop and seek, a live tempo multiplier (TempoScale) on top of the source's own tempo map, the source's level and
-// pitch-bend controls, and live per-lane mute, solo, level and instrument override. docs/playback.md is the user's
+// pitch-bend controls, and live per-lane mute, solo, level, instrument and shape override (the shape: synth 0.6,
+// SynthEngine.Envelopes.cs). docs/playback.md is the user's
 // account of the policies; this header is the maintainer's.
 //
 // Why it exists: the brief (synth-standard-music-import.md, sections 1 and 4) asks for a tempo control that audibly
@@ -170,7 +171,7 @@ public partial class SynthEngine
     /// <see cref="IsSustainingInstrument"/>). Notes play through the effects bus on their part's <see cref="MusicLayer"/>, as
     /// a score's. Call it between renders; it may allocate, Render does not.
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="lanes"/> has more entries than the sequence has lanes, a null entry, or an instrument override on a percussion lane (nothing changes).</exception>
+    /// <exception cref="ArgumentException"><paramref name="lanes"/> has more entries than the sequence has lanes, a null entry, an instrument override on a percussion lane, or a shape outside its ranges (nothing changes).</exception>
     public void PlaySequence(Sequence sequence, TimeSpan from = default, TimeSpan delay = default, IReadOnlyList<SequenceLaneSettings>? lanes = null)
     {
         ArgumentNullException.ThrowIfNull(sequence);
@@ -181,12 +182,14 @@ public partial class SynthEngine
         ReleaseSequence();
         _seq = sequence;
         _seqScore = null;
+        ClockReset(); // the audible clock's history (SynthEngine.Clock.cs) starts again with this sequence
         var laneCount = sequence.Lanes.Count;
         _laneMuted = new bool[laneCount];
         _laneSolo = new bool[laneCount];
         _laneLevel = new float[laneCount];
         Array.Fill(_laneLevel, 1f);
         _laneInstrument = new SketchInstrument?[laneCount];
+        _laneShape = new NoteShape?[laneCount];
         _laneCtl = new float[laneCount];
         _laneBend = new float[laneCount];
         _anySolo = false;
@@ -200,6 +203,7 @@ public partial class SynthEngine
                 _laneSolo[i] = l.Solo;
                 _laneLevel[i] = ClampLaneLevel(l.Level);
                 _laneInstrument[i] = l.Instrument;
+                _laneShape[i] = l.Shape is { IsEmpty: true } ? null : l.Shape;
             }
 
             _anySolo = Array.IndexOf(_laneSolo, true) >= 0;
@@ -215,7 +219,7 @@ public partial class SynthEngine
         PlayStart(from.TotalSeconds, _frame + (long)Math.Round(delay.TotalSeconds * _rate), window.Notes);
     }
 
-    /// <summary>Refuses lane settings a sequence cannot take: more than its lanes, a null entry, an override on a percussion lane.</summary>
+    /// <summary>Refuses lane settings a sequence cannot take: more than its lanes, a null entry, an instrument override on a percussion lane, a shape outside its ranges.</summary>
     private static void CheckLaneSettings(Sequence sequence, IReadOnlyList<SequenceLaneSettings> lanes, string paramName)
     {
         if (lanes.Count > sequence.Lanes.Count) throw new ArgumentException($"{lanes.Count} lane settings for {sequence.Lanes.Count} lanes", paramName);
@@ -223,6 +227,7 @@ public partial class SynthEngine
         {
             var l = lanes[i] ?? throw new ArgumentException($"lane setting {i} is null", paramName);
             if (l.Instrument != null && sequence.Lanes[i].Percussion) throw new ArgumentException($"lane {i} ({sequence.Lanes[i].Name}) is percussion: its notes name their own kit sounds", paramName);
+            if (l.Shape?.Problem() is { } problem) throw new ArgumentException($"lane {i} ({sequence.Lanes[i].Name}): the shape {problem}", paramName);
         }
     }
 
@@ -233,6 +238,7 @@ public partial class SynthEngine
         _resumeAt = _frame < _feedOrigin ? _segs[0].Source : Math.Clamp(SourceAt(_frame), 0, _seq!.Duration.TotalSeconds);
         ReleaseSequence();
         _seqState = SequenceState.Paused;
+        ClockHeld(SequenceState.Paused, _resumeAt);
     }
 
     /// <summary>
@@ -253,6 +259,7 @@ public partial class SynthEngine
         if (_seq != null) _seqState = SequenceState.Stopped;
         _resumeAt = 0;
         _seqScore = null;
+        if (_seq != null) ClockHeld(SequenceState.Stopped, 0);
     }
 
     /// <summary>
@@ -273,6 +280,7 @@ public partial class SynthEngine
 
         _resumeAt = at;
         _seqState = SequenceState.Paused;
+        ClockHeld(SequenceState.Paused, at);
     }
 
     /// <summary>Mutes or unmutes a lane: its sounding notes fade (≈ 60 ms) or, unmuted while playing, its sustained notes are chased in.</summary>
@@ -308,7 +316,7 @@ public partial class SynthEngine
     public SequenceLaneState LaneState(int lane)
     {
         RequireLane(lane);
-        return new SequenceLaneState(_laneMuted[lane], _laneSolo[lane], _laneLevel[lane], _laneInstrument[lane], LaneFactor(lane) > 0f, _laneCtl[lane], _laneBend[lane]);
+        return new SequenceLaneState(_laneMuted[lane], _laneSolo[lane], _laneLevel[lane], _laneInstrument[lane], LaneFactor(lane) > 0f, _laneCtl[lane], _laneBend[lane]) { Shape = _laneShape[lane] };
     }
 
     /// <summary>
@@ -320,17 +328,22 @@ public partial class SynthEngine
     public static bool IsSustainingInstrument(SketchInstrument instrument) => instrument is SketchInstrument.Flute or SketchInstrument.Clarinet
         or SketchInstrument.Horn or SketchInstrument.Violins or SketchInstrument.Cello or SketchInstrument.SuperSaw or SketchInstrument.Pad
         or SketchInstrument.StringPad or SketchInstrument.AuroraPad or SketchInstrument.AuroraLead
-        or SketchInstrument.Organ or SketchInstrument.Brass or SketchInstrument.Oboe; // the general instruments that hold (Piano and Guitar are struck)
+        or SketchInstrument.Organ or SketchInstrument.Brass or SketchInstrument.Oboe // the general instruments that hold (Piano and Guitar are struck)
+        or SketchInstrument.Violin or SketchInstrument.Viola or SketchInstrument.SoloCello or SketchInstrument.Contrabass
+        or SketchInstrument.StringEnsemble or SketchInstrument.TremoloStrings or SketchInstrument.SubBass or SketchInstrument.ReeseBass
+        or SketchInstrument.TranceLead or SketchInstrument.SawPad; // the 0.6 instruments that hold (pizzicato, the pluck, the acid bass and the drums are struck)
 
     /// <summary>
     /// Renders <paramref name="sequence"/> offline with <paramref name="options"/> (the export): a new engine with the
-    /// options' seed, rate, voices, mixer levels and aurora features, <see cref="TempoScale"/> set, then
+    /// options' seed, rate, voices, mixer levels, aurora features and instrument shapes (<see cref="SetInstrumentShape"/>),
+    /// <see cref="TempoScale"/> set, then
     /// <see cref="PlaySequence"/>(sequence, <see cref="SequenceRenderOptions.From"/>, lanes: the options' lane settings),
     /// so the notes held across <see cref="SequenceRenderOptions.From"/> are chased with the listener's lanes (overrides,
     /// mutes), rendered in whole 1024-frame chunks. A live engine given the same calls in the same order and rendered in
     /// whole 64-frame blocks gives the same samples (as does one that loads the sequence, sets the lanes while stopped,
     /// seeks to From and resumes). Not for the audio thread (it allocates the whole buffer).
     /// </summary>
+    /// <exception cref="ArgumentException">The render is longer than <see cref="MaxOfflineRenderFrames"/> (≈ 6.76 h at 44.1 kHz; nothing is allocated).</exception>
     public static float[] RenderSequence(Sequence sequence, SequenceRenderOptions? options = null) => RenderSequence(sequence, options, out _);
 
     /// <summary>
@@ -343,8 +356,13 @@ public partial class SynthEngine
         ArgumentNullException.ThrowIfNull(sequence);
         var o = options ?? new SequenceRenderOptions();
         if (o.Lanes != null) CheckLaneSettings(sequence, o.Lanes, nameof(options));
-        var s = new SynthEngine(o.Seed, o.SampleRateHz, o.MaxVoices) { TempoScale = o.TempoScale, ReverbLevel = o.ReverbLevel, Brightness = o.Brightness, AuroraFeaturesOff = o.AuroraFeaturesOff };
+        var s = new SynthEngine(o.Seed, o.SampleRateHz, o.MaxVoices) { TempoScale = o.TempoScale, ReverbLevel = o.ReverbLevel, Brightness = o.Brightness, AuroraFeaturesOff = o.AuroraFeaturesOff, Voicing = o.Voicing };
         s.SetMasterVolume(o.MasterVolume);
+        if (o.InstrumentShapes != null)
+        {
+            foreach (var (instrument, shape) in o.InstrumentShapes) s.SetInstrumentShape(instrument, shape);
+        }
+
         if (o.LayerLevels != null)
         {
             foreach (var (layer, level) in o.LayerLevels) s.SetLayerLevel(layer, level);
@@ -353,6 +371,7 @@ public partial class SynthEngine
         s.PlaySequence(sequence, o.From, lanes: o.Lanes); // the lanes before the chase (TRANSPORT-6)
         var total = o.Length is { } length ? (long)Math.Round(length.TotalSeconds * s._rate) : s._feedTotal;
         ArgumentOutOfRangeException.ThrowIfNegative(total, nameof(options));
+        CheckOfflineLength(total, o.SampleRateHz, nameof(options)); // one float array: SynthEngine.MaxOfflineRenderFrames
         var output = new float[total * 2];
         for (long done = 0; done < total;)
         {
@@ -380,6 +399,7 @@ public partial class SynthEngine
         if (_playId == 0) _playId = _playCounter = 1; // 0 means "not a sequence note"
         _segs[0] = new TempoSegment { Source = from, Frame = origin, Frac = 0, Mult = _tempoScale };
         _segCount = 1;
+        ClockPlaying(_frame, _segs[0]); // the audible clock: from the render cursor (a delayed start counts up to 0)
         _feedOrigin = origin;
         _feedNextChunk = 0;
         _nextNote = FirstNoteAtOrAfter(seq, from);
@@ -410,6 +430,7 @@ public partial class SynthEngine
         {
             _seqState = SequenceState.Finished;
             _seqScore = null;
+            ClockHeld(SequenceState.Finished, seq.Duration.TotalSeconds, _feedOrigin + _feedTotal); // from its last frame, not this block's
             return;
         }
 
@@ -447,6 +468,7 @@ public partial class SynthEngine
         var instrument = lane.Percussion ? n.Instrument : _laneInstrument[n.Lane] ?? n.Instrument;
         var mult = _segs[SegmentOfSource(n.StartSeconds)].Mult;
         _noteShape = n.Shape;
+        _laneShapeNow = _laneShape[n.Lane]; // the listener's override for the lane (SynthEngine.Envelopes.cs), over the note's shape
         _tagPlayback = _playId;
         _tagLane = n.Lane;
         _tagGain = n.Gain;
@@ -457,6 +479,7 @@ public partial class SynthEngine
         finally
         {
             _noteShape = null;
+            ClearShapes();
             _tagPlayback = 0;
             _tagGain = 1f;
         }
@@ -534,6 +557,8 @@ public partial class SynthEngine
                 v.HoldRemaining = (int)(elapsed + Math.Max(1, (long)Math.Round(remaining * ratio)));
             }
 
+            // The audible clock: the new segment plays from the first frame SegmentOfFrame gives it (its fraction rounds up).
+            ClockPlaying(_segs[1].Frame + (_segs[1].Frac > 0 ? 1 : 0), _segs[1]);
             Array.Copy(_segs, 1, _segs, 0, _segCount - 1);
             _segCount--;
         }
@@ -546,7 +571,12 @@ public partial class SynthEngine
     /// </summary>
     private void SequenceTempoChanged()
     {
-        if (_seqState != SequenceState.Playing) return;
+        if (_seqState != SequenceState.Playing)
+        {
+            ClockHeldMultiplier(); // the audible clock reports the multiplier now in force while held
+            return;
+        }
+
         var seq = _seq!;
         var mult = (double)_tempoScale;
         var horizonRel = _feedNextChunk == 0 ? 0 : Math.Min(_feedNextChunk, _feedTotal) + SketchLookaheadFrames;
@@ -560,7 +590,9 @@ public partial class SynthEngine
         ref var last = ref _segs[_segCount - 1];
         if (beat <= last.Source || _segCount == MaxTempoSegments)
         {
+            var playingSegment = _segCount == 1;
             last.Mult = mult;
+            if (playingSegment) ClockPlaying(_frame, _segs[0]); // changed in place before anything played: the clock follows
             if (_segCount > 1 && _segs[_segCount - 2].Mult == mult) _segCount--;
             if (_segCount == 1 && _feedNextChunk == 0) RechaseAtNewTempo(); // TRANSPORT-5: nothing fed yet, so the change applies from the start
         }
@@ -692,12 +724,27 @@ public partial class SynthEngine
         }
     }
 
-    /// <summary>Records a source control in its lane's state (level clamped to 0 … <see cref="Scores.Sequence.MaxNoteGain"/>, bend to ±<see cref="MaxBendSemitones"/>).</summary>
+    /// <summary>
+    /// Records a source control in its lane's state (level clamped to 0 … <see cref="Scores.Sequence.MaxNoteGain"/>, bend to
+    /// ±<see cref="MaxBendSemitones"/>), counting a value the clamp changed (<see cref="ControlsClamped"/>).
+    /// </summary>
     private void SetControlState(in SequenceControl c)
     {
-        if (c.Kind == SequenceControlKind.Level) _laneCtl[c.Lane] = Math.Clamp(c.Value, 0f, Scores.Sequence.MaxNoteGain);
-        else _laneBend[c.Lane] = Math.Clamp(c.Value, -MaxBendSemitones, MaxBendSemitones);
+        var clamped = c.Kind == SequenceControlKind.Level ? Math.Clamp(c.Value, 0f, Scores.Sequence.MaxNoteGain) : Math.Clamp(c.Value, -MaxBendSemitones, MaxBendSemitones);
+        if (clamped != c.Value) _controlsClamped++;
+        if (c.Kind == SequenceControlKind.Level) _laneCtl[c.Lane] = clamped;
+        else _laneBend[c.Lane] = clamped;
     }
+
+    private long _controlsClamped;
+
+    /// <summary>
+    /// Source controls applied with a value outside what the transport plays (a Level above
+    /// <see cref="Scores.Sequence.MaxNoteGain"/> or below 0, a bend beyond ±48 semitones), held at the limit, since the
+    /// engine was made: a limit made observable (docs/timing-and-limits.md). A control applied again by a seek or resume
+    /// counts again.
+    /// </summary>
+    public long ControlsClamped => _controlsClamped;
 
     /// <summary>
     /// The loudness voice stealing compares (StartVoice takes the quietest): a sounding voice of the playing sequence

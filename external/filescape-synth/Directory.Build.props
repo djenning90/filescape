@@ -1,35 +1,14 @@
 <Project>
-  <!-- FileScape Synth's own build settings. MSBuild stops at the first Directory.Build.props it finds walking up, so
-       this file also decouples the synth from any host that vendors it (FileScape's external/ snapshot): the host's
-       root settings never apply here silently.
-       What a change must preserve: the analyser and warning settings the code was written under (they match
-       FileScape's at the extraction, 2026-11-29), and the separate Windows output folders, because Windows and WSL
-       builds share one source tree. -->
-  <PropertyGroup>
-    <!-- The library's version (semantic versioning; 0.x: a minor version may break the API). Raise it with every release a host
-         pins, and record the change in CHANGELOG.md. 0.5.0 is unreleased (not tagged). -->
-    <Version>0.5.0</Version>
-    <Authors>David Jennings</Authors>
-    <Copyright>Copyright (c) 2026 David Jennings</Copyright>
-    <Product>FileScape Synth</Product>
-  </PropertyGroup>
-  <!-- Windows and WSL builds share this source tree. Separate output folders stop their restore/build state
-       (absolute paths differ: /home/... vs \\wsl.localhost\...) from clobbering each other. -->
-  <PropertyGroup Condition="'$(OS)' == 'Windows_NT'">
-    <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)\obj.win\</BaseIntermediateOutputPath>
-    <BaseOutputPath>$(MSBuildProjectDirectory)\bin.win\</BaseOutputPath>
-  </PropertyGroup>
-  <PropertyGroup>
-    <!-- Each host must ignore the other host's generated sources. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**;obj.win/**;bin.win/**</DefaultItemExcludes>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>latest</LangVersion>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <AnalysisLevel>latest-recommended</AnalysisLevel>
-    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
-    <Deterministic>true</Deterministic>
-    <!-- The same suppressions as FileScape's at the extraction: CA1515/CA1711 etc. conflict with public-by-default types. -->
-    <NoWarn>$(NoWarn);CA1515;CA1711;CA1716;CA1720;CA1724;CA1805;CA1062;CA1303;CA1305;CA1307;CA1309;CA1310;CA1819;CA1822;CA1848;CA2201;CA1031;CA1002;CA1051;CA1034;CA1815;CA1814;CA5394;CA1859;CA1861;CA1032;CA1064;CA1806;CA1854;CA1311;CA1304;CA2000;CA1508</NoWarn>
-  </PropertyGroup>
+  <!-- The repository's build settings: the engine's, imported from the engine folder (synth 0.6, PORT). The engine
+       (src/FileScape.Synth) carries its own Directory.Build.props so the folder can be copied out and built anywhere;
+       that file is the single source of truth for the version, the metadata and the compiler and analyser settings.
+       Every other project here (the import module, the command line, the tests, the examples, the player, the Godot
+       adapter, the optional bank) finds this file first and so gets exactly the engine's settings, defined once.
+       The engine itself never reads this file: MSBuild stops at the engine folder's own props.
+       Hosts that vendor the repository (FileScape's external/filescape-synth snapshot copies this file, the engine folder
+       and the bank) keep the same arrangement: the bank under the snapshot root reaches the engine's settings through
+       this import.
+       What a change must preserve: the import (tests read the version from the engine folder's file); repository-only
+       additions go below it and must not be needed by the engine. -->
+  <Import Project="$(MSBuildThisFileDirectory)src/FileScape.Synth/Directory.Build.props" />
 </Project>

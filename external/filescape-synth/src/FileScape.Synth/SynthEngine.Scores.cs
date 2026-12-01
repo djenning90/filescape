@@ -34,6 +34,19 @@ public partial class SynthEngine
     private const int PendingHeadroom = 128;
 
     /// <summary>
+    /// How much earlier than its written end a held note is let go, seconds (20 ms): the gap that lets a repeated note
+    /// re-articulate (the same rationale as the generated themes' legato gap). The hold rule of every written, sequence
+    /// and auditioned note: hold = max(<see cref="MinimumHoldSeconds"/>, length − this). Named in 0.6 (ART-7), unchanged.
+    /// </summary>
+    private const float ArticulationGapSeconds = 0.02f;
+
+    /// <summary>
+    /// The shortest time any held note is held before its release, seconds (40 ms): a note written shorter (a 0-length hit,
+    /// a 32nd at a fast tempo) still sounds this long, so it is heard. Named in 0.6 (ART-7), unchanged.
+    /// </summary>
+    private const float MinimumHoldSeconds = 0.04f;
+
+    /// <summary>
     /// Plays <paramref name="score"/> from its start, <paramref name="delay"/> after the render cursor (0: from the next
     /// rendered frame), through the sequence transport (<see cref="PlaySequence"/> of <see cref="Scores.Sequence.FromScore"/>:
     /// one lane per part, the score's own tempo map as the beat grid for tempo changes and the source tempo reported, or a
@@ -67,11 +80,29 @@ public partial class SynthEngine
     public TimeSpan ScorePosition => Score == null ? TimeSpan.Zero : SequencePosition;
 
     /// <summary>
+    /// The longest offline render (<see cref="RenderScore(SketchScore, int, int)"/>, <see cref="RenderSequence(Sequence, SequenceRenderOptions?)"/>),
+    /// frames: the whole render is one interleaved float array, and an array holds at most <see cref="Array.MaxLength"/>
+    /// elements (≈ 1.07 billion frames: ≈ 6.76 h at 44.1 kHz, ≈ 8 GB of memory). Longer music is refused with an
+    /// <see cref="ArgumentException"/> before anything is allocated; render it in parts with a live engine
+    /// (<see cref="PlaySequence"/>, <see cref="Render(Span{float})"/> into a buffer of your own), which has no length limit.
+    /// </summary>
+    public static long MaxOfflineRenderFrames => Array.MaxLength / 2;
+
+    /// <summary>Refuses an offline render longer than <see cref="MaxOfflineRenderFrames"/>, saying the limit.</summary>
+    private static void CheckOfflineLength(long frames, int sampleRateHz, string paramName)
+    {
+        if (frames <= MaxOfflineRenderFrames) return;
+        throw new ArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{frames} frames is longer than one offline render holds ({MaxOfflineRenderFrames} frames, {MaxOfflineRenderFrames / (double)sampleRateHz / 3600:0.##} h at {sampleRateHz} Hz): render it in parts on a live engine"), paramName);
+    }
+
+    /// <summary>
     /// Renders <paramref name="score"/> as interleaved stereo at <paramref name="sampleRateHz"/>: every note on its frame,
     /// on the engine's instruments, through the mix chain. Deterministic for a score and seed. Each sample |x| &lt; 1 (the
     /// engine's output contract). Not for the audio thread (it allocates the whole buffer); to play a score live, or with
     /// the mixer controls, make a <see cref="SynthEngine"/> and call <see cref="PlayScore"/>.
     /// </summary>
+    /// <exception cref="ArgumentException">The score is longer than <see cref="MaxOfflineRenderFrames"/> (≈ 6.76 h at 44.1 kHz).</exception>
     public static float[] RenderScore(SketchScore score, int sampleRateHz = DefaultSampleRateHz, int seed = 72) => RenderScore(score, AuroraFeatures.None, sampleRateHz, seed);
 
     /// <summary>
@@ -79,13 +110,22 @@ public partial class SynthEngine
     /// off on every aurora note (PLANET-173, AD-95: the demonstration of what each feature contributes); every other
     /// instrument sounds as usual.
     /// </summary>
-    public static float[] RenderScore(SketchScore score, AuroraFeatures auroraOff, int sampleRateHz = DefaultSampleRateHz, int seed = 72)
+    public static float[] RenderScore(SketchScore score, AuroraFeatures auroraOff, int sampleRateHz = DefaultSampleRateHz, int seed = 72) =>
+        RenderScore(score, DefaultVoicing, auroraOff, sampleRateHz, seed);
+
+    /// <summary>
+    /// <see cref="RenderScore(SketchScore, AuroraFeatures, int, int)"/> with the instruments voiced as
+    /// <paramref name="voicing"/> (<see cref="Voicing"/>): <see cref="InstrumentVoicing.Classic"/> renders a score as up to
+    /// synth 0.5, for comparison; the other overloads use <see cref="DefaultVoicing"/>.
+    /// </summary>
+    public static float[] RenderScore(SketchScore score, InstrumentVoicing voicing, AuroraFeatures auroraOff = AuroraFeatures.None, int sampleRateHz = DefaultSampleRateHz, int seed = 72)
     {
         ArgumentNullException.ThrowIfNull(score);
         // An engine with only the effects bus: what the one-class synth's score synth (both decks stopped) played, sample
         // for sample (its other buses were silent and skipped; the golden file renders every sketch through here).
-        var s = new SynthEngine(seed, sampleRateHz) { _auroraOff = auroraOff };
+        var s = new SynthEngine(seed, sampleRateHz) { _auroraOff = auroraOff, Voicing = voicing };
         var total = (long)Math.Ceiling(score.Duration.TotalSeconds * sampleRateHz);
+        CheckOfflineLength(total, sampleRateHz, nameof(score));
         var output = new float[total * 2];
         s.PlayScore(score);
         // Whole 1024-frame chunks, so every chunk is fed at the first block of its chunk (FeedScore).
@@ -118,6 +158,7 @@ public partial class SynthEngine
         finally
         {
             _noteShape = null;
+            ClearShapes();
         }
     }
 
@@ -139,9 +180,21 @@ public partial class SynthEngine
     {
         var layer = layered ? LayerOf(part) : null;
         var hz = MidiHz(midiNote + transposeSemitones);
-        // A held note ends 20 ms before its written end, so repeated notes re-articulate (rationale as the theme's legato gap).
-        var hold = MathF.Max(0.04f, lengthSeconds - 0.02f);
+        // A held note ends ArticulationGapSeconds before its written end, so repeated notes re-articulate; never shorter than MinimumHoldSeconds.
+        var hold = MathF.Max(MinimumHoldSeconds, lengthSeconds - ArticulationGapSeconds);
         var v = velocity;
+        // The instrument's override (SetInstrumentShape; null: none), resolved with the note's shape and the lane's in Shaped.
+        _instrumentShapeNow = (uint)instrument < (uint)_instrumentShapes.Length ? _instrumentShapes[(int)instrument] : null;
+        _shaping = _noteShape != null || _instrumentShapeNow != null || _laneShapeNow != null;
+        // Synth 0.6: the instruments added in 0.6, and the older ones the expressive voicing changes, are voiced in
+        // SynthEngine.ExpressiveVoicing.cs (at Classic an older instrument never goes there: its samples are unchanged).
+        if ((instrument >= FirstLibraryInstrument || _voicing != InstrumentVoicing.Classic) && PlayArticulatedVoices(instrument, midiNote, v, pan, lengthSeconds, at, g, layer, hz))
+        {
+            _instrumentShapeNow = null; // as at the end of this method
+            _shaping = false;
+            return;
+        }
+
         switch (instrument)
         {
             case SketchInstrument.Bell: Lead1(Lead.Bell, 0.075f); break;
@@ -154,14 +207,14 @@ public partial class SynthEngine
             case SketchInstrument.Cello: Lead1(Lead.Cello, 0.06f); break;
             case SketchInstrument.Flute:
                 Lead1(Lead.Flute, 0.075f);
-                Q(NoteSpec.Noise(hz * 2f, hz * 1.5f, 0.05f, q: 2f) with { Attack = 0.01f, Decay = 0.08f, Gain = 0.075f * v * 0.25f, Pan = pan, Send = 0.4f, Group = g });
+                Q(NoteSpec.Noise(hz * 2f, hz * 1.5f, 0.05f, q: 2f) with { Attack = 0.01f, Decay = 0.08f, Gain = 0.075f * v * 0.25f, Pan = pan, Send = 0.4f, Group = g, Transient = true }); // the breath
                 break;
             case SketchInstrument.SuperSaw:
             {
                 var spec = LeadSpec(Lead.SuperSaw, hz, hold) with { Gain = 0.045f * v, Group = g };
                 Q(spec with { Pan = pan - 0.45f });
                 Q(spec with { FreqHz = hz * 1.003f, DetuneCents = 9f, Pan = pan + 0.45f });
-                Q(NoteSpec.Bell(hz * 2f, ratio: 2f, index: 1f, indexDecay: 0.12f) with { Attack = 0.002f, Decay = 0.25f, Gain = 0.075f * v * 0.3f, Pan = pan, Send = 0.3f, Group = g });
+                Q(NoteSpec.Bell(hz * 2f, ratio: 2f, index: 1f, indexDecay: 0.12f) with { Attack = 0.002f, Decay = 0.25f, Gain = 0.075f * v * 0.3f, Pan = pan, Send = 0.3f, Group = g, Transient = true }); // the attack bell
                 break;
             }
 
@@ -212,10 +265,13 @@ public partial class SynthEngine
             case SketchInstrument.Timpani:
                 Q(NoteSpec.Tone(Wave.Sine, hz * 1.01f) with { GlideToHz = hz, Glide = 0.08f, Attack = 0.002f, Decay = 1.1f, Gain = 0.12f * v, Pan = 0.05f, Send = 0.35f, Group = g });
                 Q(NoteSpec.Tone(Wave.Triangle, hz * 1.5f) with { Attack = 0.002f, Decay = 0.35f, Gain = 0.03f * v, ToneHz = 900, Send = 0.35f, Group = g });
-                Q(NoteSpec.Noise(500, 300, 0.05f, q: 0.8f, lowpass: true) with { Attack = 0.001f, Decay = 0.06f, Gain = 0.05f * v, Send = 0.3f, Group = g });
+                Q(NoteSpec.Noise(500, 300, 0.05f, q: 0.8f, lowpass: true) with { Attack = 0.001f, Decay = 0.06f, Gain = 0.05f * v, Send = 0.3f, Group = g, Transient = true }); // the mallet
                 break;
             default: PlayGeneralVoices(instrument, midiNote, v, pan, at, g, layer, hz, hold); break; // the instruments added for general music (SynthEngine.GeneralInstruments.cs)
         }
+
+        _instrumentShapeNow = null; // the callers clear these too, should a voice throw (a generator's bad bus)
+        _shaping = false;
 
         // Every voice of the note: on its part's layer when layered (at a level of 1 the note passes untouched), else untagged.
         void Q(NoteSpec spec)
@@ -233,22 +289,35 @@ public partial class SynthEngine
     }
 
     /// <summary>
-    /// <paramref name="voice"/> with a written note's <paramref name="shape"/> applied (review SA-3): the attack and release
-    /// replaced, the filter cutoffs (tone, sweep, noise band) and the FM depth scaled by the brightness, the reverb send
-    /// replaced; a value left null leaves the voice's own.
+    /// <paramref name="voice"/> with the shapes of the note being voiced applied (review SA-3; synth 0.6, ART-4), value by
+    /// value: the lane's override (<see cref="SetLaneShape"/>) over the note's own <see cref="NoteShape"/> over the
+    /// instrument's override (<see cref="SetInstrumentShape"/>) over the voice as the instrument made it. The attack and
+    /// release replaced on every voice; the filter cutoffs (tone, sweep, noise band) and the FM depth scaled by the
+    /// brightness; the reverb send replaced; the decay replaced on body voices only (not a <see cref="NoteSpec.Transient"/>
+    /// layer); the sustain replaced on held body voices only (a voice with no hold ends by itself and must keep doing so).
+    /// <para>What a change must preserve: with only a note shape (the 0.5 case) the attack, release, send and brightness
+    /// arithmetic is exactly 0.5's (the same conversions, the same products), so shaped scores keep their samples; nothing
+    /// allocates (it runs on the audio thread while a sequence is fed).</para>
     /// </summary>
-    private static NoteSpec Shaped(NoteSpec voice, NoteShape shape)
+    private NoteSpec Shaped(NoteSpec voice)
     {
-        if (shape.Attack is { } attack) voice = voice with { Attack = attack.ToSecondsF() };
-        if (shape.Release is { } release) voice = voice with { Release = release.ToSecondsF() };
-        if (shape.ReverbSend is { } send) voice = voice with { Send = send };
-        if (shape.Brightness is { } b && b != 1f)
+        NoteShape? lane = _laneShapeNow, note = _noteShape, instrument = _instrumentShapeNow;
+        if ((lane?.Attack ?? note?.Attack ?? instrument?.Attack) is { } attack) voice = voice with { Attack = attack.ToSecondsF() };
+        if ((lane?.Release ?? note?.Release ?? instrument?.Release) is { } release) voice = voice with { Release = release.ToSecondsF() };
+        if ((lane?.ReverbSend ?? note?.ReverbSend ?? instrument?.ReverbSend) is { } send) voice = voice with { Send = send };
+        if ((lane?.Brightness ?? note?.Brightness ?? instrument?.Brightness) is { } b && b != 1f)
         {
             voice = voice with
             {
                 ToneHz = voice.ToneHz * b, ToneToHz = voice.ToneToHz * b, CutoffHz = voice.CutoffHz * b,
                 CutoffToHz = voice.CutoffToHz * b, FmIndex = voice.FmIndex * b,
             };
+        }
+
+        if (!voice.Transient)
+        {
+            if ((lane?.Decay ?? note?.Decay ?? instrument?.Decay) is { } decay) voice = voice with { Decay = decay.ToSecondsF() };
+            if (voice.Hold > 0f && (lane?.Sustain ?? note?.Sustain ?? instrument?.Sustain) is { } sustain) voice = voice with { Sustain = sustain };
         }
 
         return voice;

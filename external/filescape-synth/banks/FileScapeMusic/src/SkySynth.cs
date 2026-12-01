@@ -846,17 +846,17 @@ public sealed partial class SkySynth : SynthEngine
         int[] chord = [0, 2, 4];
         for (var i = 0; i < chord.Length; i++)
         {
-            Enqueue(at, NoteSpec.Tone(Wave.Triangle, PitchHz(arriving, chord[i], 0)) with
+            Enqueue(at, ArriveTone(NoteSpec.Tone(Wave.Triangle, PitchHz(arriving, chord[i], 0)) with
             {
                 Attack = 0.012f, Decay = 1.6f, Gain = 0.075f, ToneHz = 1900, Pan = -0.35f + 0.35f * i, Send = 0.4f,
-            });
+            }));
         }
 
         Enqueue(at, NoteSpec.Tone(Wave.Sine, PitchHz(arriving, 0, -1)) with { Attack = 0.012f, Decay = 1.2f, Gain = 0.07f, Send = 0.2f });
-        Enqueue(at + Frames(0.12f), NoteSpec.Bell(PitchHz(arriving, arriving.Scale.Length, 1), ratio: 3.5f, index: 1.4f, indexDecay: 0.3f) with
+        Enqueue(at + Frames(0.12f), Drier(NoteSpec.Bell(PitchHz(arriving, arriving.Scale.Length, 1), ratio: 3.5f, index: 1.4f, indexDecay: 0.3f) with
         {
             Attack = 0.003f, Decay = 1.4f, Gain = 0.05f, Pan = 0.2f, Send = 0.5f,
-        });
+        }, ArriveBellSend));
     }
 
     /// <summary>Selection: a small high bell tick.</summary>
@@ -947,14 +947,14 @@ public sealed partial class SkySynth : SynthEngine
             {
                 var midi = profile.Root + 12 * octave + ScaleNote(profile.Scale, degree + shift);
                 notes.Add(midi);
-                Enqueue(frame, NoteSpec.Bell(MidiHz(midi), ratio: 1.41f, index: 1.4f, indexDecay: 0.5f) with
+                Enqueue(frame, BellTollPartial(NoteSpec.Bell(MidiHz(midi), ratio: 1.41f, index: 1.4f, indexDecay: 0.5f) with
                 {
                     Attack = 0.002f, Decay = decay, Gain = gain * level, Pan = pan, Send = 0.55f, ToneHz = 6000,
-                });
+                }));
             }
 
             // The clang: a short bright burst at the strike.
-            Enqueue(frame, NoteSpec.Noise(2500, 5000, 0.04f, q: 2.5f) with { Attack = 0.0005f, Decay = 0.06f, Gain = 0.05f * level, Pan = pan, Send = 0.3f });
+            Enqueue(frame, BellTollClang(NoteSpec.Noise(2500, 5000, 0.04f, q: 2.5f) with { Attack = 0.0005f, Decay = 0.06f, Gain = 0.05f * level, Pan = pan, Send = 0.3f }));
         }
 
         Strike(at, 0, 1f, -0.1f);

@@ -118,6 +118,61 @@ public enum SketchInstrument
 
     /// <summary>The kit's rim shot (side stick).</summary>
     Rim,
+
+    // Added for synth 0.6 (SynthEngine.OrchestralInstruments.cs, SynthEngine.ElectronicInstruments.cs): an orchestral string
+    // family and an electronic (techno, trance) selection, voiced alike in every InstrumentVoicing. Appended: the ordinals
+    // above are stored and hashed.
+
+    /// <summary>A solo violin: one bowed voice, bright, a quick bow with a little scratch, vibrato that blooms after the onset.</summary>
+    Violin,
+
+    /// <summary>A solo viola: darker and more veiled than the violin, for the alto register.</summary>
+    Viola,
+
+    /// <summary>A solo cello (the older <see cref="Cello"/> is a section): one warm bowed voice with a firmer bow.</summary>
+    SoloCello,
+
+    /// <summary>A double bass: low, a slower bow with an audible rosin attack; for the bass line of the strings.</summary>
+    Contrabass,
+
+    /// <summary>A string section that speaks: several detuned bowed voices, a quick but soft onset, brightness by register and velocity.</summary>
+    StringEnsemble,
+
+    /// <summary>Plucked strings (pizzicato): a short, round pluck that dies away by itself.</summary>
+    Pizzicato,
+
+    /// <summary>A string section playing bowed tremolo: rapid repeated bow strokes on a held note.</summary>
+    TremoloStrings,
+
+    /// <summary>A sub bass: an almost pure low sine with a touch of harmonics, click-free.</summary>
+    SubBass,
+
+    /// <summary>An acid bass: a saw into a squelching resonant filter with a fast envelope; harder notes are accented (brighter, sharper).</summary>
+    AcidBass,
+
+    /// <summary>A reese bass: detuned saws beating slowly against each other over a sine, dark and wide.</summary>
+    ReeseBass,
+
+    /// <summary>A synth pluck: a bright resonant pluck that decays quickly (trance and house arpeggios).</summary>
+    SynthPluck,
+
+    /// <summary>A trance lead: a detuned saw stack through a resonant filter with an octave above it; vibrato after the onset.</summary>
+    TranceLead,
+
+    /// <summary>A saw pad: a wide, warm pad of detuned saws whose filter swells open over the first half second.</summary>
+    SawPad,
+
+    /// <summary>A techno kick: a punchy, tuned sine drop with a click.</summary>
+    TechnoKick,
+
+    /// <summary>A techno clap: several quick bursts of noise and a short tail, as a drum machine's clap.</summary>
+    TechnoClap,
+
+    /// <summary>A techno closed hi-hat: metallic and very short.</summary>
+    TechnoHat,
+
+    /// <summary>A techno open hi-hat: metallic, with a longer sizzle.</summary>
+    TechnoOpenHat,
 }
 
 /// <summary>
@@ -156,14 +211,20 @@ public readonly record struct SketchNote(TimeSpan Start, TimeSpan Length, Sketch
 }
 
 /// <summary>
-/// Per-note expression for a <see cref="SketchNote"/>: each value that is set replaces (or scales) the instrument's own on
-/// every voice of the note; each left null keeps it. A long <see cref="Attack"/> on held string chords is a swell (the
-/// crescendo of an adagio's build); a long <see cref="Release"/> lets a note ring on; <see cref="Brightness"/> darkens or
-/// opens its filters and FM; <see cref="ReverbSend"/> moves it nearer or further away.
+/// Per-note expression for a <see cref="SketchNote"/> or <see cref="SequenceNote"/>, and the shape of an instrument or lane
+/// override (<see cref="SynthEngine.SetInstrumentShape"/>, <see cref="SynthEngine.SetLaneShape"/>): each value that is set
+/// replaces (or scales) the instrument's own; each left null keeps it. A long <see cref="Attack"/> on held string chords is a
+/// swell (the crescendo of an adagio's build); a long <see cref="Release"/> lets a note ring on; <see cref="Decay"/> and
+/// <see cref="Sustain"/> make a note fall to a lower held level or stay at its peak; <see cref="Brightness"/> darkens or
+/// opens its filters and FM; <see cref="ReverbSend"/> moves it nearer or further away. docs/envelopes.md has the curves,
+/// the units and the precedence of the overrides.
 /// <para>Why it exists: velocity and pan were the only expression a host could give a note (review SA-3), and the
-/// instruments' envelopes are fixed (the string pad's attack is 0.35 s).</para>
+/// instruments' envelopes are fixed (the string pad's attack is 0.35 s). Synth 0.6 (ART) adds decay and sustain so a host
+/// or a listener can shape the whole envelope.</para>
 /// <para>What a change must preserve: a null shape, or one with every value null, leaves every sample as it was (the
-/// golden baseline has no shapes); the ranges below are what <see cref="SketchScore"/> accepts.</para>
+/// golden baseline has no shapes); a shape with only the 0.5 values (attack, release, brightness, send) plays exactly as
+/// in 0.5 (decay and sustain left null change nothing); the ranges below are what <see cref="SketchScore"/>,
+/// <see cref="Sequence"/> and the engine's override setters accept (<see cref="Problem"/>).</para>
 /// </summary>
 public sealed record NoteShape
 {
@@ -173,21 +234,40 @@ public sealed record NoteShape
     /// <summary>The brightest <see cref="Brightness"/>: four times the voice's filter cutoffs and FM depth (two octaves up; cutoffs stop just under Nyquist).</summary>
     public const float MaxBrightness = 4f;
 
-    /// <summary>The longest <see cref="Attack"/> or <see cref="Release"/> accepted, seconds: a minute (a swell over many bars).</summary>
+    /// <summary>The longest <see cref="Attack"/>, <see cref="Decay"/> or <see cref="Release"/> accepted, seconds: a minute (a swell over many bars).</summary>
     public const double LongestEnvelopeSeconds = 60;
 
     /// <summary>
-    /// Time from silence to the note's full level (the voices' attack; null: the instrument's own, e.g. 0.35 s for the
-    /// string pad). The attack runs inside the note's written length: an attack longer than the note is let go part-way up
-    /// and never reaches full level (a swell over a whole note: an attack of most of its length).
+    /// Time from silence to the note's full level: a linear rise (the voices' attack; null: the instrument's own, e.g.
+    /// 0.35 s for the string pad). The shortest attack the engine makes is one control period (16 frames, ≈ 0.36 ms at
+    /// 44.1 kHz): 0 sounds as that. The attack runs inside the note's written length: an attack longer than the note is
+    /// let go part-way up and released from the level it reached (no jump), so it never reaches full level (a swell over a
+    /// whole note: an attack of most of its length). Applies to every voice of the note, its transient layers included.
     /// </summary>
     public TimeSpan? Attack { get; init; }
 
     /// <summary>
-    /// Time the note takes to die away after it is let go, to −60 dB (the voices' release; null: the instrument's own).
-    /// Only held instruments are let go: the struck ones (<see cref="SketchInstrument.Harp"/>, <see cref="SketchInstrument.Timpani"/>,
-    /// the kit, <see cref="SketchInstrument.SubBoom"/>) decay on their own envelope whatever their length, so a release
-    /// changes nothing on them.
+    /// How fast the note falls from its peak towards <see cref="Sustain"/>: an exponential approach, given as a T60 (the
+    /// time to close 99.9 % of the gap, 60 dB); the shortest is 2 ms (null: the instrument's own). On a struck instrument
+    /// (one that ends by itself: <see cref="SketchInstrument.Harp"/>, the kit, …) it is how long the note rings. Applies to
+    /// the note's main (body) voices, not to its transient layers (a flute's breath, a piano's hammer, a kick's click).
+    /// </summary>
+    public TimeSpan? Decay { get; init; }
+
+    /// <summary>
+    /// The level the note holds after its decay until it is let go, a fraction of its peak, 0 … 1, linear (null: the
+    /// instrument's own; 0: the note dies away during its decay even while held). Applies only to the body voices of held
+    /// instruments: a struck instrument (one whose voices end by themselves, whatever the note's length) ignores it, so a
+    /// shape can never make a self-ending voice sound forever.
+    /// </summary>
+    public float? Sustain { get; init; }
+
+    /// <summary>
+    /// Time the note takes to die away after it is let go, to −60 dB: an exponential fall from whatever level it has then
+    /// (the voices' release; null: the instrument's own; the shortest is 10 ms). Only held instruments are let go: the
+    /// struck ones (<see cref="SketchInstrument.Harp"/>, <see cref="SketchInstrument.Timpani"/>, the kit,
+    /// <see cref="SketchInstrument.SubBoom"/>) decay on their own envelope whatever their length, so a release changes
+    /// nothing on them.
     /// </summary>
     public TimeSpan? Release { get; init; }
 
@@ -197,13 +277,52 @@ public sealed record NoteShape
     /// <summary>The share of each voice sent into the reverb, 0 (dry) … 1 (null: the instrument's own send).</summary>
     public float? ReverbSend { get; init; }
 
-    /// <summary>Why this shape cannot be played, or null when it can (SketchScore refuses notes with a problem).</summary>
-    internal string? Problem() =>
-        Attack is { } a && !(a >= TimeSpan.Zero && a.TotalSeconds <= LongestEnvelopeSeconds) ? $"has an attack of {a} (0…{LongestEnvelopeSeconds} s)"
-        : Release is { } r && !(r >= TimeSpan.Zero && r.TotalSeconds <= LongestEnvelopeSeconds) ? $"has a release of {r} (0…{LongestEnvelopeSeconds} s)"
+    /// <summary>True when every value is null: the shape changes nothing.</summary>
+    public bool IsEmpty => Attack is null && Decay is null && Sustain is null && Release is null && Brightness is null && ReverbSend is null;
+
+    /// <summary>
+    /// This shape over <paramref name="lower"/>, value by value: each value this shape sets wins, each it leaves null is
+    /// <paramref name="lower"/>'s (null: this shape). The engine resolves its overrides this way (docs/envelopes.md): the
+    /// instrument's override under the note's own shape under the lane's override.
+    /// </summary>
+    public NoteShape Over(NoteShape? lower) => lower is null ? this : new NoteShape
+    {
+        Attack = Attack ?? lower.Attack,
+        Decay = Decay ?? lower.Decay,
+        Sustain = Sustain ?? lower.Sustain,
+        Release = Release ?? lower.Release,
+        Brightness = Brightness ?? lower.Brightness,
+        ReverbSend = ReverbSend ?? lower.ReverbSend,
+    };
+
+    /// <summary>
+    /// The envelope <paramref name="preset"/> (an instrument's, from <see cref="InstrumentCatalog"/>) with this shape's
+    /// attack, decay, sustain and release in place of its own, as the engine applies them to the main voice: on a
+    /// <paramref name="struck"/> instrument the sustain and release stay the preset's (they are ignored there). For a
+    /// player's envelope graph.
+    /// </summary>
+    public EnvelopeInfo AppliedTo(EnvelopeInfo preset, bool struck) => new(
+        Attack ?? preset.Attack,
+        Decay ?? preset.Decay,
+        struck ? preset.Sustain : Sustain ?? preset.Sustain,
+        struck ? preset.Release : Release ?? preset.Release);
+
+    /// <summary>
+    /// Why this shape cannot be played, or null when it can: a time outside 0 … <see cref="LongestEnvelopeSeconds"/>, a
+    /// sustain outside 0 … 1, a brightness outside its range, a send outside 0 … 1 (NaN is outside every range).
+    /// <see cref="SketchScore"/> and <see cref="Sequence"/> refuse notes with a problem; the engine's override setters
+    /// refuse such shapes.
+    /// </summary>
+    public string? Problem() =>
+        Attack is { } a && !InRange(a) ? $"has an attack of {a} (0…{LongestEnvelopeSeconds} s)"
+        : Decay is { } d && !InRange(d) ? $"has a decay of {d} (0…{LongestEnvelopeSeconds} s)"
+        : Sustain is { } s && !(s is >= 0f and <= 1f) ? $"has a sustain of {s} (0–1)"
+        : Release is { } r && !InRange(r) ? $"has a release of {r} (0…{LongestEnvelopeSeconds} s)"
         : Brightness is { } b && !(b is >= MinBrightness and <= MaxBrightness) ? $"has brightness {b} ({MinBrightness}–{MaxBrightness})"
         : ReverbSend is { } send && !(send is >= 0f and <= 1f) ? $"has a reverb send of {send} (0–1)"
         : null;
+
+    private static bool InRange(TimeSpan t) => t >= TimeSpan.Zero && t.TotalSeconds <= LongestEnvelopeSeconds;
 }
 
 /// <summary>A labelled moment in a sketch (a section's start: "launch", "Dorian", …), for the README and the logs.</summary>
@@ -218,8 +337,10 @@ public readonly record struct SketchMarker(TimeSpan At, string Label);
 /// sort, so notes given in any order (an import in track order) play on time, and notes that start together keep the
 /// order they were given in (the order voices are started in, which the golden baseline hashes: SketchWriter's output is
 /// already in this order, so it is unchanged); it refuses notes the synth cannot play as written (a negative start or
-/// length, a velocity outside 0–1, a pan outside −1…+1, a non-finite value, a start after the score's end, a
-/// <see cref="NoteShape"/> outside its ranges).</para>
+/// length, a pitch outside MIDI 0–127 (synth 0.6: refused here, where the note is written, not later by
+/// <see cref="Sequence"/>), a velocity outside 0–1, a pan outside −1…+1, a non-finite value, a start after the score's
+/// end, a <see cref="NoteShape"/> outside its ranges).</para>
+/// <para>A score may carry its meters (<see cref="Meters"/>, synth 0.6): bars for a display; they change no note.</para>
 /// <para>A score may carry the tempo map it was written at (<see cref="Tempo"/>; BRIEF-2, 2026-12-01): SketchWriter
 /// records it, so a transport reports the written tempo and a tempo change lands on the score's own beats. It changes no
 /// note: a score plays the same samples with or without it at the written tempo.</para>
@@ -231,8 +352,8 @@ public sealed class SketchScore
     /// and the length to render, <paramref name="duration"/>.
     /// </summary>
     /// <exception cref="ArgumentException">A note starts before 0 or after <paramref name="duration"/>, has a negative
-    /// length, a velocity outside 0–1 or a pan outside −1…+1 (or a non-finite one), or a shape outside its ranges; or the
-    /// duration is negative.</exception>
+    /// length, a pitch outside MIDI 0–127, a velocity outside 0–1 or a pan outside −1…+1 (or a non-finite one), or a shape
+    /// outside its ranges; or the duration is negative.</exception>
     public SketchScore(string name, IReadOnlyList<SketchNote> notes, IReadOnlyList<SketchMarker> markers, TimeSpan duration)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -246,6 +367,7 @@ public sealed class SketchScore
                 n.Start < TimeSpan.Zero ? "starts before 0"
                 : n.Start > duration ? $"starts after the score's end ({duration})"
                 : n.Length < TimeSpan.Zero ? "has a negative length"
+                : n.MidiNote is < 0 or > 127 ? $"has pitch {n.MidiNote} (MIDI 0–127)"
                 : !(n.Velocity is >= 0f and <= 1f) ? $"has velocity {n.Velocity} (0–1)"
                 : !(n.Pan is >= -1f and <= 1f) ? $"has pan {n.Pan} (−1…+1)"
                 : n.Shape?.Problem();
@@ -296,6 +418,27 @@ public sealed class SketchScore
     }
 
     private readonly IReadOnlyList<TempoPoint>? _tempo;
+
+    /// <summary>
+    /// The time signatures the score was written in (quarter-note beats of <see cref="Tempo"/>; <see cref="SketchWriter"/>
+    /// records them when <see cref="SketchWriter.TimeSignature"/> is called), or null when the score gives none (4/4 is then
+    /// assumed: <see cref="Sequence.MeterIsDefault"/>). Optional and set once; it changes no note (synth 0.6).
+    /// </summary>
+    /// <exception cref="ArgumentException">A meter starts before beat 0, has a numerator or denominator below 1, or does
+    /// not come after the one before.</exception>
+    public IReadOnlyList<MeterPoint>? Meters
+    {
+        get => _meters;
+        init
+        {
+            if (value == null) return;
+            var meters = value.ToArray();
+            if (MeterMap.Problem(meters) is { } problem) throw new ArgumentException($"{Name}: the meters {problem}", nameof(Meters));
+            _meters = Array.AsReadOnly(meters);
+        }
+    }
+
+    private readonly IReadOnlyList<MeterPoint>? _meters;
 }
 
 /// <summary>
@@ -306,13 +449,21 @@ public sealed class SketchScore
 /// <para>The writer records its tempo map (BRIEF-2) and <see cref="Build"/> gives it to the score
 /// (<see cref="SketchScore.Tempo"/>): a point where the tempo is set to a new value (at the cursor; set twice at one cursor,
 /// the last wins), and after a gap (<see cref="AdvanceSeconds"/>) a point on the next section's downbeat, the beat count
-/// rounded up to a whole beat, so the beat grid follows the music. Beats are quarter notes, four to a bar. A writer whose
-/// cursor moved back, or whose tempo was not a positive number, gives no map (the score then plays on the 120 BPM grid).</para>
-/// <para>What a change must preserve: the notes' times (the golden file hashes every sketch); the map only describes them.</para>
+/// rounded up to a whole beat, so the beat grid follows the music. Beats are quarter notes. A writer whose cursor moved
+/// back gives no map (the score then plays on the 120 BPM grid).</para>
+/// <para>Meter (synth 0.6): 4/4 unless <see cref="TimeSignature"/> says otherwise. A time signature sets the bar
+/// <see cref="AdvanceBars"/> moves by (3/4: 12 sixteenths; 6/8: 12; 7/8: 14) from the cursor on, and is recorded as the
+/// score's <see cref="SketchScore.Meters"/> (after a gap, <see cref="AdvanceSeconds"/>, it is recorded again at the next
+/// section's downbeat, so the bars restart there). A writer that never calls it gives no meters (4/4 assumed).</para>
+/// <para>Timing resolution: the sixteenth is a convenience unit, not a grid. Starts and lengths are doubles, so a 32nd is
+/// 0.5, an eighth-note triplet 2/3 (<see cref="NoteValue"/> names them) and any off-grid value works; times are kept to
+/// 100 ns and every note starts on its own frame (docs/timing-and-limits.md).</para>
+/// <para>What a change must preserve: the notes' times (the golden file hashes every sketch); the map only describes them;
+/// in 4/4 (no time signature) <see cref="AdvanceBars"/> moves exactly as it always did.</para>
 /// </summary>
 public sealed class SketchWriter
 {
-    /// <summary>Sixteenths in a 4/4 bar.</summary>
+    /// <summary>Sixteenths in a 4/4 bar (the default meter's; <see cref="TimeSignature"/> changes the bar <see cref="AdvanceBars"/> moves by).</summary>
     public const int BarSixteenths = 16;
 
     private readonly List<SketchNote> _notes = [];
@@ -321,9 +472,16 @@ public sealed class SketchWriter
     private double _cursorSeconds;
     private double _cursorBeats;
     private double _beatsPerMinute;
+    private readonly List<MeterPoint> _meters = [];
 
     /// <summary>Quarter-note beats in a 4/4 bar (the beat a tempo map counts).</summary>
     private const double BarBeats = BarSixteenths / 4.0;
+
+    /// <summary>Sixteenths in a bar of the meter in force (16 until <see cref="TimeSignature"/>: 4/4).</summary>
+    private double _barSixteenths = BarSixteenths;
+
+    /// <summary>Quarter-note beats in a bar of the meter in force (4 until <see cref="TimeSignature"/>).</summary>
+    private double _barBeats = BarBeats;
 
     /// <summary>How close to a whole beat a gap's end counts as on it, beats (rounding of the seconds it was given in).</summary>
     private const double WholeBeatTolerance = 1e-9;
@@ -336,12 +494,19 @@ public sealed class SketchWriter
         TonicMidi = tonicMidi;
     }
 
-    /// <summary>Quarter notes per minute from the cursor on (a new value is a point of the score's tempo map, at the cursor).</summary>
+    /// <summary>
+    /// Quarter notes per minute from the cursor on (a new value is a point of the score's tempo map, at the cursor). Any
+    /// positive finite tempo: the engine has no tempo limit (tested from 20 to 400 BPM, docs/timing-and-limits.md); at
+    /// extreme tempos a sixteenth may last less than a frame, or minutes.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The tempo is 0, negative or not finite (synth 0.6: refused here rather
+    /// than giving infinite times and a score without a tempo map).</exception>
     public double BeatsPerMinute
     {
         get => _beatsPerMinute;
         set
         {
+            if (!(value > 0) || !double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), value, "a tempo is a positive finite number of quarter notes per minute");
             _beatsPerMinute = value;
             if (_tempo.Count > 0 && _tempo[^1].Seconds == _cursorSeconds) _tempo[^1] = _tempo[^1] with { BeatsPerMinute = value };
             else if (_tempo.Count == 0 || _tempo[^1].BeatsPerMinute != value) _tempo.Add(new TempoPoint(_cursorSeconds, _cursorBeats, value));
@@ -385,11 +550,29 @@ public sealed class SketchWriter
     /// <summary>Labels the moment <paramref name="startSixteenths"/> after the cursor.</summary>
     public void Mark(string label, double startSixteenths = 0) => _markers.Add(new SketchMarker(Durations.FromSeconds(_cursorSeconds + startSixteenths * SixteenthSeconds), label));
 
-    /// <summary>Moves the cursor on by <paramref name="bars"/> bars at the current tempo.</summary>
+    /// <summary>Moves the cursor on by <paramref name="bars"/> bars of the meter in force (4/4 unless <see cref="TimeSignature"/>) at the current tempo.</summary>
     public void AdvanceBars(double bars)
     {
-        _cursorSeconds += bars * BarSixteenths * SixteenthSeconds;
-        _cursorBeats += bars * BarBeats;
+        _cursorSeconds += bars * _barSixteenths * SixteenthSeconds;
+        _cursorBeats += bars * _barBeats;
+    }
+
+    /// <summary>
+    /// The meter from the cursor on: <paramref name="numerator"/> beats of a 1/<paramref name="denominator"/> note to the
+    /// bar (3, 4: 3/4; 6, 8: 6/8). <see cref="AdvanceBars"/> then moves by its bar, and the score records it
+    /// (<see cref="SketchScore.Meters"/>, at the cursor's beat; set twice at one cursor, the last wins). Notes are still
+    /// placed in sixteenths from the cursor.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The numerator or denominator is below 1.</exception>
+    public void TimeSignature(int numerator, int denominator)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(numerator, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(denominator, 1);
+        _barSixteenths = numerator * 16.0 / denominator;
+        _barBeats = numerator * 4.0 / denominator;
+        var meter = new MeterPoint(_cursorBeats, numerator, denominator);
+        if (_meters.Count > 0 && _meters[^1].Beat == _cursorBeats) _meters[^1] = meter;
+        else if (_meters.Count == 0 || (_meters[^1].Numerator, _meters[^1].Denominator) != (numerator, denominator)) _meters.Add(meter);
     }
 
     /// <summary>
@@ -402,6 +585,8 @@ public sealed class SketchWriter
         var beats = _cursorBeats + seconds * _beatsPerMinute / 60.0;
         _cursorBeats = Math.Ceiling(beats - WholeBeatTolerance);
         if (_cursorBeats - beats > WholeBeatTolerance && seconds > 0) _tempo.Add(new TempoPoint(_cursorSeconds, _cursorBeats, _beatsPerMinute));
+        // A written meter's bars restart at the next section's downbeat (only when TimeSignature was called).
+        if (_meters.Count > 0 && _cursorBeats > _meters[^1].Beat) _meters.Add(_meters[^1] with { Beat = _cursorBeats });
     }
 
     /// <summary>The score so far; it lasts until the cursor plus <paramref name="ringSeconds"/>, or the last note's end plus that ring if later.</summary>
@@ -413,6 +598,7 @@ public sealed class SketchWriter
         // A cursor moved back (a negative advance) leaves a map that does not move forward: the score then gives none.
         var forward = _tempo.Skip(1).Select((p, i) => p.Seconds > _tempo[i].Seconds && p.Beat > _tempo[i].Beat).All(x => x)
             && _tempo.All(p => p.BeatsPerMinute > 0 && double.IsFinite(p.BeatsPerMinute));
-        return new SketchScore(name, notes, _markers.ToArray(), duration) { Tempo = forward ? _tempo.ToArray() : null };
+        var meters = _meters.Count > 0 && _meters.Skip(1).Select((m, i) => m.Beat > _meters[i].Beat).All(x => x) ? _meters.ToArray() : null;
+        return new SketchScore(name, notes, _markers.ToArray(), duration) { Tempo = forward ? _tempo.ToArray() : null, Meters = meters };
     }
 }

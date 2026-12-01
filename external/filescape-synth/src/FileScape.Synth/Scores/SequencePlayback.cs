@@ -38,7 +38,8 @@ public readonly record struct SequenceTempoInfo(double SourceBeatsPerMinute, flo
 
 /// <summary>
 /// A lane's live state on the engine playing it (<see cref="SynthEngine.LaneState"/>): the player's controls (mute, solo,
-/// level, instrument override), whether it is heard, and the source's own level and pitch bend at the render cursor.
+/// level, instrument override, envelope override), whether it is heard, and the source's own level and pitch bend at the
+/// render cursor.
 /// </summary>
 /// <param name="Muted">Muted by the player.</param>
 /// <param name="Solo">Soloed by the player (while any lane is soloed, only soloed lanes are heard).</param>
@@ -47,13 +48,17 @@ public readonly record struct SequenceTempoInfo(double SourceBeatsPerMinute, flo
 /// <param name="Audible">Heard now: not muted, not left out by a solo, and the level above 0.</param>
 /// <param name="ControlLevel">The lane's level from the source: its latest <see cref="SequenceControlKind.Level"/> (1 before any), which every note of the lane is multiplied by.</param>
 /// <param name="BendSemitones">The source's latest pitch bend on the lane, semitones (0 before any).</param>
-public readonly record struct SequenceLaneState(bool Muted, bool Solo, float Level, SketchInstrument? Instrument, bool Audible, float ControlLevel, float BendSemitones);
+public readonly record struct SequenceLaneState(bool Muted, bool Solo, float Level, SketchInstrument? Instrument, bool Audible, float ControlLevel, float BendSemitones)
+{
+    /// <summary>The player's envelope override for the lane (<see cref="SynthEngine.SetLaneShape"/>; synth 0.6), or null.</summary>
+    public NoteShape? Shape { get; init; }
+}
 
 /// <summary>
 /// The player's settings for one lane, from the start of a playback (<see cref="SynthEngine.PlaySequence"/>'s lanes) or of
 /// an offline render (<see cref="SequenceRenderOptions.Lanes"/>): the same controls as <see cref="SynthEngine.SetLaneMuted"/>,
-/// <see cref="SynthEngine.SetLaneSolo"/>, <see cref="SynthEngine.SetLaneLevel"/> and
-/// <see cref="SynthEngine.SetLaneInstrument"/>, set before any note is queued, so an export can be the performance a
+/// <see cref="SynthEngine.SetLaneSolo"/>, <see cref="SynthEngine.SetLaneLevel"/>,
+/// <see cref="SynthEngine.SetLaneInstrument"/> and <see cref="SynthEngine.SetLaneShape"/>, set before any note is queued, so an export can be the performance a
 /// listener chose (the notes held across its start included).
 /// </summary>
 public sealed record SequenceLaneSettings
@@ -69,13 +74,20 @@ public sealed record SequenceLaneSettings
 
     /// <summary>An instrument override (not for a percussion lane), or null.</summary>
     public SketchInstrument? Instrument { get; init; }
+
+    /// <summary>
+    /// An envelope override for the lane's notes (<see cref="SynthEngine.SetLaneShape"/>; synth 0.6): over each note's own
+    /// shape and the instrument's override, value by value (docs/envelopes.md). Null: none. Refused when outside its ranges.
+    /// </summary>
+    public NoteShape? Shape { get; init; }
 }
 
 /// <summary>
 /// What <see cref="SynthEngine.RenderSequence"/> renders: the export of a performance. Every value is what a live engine
 /// would be given (in the order documented there), so the export is the live playback's samples.
 /// <para>What a change must preserve: the defaults are an engine's defaults (seed 72, 44.1 kHz, 40 voices, master 0.8,
-/// reverb 1, brightness 1, every layer 1, tempo 1, every aurora feature on), so an export with no options is the music as written.</para>
+/// reverb 1, brightness 1, every layer 1, tempo 1, every aurora feature on, no envelope override, the classic voicing), so an export with no
+/// options is the music as written.</para>
 /// </summary>
 public sealed record SequenceRenderOptions
 {
@@ -114,6 +126,15 @@ public sealed record SequenceRenderOptions
 
     /// <summary>The aurora features switched off (<see cref="SynthEngine.AuroraFeaturesOff"/>); default none (the sound as written).</summary>
     public AuroraFeatures AuroraFeaturesOff { get; init; }
+
+    /// <summary>
+    /// Instrument envelope overrides (<see cref="SynthEngine.SetInstrumentShape"/>; synth 0.6), set before the play, so an
+    /// export has the instruments a listener reshaped. Null or an instrument not named: its preset.
+    /// </summary>
+    public IReadOnlyDictionary<SketchInstrument, NoteShape>? InstrumentShapes { get; init; }
+
+    /// <summary>How the instruments are voiced (<see cref="SynthEngine.Voicing"/>); default <see cref="SynthEngine.DefaultVoicing"/> (Expressive); <see cref="InstrumentVoicing.Classic"/> renders the 0.5 sound.</summary>
+    public InstrumentVoicing Voicing { get; init; } = SynthEngine.DefaultVoicing;
 }
 
 /// <summary>

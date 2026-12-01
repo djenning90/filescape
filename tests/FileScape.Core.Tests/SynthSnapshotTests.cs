@@ -44,7 +44,9 @@ public class SynthSnapshotTests
     {
         var snapshot = SnapshotDir();
         var manifest = Manifest(snapshot);
-        manifest.Should().ContainKeys("LICENSE", "PROVENANCE.md", "src/FileScape.Synth/FileScape.Synth.csproj", "banks/FileScapeMusic/src/FileScape.Synth.FileScapeMusic.csproj", "godot/SynthPlayer.cs");
+        // Synth 0.6: the engine folder carries its own build settings and version (copy-out, PORT-1); the snapshot's root
+        // Directory.Build.props only imports them, so both must be there for the bank and the engine to build.
+        manifest.Should().ContainKeys("LICENSE", "PROVENANCE.md", "Directory.Build.props", "src/FileScape.Synth/Directory.Build.props", "src/FileScape.Synth/FileScape.Synth.csproj", "banks/FileScapeMusic/src/FileScape.Synth.FileScapeMusic.csproj", "godot/SynthPlayer.cs");
         var wrong = new List<string>();
         foreach (var (path, hash) in manifest)
         {

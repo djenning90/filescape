@@ -1,0 +1,11 @@
+<Project>
+  <!-- The engine restores no package (synth 0.6, PORT). The .NET SDK imports the first Directory.Packages.props it finds
+       walking up from a project; without this file, a host above a copied engine that uses central package management
+       could inject a GlobalPackageReference into the engine (shown on 2026-12-01: restore failed on a package the engine
+       never asked for). This file stops that walk and switches central package management off for the engine.
+       What a change must preserve: the engine has no package dependency (ArchitectureTests,
+       The_library_restores_no_package_and_no_project); import nothing above this folder. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

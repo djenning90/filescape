@@ -91,6 +91,7 @@ public partial class SynthEngine
                 {
                     Attack = 0.002f, Decay = decay * PianoPromptDecayShare, Sustain = 0f, Hold = hold, Release = release,
                     Gain = PianoPromptGain * v, ToneHz = MathF.Min(hz * (4f + 10f * v), GeneralMaxToneHz), Pan = pan, Send = 0.3f, Group = g,
+                    Transient = true, // the hammer's sound: a shape's decay and sustain shape the aftersound below
                 });
                 // The aftersound: a nearly pure tone with a little second harmonic (steady FM index), a hair sharp of the first.
                 Q(NoteSpec.Bell(hz * PianoUnisonRatio, ratio: 1f, index: 0.2f + 0.25f * v, indexDecay: 0f) with
@@ -255,14 +256,27 @@ public partial class SynthEngine
     // ---- footprint -----------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// How many voices of the pool one note of <paramref name="instrument"/> starts (the supersaw three, the piano two, a
-    /// bell one…): with <see cref="EstimatedSoundingSeconds"/>, what an importer uses to estimate the voices a piece needs.
+    /// How many voices of the pool one note of <paramref name="instrument"/> starts under <paramref name="voicing"/> (the
+    /// supersaw three, the piano two, a bell one…; the expressive voicing, the default, adds a bow or breath to the violins,
+    /// cello, string pad, clarinet and oboe, and the flute's breath is there in both): with
+    /// <see cref="EstimatedSoundingSeconds"/>, what an importer uses to estimate the voices a piece needs.
     /// </summary>
-    public static int VoicesPerNote(SketchInstrument instrument) => instrument switch
+    public static int VoicesPerNote(SketchInstrument instrument, InstrumentVoicing voicing = DefaultVoicing) =>
+        voicing == InstrumentVoicing.Expressive && instrument is SketchInstrument.Violins or SketchInstrument.Cello or SketchInstrument.StringPad
+            or SketchInstrument.Clarinet or SketchInstrument.Oboe or SketchInstrument.Pluck
+            ? ClassicVoicesPerNote(instrument) + 1
+            : ClassicVoicesPerNote(instrument);
+
+    /// <summary>The voices one note starts at <see cref="InstrumentVoicing.Classic"/> (the 0.6 instruments: in every voicing).</summary>
+    private static int ClassicVoicesPerNote(SketchInstrument instrument) => instrument switch
     {
         SketchInstrument.SuperSaw or SketchInstrument.Timpani or SketchInstrument.BigKick => 3,
         SketchInstrument.Flute or SketchInstrument.Unstable or SketchInstrument.Bass or SketchInstrument.SawBass
-            or SketchInstrument.Kick or SketchInstrument.Snare or SketchInstrument.Piano or SketchInstrument.Rim => 2,
+            or SketchInstrument.Kick or SketchInstrument.Snare or SketchInstrument.Piano or SketchInstrument.Rim
+            or SketchInstrument.Violin or SketchInstrument.Viola or SketchInstrument.SoloCello or SketchInstrument.Contrabass
+            or SketchInstrument.StringEnsemble or SketchInstrument.TremoloStrings or SketchInstrument.ReeseBass
+            or SketchInstrument.TranceLead or SketchInstrument.SawPad or SketchInstrument.TechnoKick
+            or SketchInstrument.TechnoClap or SketchInstrument.TechnoHat or SketchInstrument.TechnoOpenHat => 2, // the 0.6 strings: the voice and its bow
         _ => 1,
     };
 
@@ -308,6 +322,23 @@ public partial class SynthEngine
             SketchInstrument.Piano => midiNote >= PianoFirstUndampedKey ? Free(PianoDecaySeconds(midiNote)) : Damped(PianoDecaySeconds(midiNote), PianoDamperReleaseSeconds),
             SketchInstrument.Organ => Held(OrganReleaseSeconds),
             SketchInstrument.Guitar => Damped(GuitarDecaySeconds(midiNote), 0.15),
+            SketchInstrument.Violin => Held(ViolinProfile.Release),
+            SketchInstrument.Viola => Held(ViolaProfile.Release),
+            SketchInstrument.SoloCello => Held(SoloCelloProfile.Release),
+            SketchInstrument.Contrabass => Held(ContrabassProfile.Release),
+            SketchInstrument.StringEnsemble => Held(StringEnsembleProfile.Release),
+            SketchInstrument.TremoloStrings => Held(TremoloStringsProfile.Release),
+            SketchInstrument.Pizzicato => Free(PizzicatoDecaySeconds(midiNote)),
+            SketchInstrument.SubBass => Held(SubBassReleaseSeconds),
+            SketchInstrument.AcidBass => Held(0.05),
+            SketchInstrument.ReeseBass => Held(0.12),
+            SketchInstrument.SynthPluck => Damped(PluckDecaySeconds, 0.15),
+            SketchInstrument.TranceLead => Held(0.2),
+            SketchInstrument.SawPad => Held(0.9),
+            SketchInstrument.TechnoKick => Free(TechnoKickDecaySeconds),
+            SketchInstrument.TechnoClap => ClapTailOnsetSeconds + Free(ClapTailDecaySeconds),
+            SketchInstrument.TechnoHat => Free(ClosedHatDecaySeconds),
+            SketchInstrument.TechnoOpenHat => Free(OpenHatDecaySeconds),
             _ => Held(0.5),
         };
     }

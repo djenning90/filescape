@@ -1,3 +1,5 @@
+using FileScape.Synth.Scores;
+
 namespace FileScape.Synth;
 
 // The engine's instrument library: the sounds of the written-score instruments (SketchInstrument, voiced in
@@ -6,6 +8,10 @@ namespace FileScape.Synth;
 // and the FileScape bank were split (2026-11-30), because the written-score instruments play them.
 // What a change must preserve: every number (they are the sound; the golden file renders every instrument through both
 // the scores and the bank's music) and the order in which each helper schedules its voices (the order voices start in).
+// A voice marked Transient (synth 0.6: the kick's click) is an onset layer that envelope shapes' decay and sustain leave
+// alone (docs/envelopes.md); the mark changes no sound. At InstrumentVoicing.Expressive the kick, snare, clap, closed hat
+// and crash branch to their expressive versions (SynthEngine.ExpressiveWorlds.cs) before any of this runs; the code here
+// is the Classic sound and must stay exactly as it is.
 public partial class SynthEngine
 {
     /// <summary>The hazard lead's twin, a ratio above it (18 cents): close enough to beat slowly, far enough to sound uneasy.</summary>
@@ -68,13 +74,25 @@ public partial class SynthEngine
     /// <summary>A kick: a sine falling 190 → 48 Hz in 60 ms, with a short noise click for the beater.</summary>
     protected void Kick(long at, float vel, int g)
     {
+        if (_voicing == InstrumentVoicing.Expressive)
+        {
+            ExpressiveKick(at, vel, g); // synth 0.6 (SynthEngine.ExpressiveWorlds.cs)
+            return;
+        }
+
         Enqueue(MusicLayer.Drums, at, NoteSpec.Tone(Wave.Sine, 190f) with { GlideToHz = 48f, Glide = 0.06f, Attack = 0.001f, Decay = 0.32f, Gain = 0.2f * vel, Send = 0.02f, Group = g });
-        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(2600, 1800, 0.01f, q: 1.2f) with { Attack = 0.0005f, Decay = 0.012f, Gain = 0.04f * vel, Send = 0, Group = g });
+        Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(2600, 1800, 0.01f, q: 1.2f) with { Attack = 0.0005f, Decay = 0.012f, Gain = 0.04f * vel, Send = 0, Group = g, Transient = true }); // the beater's click
     }
 
     /// <summary>The style's backbeat: a clap (band-passed noise), a rim (bright noise and a high click) or a snare (noise over a falling body tone).</summary>
     protected void Snare(SnareKind kind, long at, float vel, float pan, int g)
     {
+        if (_voicing == InstrumentVoicing.Expressive)
+        {
+            ExpressiveSnare(kind, at, vel, pan, g); // synth 0.6 (SynthEngine.ExpressiveWorlds.cs)
+            return;
+        }
+
         switch (kind)
         {
             case SnareKind.Clap:
@@ -92,8 +110,16 @@ public partial class SynthEngine
     }
 
     /// <summary>A closed hi-hat: very short, very high band-passed noise.</summary>
-    protected void ClosedHat(long at, float vel, float pan, int g) =>
+    protected void ClosedHat(long at, float vel, float pan, int g)
+    {
+        if (_voicing == InstrumentVoicing.Expressive)
+        {
+            ExpressiveClosedHat(at, vel, pan, g); // synth 0.6 (SynthEngine.ExpressiveWorlds.cs)
+            return;
+        }
+
         Enqueue(MusicLayer.Drums, at, NoteSpec.Noise(9200, 8600, 0.02f, q: 1.6f) with { Attack = 0.0005f, Decay = 0.035f, Gain = 0.055f * vel, Pan = pan, Send = 0.04f, Group = g });
+    }
 
     /// <summary>An open hi-hat: high noise with a longer tail.</summary>
     protected void OpenHat(long at, float vel, int g) =>
@@ -102,6 +128,12 @@ public partial class SynthEngine
     /// <summary>A soft crash for arrivals: wide, high noise whose cutoff falls over 1.2 s (T60 1.5 s), well into the reverb.</summary>
     protected void Crash(long at, float vel, int g, MusicLayer? layer = MusicLayer.Drums)
     {
+        if (_voicing == InstrumentVoicing.Expressive)
+        {
+            ExpressiveCrash(at, vel, g, layer); // synth 0.6 (SynthEngine.ExpressiveWorlds.cs)
+            return;
+        }
+
         var spec = NoteSpec.Noise(7000, 5200, 1.2f, q: 0.5f) with { Attack = 0.002f, Decay = 1.5f, Gain = 0.05f * vel, Pan = 0.2f, Send = 0.35f, Group = g };
         if (layer is { } l) Enqueue(l, at, spec);
         else Enqueue(at, spec);

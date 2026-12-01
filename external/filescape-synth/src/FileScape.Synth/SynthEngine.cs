@@ -629,6 +629,7 @@ public partial class SynthEngine
                 lpA = 1f - MathF.Exp(-2f * MathF.PI * toneHz * invRate);
             }
 
+            if (v.VibRising) v.AdvanceVibratoOnset(m); // a delayed vibrato (SynthEngine.Articulation.cs); off for every older sound
             var vib = 1f;
             if (v.VibDepth > 0)
             {
@@ -638,8 +639,18 @@ public partial class SynthEngine
             }
 
             var levelEnd = v.LevelK != 0 ? level + (v.LevelTarget - level) * (1f - MathF.Pow(1f - v.LevelK, m)) : level;
-            var amp = env * level;
-            var dAmp = (envEnd * levelEnd - amp) / m;
+            float amp, dAmp;
+            if (v.TremDepth > 0f)
+            {
+                // A bowed tremolo (SynthEngine.Articulation.cs): the level dips with each stroke; off for every older sound.
+                (amp, dAmp) = v.Tremolo(env * level, envEnd * levelEnd, m);
+            }
+            else
+            {
+                amp = env * level;
+                dAmp = (envEnd * levelEnd - amp) / m;
+            }
+
             var inc = MathF.Min(freq * vib * invRate, MaxOscillatorCyclesPerFrame); // R2FIX-1: never past the rate
             var end = i + m;
 
@@ -867,7 +878,7 @@ public partial class SynthEngine
     protected void Enqueue(long frame, NoteSpec note)
     {
         if ((uint)note.Group >= (uint)_busCount) note = CheckedBus(note);
-        if (_noteShape != null) note = Shaped(note, _noteShape); // a written note's expression (SynthEngine.Scores.cs); null for everything else
+        if (_shaping) note = Shaped(note); // a written note's expression and the overrides (SynthEngine.Scores.cs, .Envelopes.cs); off for everything else
         if (_tagPlayback != 0) note = TagSequenceVoice(note); // a sequence note's voice (SynthEngine.Sequences.cs): its lane's tag and the note's gain
         _pending.Add((Math.Max(frame, _frame), note));
     }
@@ -966,6 +977,7 @@ public partial class SynthEngine
         }
 
         slot!.Start(note, delay, _rate, ++_generation, NextSeed());
+        TapStartedVoice(note, slot, delay); // the note tap (SynthEngine.Clock.cs): a struct write, no sound changes
         return slot;
     }
 
@@ -1148,6 +1160,18 @@ public partial class SynthEngine
         public float Drive { get; init; }
         public float DriftCents { get; init; }
 
+        // Synth 0.6 (ART): a transient layer of a note (a flute's breath, the supersaw's attack bell, a piano's hammer
+        // "prompt", a kick's click, a timpani's mallet noise), not its body. A shape's or override's decay and sustain apply
+        // to the body voices only (docs/envelopes.md), so shaping a note never turns a click into a drone. It changes no sound.
+        public bool Transient { get; init; }
+
+        // Synth 0.6 articulation (SynthEngine.Articulation.cs), off by default: seconds before the vibrato begins and to
+        // reach its depth; a tremolo's rate (Hz) and depth (0..1 of the level).
+        public float VibratoDelay { get; init; }
+        public float VibratoRise { get; init; }
+        public float TremoloHz { get; init; }
+        public float TremoloDepth { get; init; }
+
         // The sequence transport's tag (SynthEngine.Sequences.cs): the playback whose note this voice is (0: none) and its
         // lane. Engine-only, so a generator cannot forge one; they change no sound.
         internal int Playback { get; init; }
@@ -1326,6 +1350,7 @@ public partial class SynthEngine
             if (Wave == Wave.Noise) SetCoefficients();
             StartAnalog(n, rate, noiseSeed);
             StartDrawbar(rate);
+            StartArticulation(n, rate);
         }
 
         /// <summary>

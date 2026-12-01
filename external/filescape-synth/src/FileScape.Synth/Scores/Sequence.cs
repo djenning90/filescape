@@ -81,7 +81,7 @@ public readonly record struct TempoPoint(double Seconds, double Beat, double Bea
 /// controls by time, because playback feeds them in that order; a written score becomes a sequence note for note
 /// (<see cref="FromScore"/>) so it plays exactly as before.</para>
 /// </summary>
-public sealed class Sequence
+public sealed partial class Sequence
 {
     /// <summary>The largest <see cref="SequenceNote.Gain"/> a note may carry (+12 dB), so a wrong control cannot blast.</summary>
     public const float MaxNoteGain = 4f;
@@ -92,7 +92,8 @@ public sealed class Sequence
     /// <summary>
     /// Builds a sequence, sorting <paramref name="notes"/> by start and <paramref name="controls"/> by time (both stably),
     /// and refuses values it cannot play: a lane index out of range, a negative start or time, a negative length, a pitch outside 0–127, a velocity outside 0–1, a pan outside ±1, a gain outside 0–<see cref="MaxNoteGain"/>,
-    /// non-finite numbers, or a tempo map that does not start at 0 or does not move forward.
+    /// a <see cref="NoteShape"/> outside its ranges (<see cref="NoteShape.Problem"/>; synth 0.6), non-finite numbers, or a
+    /// tempo map that does not start at 0 or does not move forward.
     /// </summary>
     public Sequence(string name, IReadOnlyList<SequenceLane> lanes, IEnumerable<SequenceNote> notes, IEnumerable<SequenceControl> controls, IEnumerable<TempoPoint> tempo, TimeSpan duration, IEnumerable<SketchMarker>? markers = null)
     {
@@ -115,6 +116,7 @@ public sealed class Sequence
             if (!(n.Velocity is >= 0f and <= 1f)) throw new ArgumentException($"note at {n.StartSeconds:0.###} s has velocity {n.Velocity}", nameof(notes));
             if (!(n.Pan is >= -1f and <= 1f)) throw new ArgumentException($"note at {n.StartSeconds:0.###} s has pan {n.Pan}", nameof(notes));
             if (!(n.Gain is >= 0f and <= MaxNoteGain)) throw new ArgumentException($"note at {n.StartSeconds:0.###} s has gain {n.Gain}", nameof(notes));
+            if (n.Shape?.Problem() is { } shapeProblem) throw new ArgumentException($"note at {n.StartSeconds:0.###} s {shapeProblem}", nameof(notes));
         }
 
         Notes = Array.AsReadOnly(sorted);
@@ -199,7 +201,8 @@ public sealed class Sequence
     /// first note uses), every note keeping its part, instrument, velocity, pan and shape, gain 1, no controls. The tempo
     /// map (the beat grid tempo changes land on, and the source tempo reported) is <paramref name="beatsPerMinute"/> as a
     /// constant tempo when given; else the score's own (<see cref="SketchScore.Tempo"/>, which SketchWriter records;
-    /// BRIEF-2); else the default 120 BPM, which is only a grid. The map changes no note's time.
+    /// BRIEF-2); else the default 120 BPM, which is only a grid. The map changes no note's time. The score's meters
+    /// (<see cref="SketchScore.Meters"/>) become the sequence's (none: 4/4 assumed).
     /// </summary>
     public static Sequence FromScore(SketchScore score, double? beatsPerMinute = null)
     {
@@ -223,6 +226,6 @@ public sealed class Sequence
 
         var lanes = parts.Select((p, i) => new SequenceLane(p.ToString(), instruments[i], p, Percussion: p == SketchPart.Drums)).ToArray();
         IReadOnlyList<TempoPoint> tempo = beatsPerMinute is { } bpm ? [new TempoPoint(0, 0, bpm)] : score.Tempo ?? [new TempoPoint(0, 0, DefaultBeatsPerMinute)];
-        return new Sequence(score.Name, lanes, notes, [], tempo, score.Duration, score.Markers);
+        return new Sequence(score.Name, lanes, notes, [], tempo, score.Duration, score.Markers) { Meters = score.Meters ?? [] };
     }
 }

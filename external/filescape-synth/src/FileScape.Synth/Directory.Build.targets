@@ -1,0 +1,8 @@
+<Project>
+  <!-- Intentionally empty (synth 0.6, PORT). MSBuild imports the first Directory.Build.targets it finds walking up from a
+       project, late in the build, after the project file; without this file a host's targets above a copied engine would
+       be imported and could switch off implicit usings or nullable, add a package reference or change warnings (shown on
+       2026-12-01: a host targets file broke the copied engine's build). This file stops that walk at the engine.
+       What a change must preserve: import nothing above this folder; anything added here applies to the engine only
+       (the repository's other projects do not see it). -->
+</Project>

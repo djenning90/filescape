@@ -162,12 +162,15 @@ public sealed partial class SkySynth
     /// One note of an AD-52 lead instrument: <see cref="LeadSpec"/>'s voice, stacked (the supersaw: two stacks spread wide
     /// and a bell an octave up), echoed (the liquid lead, a dotted eighth later), twinned (the unstable lead: an 18-cent twin;
     /// with <paramref name="sag"/>, its long notes sag 30 cents) or with a breath (the flute). <paramref name="fromHz"/> &gt; 0
-    /// glides in from the previous note (legato, 35 ms).
+    /// glides in from the previous note (legato, 35 ms). The voice is <see cref="SynthEngine.VoicedLead"/>'s: exactly
+    /// LeadSpec's at the Classic voicing (the 0.5 golden sound); at Expressive (the default) the orchestral leads are re-voiced and
+    /// the strings and reeds get a bow or breath (<see cref="SynthEngine.EnqueueOnsetTransient"/>, synth 0.6).
     /// </summary>
     private void PlayLead(Deck d, Lead lead, long at, float hz, float hold, float gain, float pan, float fromHz = 0f, bool sag = false)
     {
         var g = d.Group;
-        var spec = LeadSpec(lead, fromHz > 0 ? fromHz : hz, hold) with { GlideToHz = fromHz > 0 ? hz : 0, Glide = 0.035f, Gain = gain, Pan = pan, Group = g };
+        // VoicedLead: LeadSpec at Classic (the 0.5 golden sound), the expressive spec at Expressive (the default).
+        var spec = VoicedLead(lead, fromHz > 0 ? fromHz : hz, hold) with { GlideToHz = fromHz > 0 ? hz : 0, Glide = 0.035f, Gain = gain, Pan = pan, Group = g };
         switch (lead)
         {
             case Lead.SuperSaw:
@@ -193,6 +196,7 @@ public sealed partial class SkySynth
                 break;
             default:
                 Enqueue(MusicLayer.Melody, at, spec);
+                EnqueueOnsetTransient(MusicLayer.Melody, at, lead, hz, gain, pan, g); // a bow or a breath at Expressive; nothing at Classic
                 break;
         }
     }
@@ -209,12 +213,12 @@ public sealed partial class SkySynth
                 PlayLead(d, Lead.SuperSaw, at, hz, hold, gain, 0.05f, fromHz);
                 // The drop's harmony: the line a third below in the scale, a narrower stack in the middle.
                 var harmony = p.Root + 12 + ScaleNote(p.Scale, note.Degree - 2);
-                Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.SuperSaw, MidiHz(harmony), hold) with { Unison = 2, Gain = gain * 0.35f, Pan = 0f, Group = d.Group });
+                Enqueue(MusicLayer.Melody, at, VoicedLead(Lead.SuperSaw, MidiHz(harmony), hold) with { Unison = 2, Gain = gain * 0.35f, Pan = 0f, Group = d.Group });
                 // The climax (AD-60): the drop's last phrase (and from bar 4 on a revisit) lifted by the line an octave up.
                 var phraseBar = note.Start / 16;
                 if (phraseBar >= FestivalClimaxBar || (d.Development >= 2 && phraseBar >= FestivalClimaxBar - 2))
                 {
-                    Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.SuperSaw, hz * 2f, hold) with { Unison = 2, GlideToHz = fromHz > 0 ? hz * 2f : 0, FreqHz = fromHz > 0 ? fromHz * 2f : hz * 2f, Glide = 0.035f, Gain = gain * 0.4f, Pan = -0.1f, Group = d.Group });
+                    Enqueue(MusicLayer.Melody, at, VoicedLead(Lead.SuperSaw, hz * 2f, hold) with { Unison = 2, GlideToHz = fromHz > 0 ? hz * 2f : 0, FreqHz = fromHz > 0 ? fromHz * 2f : hz * 2f, Glide = 0.035f, Gain = gain * 0.4f, Pan = -0.1f, Group = d.Group });
                 }
 
                 break;
@@ -227,7 +231,7 @@ public sealed partial class SkySynth
                 PlayLead(d, Lead.Liquid, at, hz, hold, gain, 0.05f, fromHz);
                 if (d.Development >= 2 && note.Length >= 6)
                 {
-                    Enqueue(MusicLayer.Melody, at, LeadSpec(Lead.Violins, hz * 0.5f, hold) with { Attack = 0.25f, Gain = gain * 0.3f, Pan = -0.3f, Send = 0.7f, Group = d.Group });
+                    Enqueue(MusicLayer.Melody, at, VoicedLead(Lead.Violins, hz * 0.5f, hold) with { Attack = 0.25f, Gain = gain * 0.3f, Pan = -0.3f, Send = 0.7f, Group = d.Group });
                 }
 
                 break;
@@ -391,7 +395,7 @@ public sealed partial class SkySynth
     {
         var p = d.Profile;
         var midi = p.Root - 12 + BassSemitones(p, chord) + (up ? 12 : 0);
-        Enqueue(MusicLayer.Bass, at, NoteSpec.Saw(MidiHz(midi), 2, 10f, 700f) with { Attack = 0.003f, Decay = 0.22f, Gain = 0.07f * vel, Send = 0.05f, Group = d.PumpGroup });
+        Enqueue(MusicLayer.Bass, at, SawBassVoice(NoteSpec.Saw(MidiHz(midi), 2, 10f, 700f) with { Attack = 0.003f, Decay = 0.22f, Gain = 0.07f * vel, Send = 0.05f, Group = d.PumpGroup }));
     }
 
     /// <summary>
@@ -422,10 +426,10 @@ public sealed partial class SkySynth
         for (var i = 0; i < tones.Length; i++)
         {
             var midi = p.Root + 12 + ScaleNote(p.Scale, chord + tones[i]);
-            Enqueue(MusicLayer.Harmony, frame, NoteSpec.Saw(MidiHz(midi), 3, 16f, from) with
+            Enqueue(MusicLayer.Harmony, frame, FestivalPadVoice(NoteSpec.Saw(MidiHz(midi), 3, 16f, from) with
             {
                 ToneToHz = to, ToneGlide = hold, Attack = attack, Decay = 1.5f, Sustain = 0.8f, Hold = hold, Release = 0.35f, Gain = gain, Pan = -0.5f + 0.5f * i, Send = 0.5f, Group = d.PumpGroup,
-            });
+            }));
         }
     }
 
@@ -534,21 +538,21 @@ public sealed partial class SkySynth
         foreach (var (tone, octave, pan) in section)
         {
             var midi = p.Root + octave + ScaleNote(p.Scale, chord + tone);
-            Enqueue(MusicLayer.Harmony, frame, NoteSpec.Saw(MidiHz(midi), 3, 7f, 700f + 1300f * dyn) with
+            Enqueue(MusicLayer.Harmony, frame, OrchestraSection(NoteSpec.Saw(MidiHz(midi), 3, 7f, 700f + 1300f * dyn) with
             {
                 ToneToHz = 700f + 1300f * next, ToneGlide = hold, Attack = 0.25f, Decay = 2f, Sustain = 0.85f, Hold = hold, Release = release,
                 Gain = 0.013f * (0.5f + 0.5f * dyn), VibratoHz = 5.2f, VibratoDepth = 0.0025f, Pan = pan, Send = 0.65f, Group = d.Group,
-            });
+            }));
         }
 
-        Enqueue(MusicLayer.Bass, frame, NoteSpec.Saw(MidiHz(p.Root - 12 + BassSemitones(p, chord)), 2, 5f, 500f + 500f * dyn) with
+        Enqueue(MusicLayer.Bass, frame, OrchestraBass(NoteSpec.Saw(MidiHz(p.Root - 12 + BassSemitones(p, chord)), 2, 5f, 500f + 500f * dyn) with
         {
             Attack = 0.2f, Decay = 2f, Sustain = 0.85f, Hold = hold, Release = pause ? release : 0.8f * tails, Gain = 0.03f * (0.5f + 0.5f * dyn), Pan = 0.45f, Send = 0.45f, Group = d.Group,
-        });
+        }));
         if (dyn < 0.8f) return;
         foreach (var tone in (ReadOnlySpan<int>)[2, 4])
         {
-            Enqueue(MusicLayer.Harmony, frame, LeadSpec(Lead.Horn, MidiHz(p.Root + ScaleNote(p.Scale, chord + tone)), hold) with { Attack = 0.25f, Gain = 0.018f * dyn, Pan = 0.25f, Group = d.Group, Release = pause ? release : 0.45f * tails });
+            Enqueue(MusicLayer.Harmony, frame, VoicedLead(Lead.Horn, MidiHz(p.Root + ScaleNote(p.Scale, chord + tone)), hold) with { Attack = 0.25f, Gain = 0.018f * dyn, Pan = 0.25f, Group = d.Group, Release = pause ? release : 0.45f * tails });
         }
     }
 
@@ -568,10 +572,10 @@ public sealed partial class SkySynth
             // Under the woodwind's motif the strings play pizzicato: plucked chord tones on the pulse's eighths.
             ReadOnlySpan<int> pizz = [0, 2, 1, 2, 0, 2, 1, 2];
             var midi = p.Root + ScaleNote(p.Scale, LadderDegree(p, chord, pizz[inBar / 2]));
-            Enqueue(MusicLayer.Harmony, frame, NoteSpec.Saw(MidiHz(midi), 1, 0f, 3500f) with
+            Enqueue(MusicLayer.Harmony, frame, OrchestraPlucked(NoteSpec.Saw(MidiHz(midi), 1, 0f, 3500f) with
             {
                 ToneToHz = 500f, ToneGlide = 0.12f, Attack = 0.001f, Decay = 0.3f, Gain = inBar % 4 == 0 ? 0.06f : 0.045f, Pan = 0.15f, Send = 0.45f, Group = g,
-            });
+            }));
         }
         else if (bar >= 2 && (bar != CycleBars - 1 || inBar < 8) && !(bar == OrchestraClimaxBar - 1 && inBar >= OrchestraPauseSixteenth))
         {
@@ -579,10 +583,10 @@ public sealed partial class SkySynth
             var midi = p.Root + ScaleNote(p.Scale, LadderDegree(p, chord, rungs[inBar]));
             var accent = inBar % 4 == 0 ? 1f : 0.7f;
             // Spiccato: the bow's bite (the filter starts bright and closes within 80 ms), then a short ring.
-            Enqueue(MusicLayer.Harmony, frame, NoteSpec.Saw(MidiHz(midi), 2, 6f, 3200f + 1600f * dyn) with
+            Enqueue(MusicLayer.Harmony, frame, OrchestraPlucked(NoteSpec.Saw(MidiHz(midi), 2, 6f, 3200f + 1600f * dyn) with
             {
                 ToneToHz = 1000f + 1200f * dyn, ToneGlide = 0.08f, Attack = 0.003f, Decay = 0.16f, Gain = 0.05f * accent * (0.45f + 0.55f * dyn), Pan = 0.15f, Send = 0.45f, Group = g,
-            });
+            }));
         }
 
         if (bar < d.ThemeBars)
@@ -690,7 +694,7 @@ public sealed partial class SkySynth
     {
         var p = d.Profile;
         var midi = p.Root + 12 + ScaleNote(p.Scale, LadderDegree(p, chord, rung));
-        Enqueue(MusicLayer.Harmony, at, NoteSpec.Bell(MidiHz(midi), ratio: 2f, index: 0.8f, indexDecay: 0.05f) with { Attack = 0.002f, Decay = 1.2f * OrchestraTails(d), Gain = 0.04f * vel, Pan = 0.4f, Send = 0.6f, ToneHz = 5000, Group = d.Group });
+        Enqueue(MusicLayer.Harmony, at, HarpVoice(NoteSpec.Bell(MidiHz(midi), ratio: 2f, index: 0.8f, indexDecay: 0.05f) with { Attack = 0.002f, Decay = 1.2f * OrchestraTails(d), Gain = 0.04f * vel, Pan = 0.4f, Send = 0.6f, ToneHz = 5000, Group = d.Group }));
     }
 
     /// <summary>The orchestra's first downbeat: a harp glissando up the chord, a timpani stroke and a soft cymbal.</summary>
@@ -820,6 +824,12 @@ public sealed partial class SkySynth
     {
         var hz = MidiHz(midi);
         var held = MathF.Max(0.05f, hold);
+        if (Expressive)
+        {
+            ExpressiveReese(d, at, hz, held, heavy);
+            return;
+        }
+
         if (!heavy)
         {
             Enqueue(MusicLayer.Bass, at, NoteSpec.Saw(hz, 2, 14f, 260f) with { ToneToHz = 650f, ToneGlide = held, Attack = 0.01f, Decay = 2f, Sustain = 0.9f, Hold = held, Release = 0.08f, Gain = 0.055f, Send = 0.05f, Group = d.Group });
@@ -863,10 +873,10 @@ public sealed partial class SkySynth
         for (var i = 0; i < tones.Length; i++)
         {
             var midi = p.Root + 12 + ScaleNote(p.Scale, chord + tones[i]);
-            Enqueue(MusicLayer.Harmony, frame, NoteSpec.Saw(MidiHz(midi), 3, 10f, 1200f) with
+            Enqueue(MusicLayer.Harmony, frame, DrumAndBassPadVoice(NoteSpec.Saw(MidiHz(midi), 3, 10f, 1200f) with
             {
                 Attack = 0.7f, Decay = 2f, Sustain = 0.8f, Hold = hold, Release = 1.4f, Gain = 0.013f, VibratoHz = 0.35f, VibratoDepth = 0.002f, Pan = -0.5f + 0.5f * i, Send = 0.75f, Group = d.Group,
-            });
+            }));
         }
     }
 

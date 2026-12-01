@@ -211,6 +211,33 @@ public partial class SynthPlayer : Node
     /// <summary>Audio queued ahead of playback at the last fill, before topping up, seconds (FOLLOW-2 diagnostics).</summary>
     public double QueuedSeconds { get; private set; }
 
+    /// <summary>
+    /// An estimate of the engine frame leaving the speakers now (synth 0.6, VIS): the frames rendered
+    /// (<see cref="SynthEngine.FramesRendered"/>) less the frames still queued in the generator less the driver's output
+    /// latency (<c>AudioServer.GetOutputLatency()</c>) at the synth's rate, read under the audio lock, never below 0. Give it
+    /// to <see cref="SynthEngine.SequenceTimeAtFrame"/> (inside <see cref="Read{TState, T}"/>) for the source time being
+    /// heard: a piano roll's playhead.
+    /// <para>It is an estimate. The audio server takes the generator's frames a mix block at a time (the driver's buffer,
+    /// typically 256–1024 frames), so the queue, and this value, step by up to a block between mixes rather than moving
+    /// smoothly, and the output latency is the driver's report. A display should smooth it (advance its own clock by the
+    /// frame time and pull gently toward this value; never run backwards) rather than draw it raw. 0 while the node is
+    /// inactive or has no playback yet. Cheap: two counters and one latency query under the lock; allocation-free.</para>
+    /// </summary>
+    public long AudibleFrame
+    {
+        get
+        {
+            // The driver's latency is the audio server's own figure; read outside the lock (it does not touch the synth).
+            var latencyFrames = (long)Math.Round(AudioServer.GetOutputLatency() * _rate);
+            lock (_gate)
+            {
+                if (_playback == null) return 0;
+                var queued = _capacityFrames - _playback.GetFramesAvailable();
+                return Math.Max(0, _synth.FramesRendered - queued - latencyFrames);
+            }
+        }
+    }
+
     /// <summary>The least audio found queued at a fill since <see cref="ResetQueueLow"/>, seconds: 0 means it ran dry.</summary>
     public double QueueLowSeconds { get; private set; } = double.MaxValue;
 
