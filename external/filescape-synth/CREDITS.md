@@ -36,6 +36,6 @@ being old is not enough, so the source of the note data and its licence are reco
 | Composition | Canon and Gigue in D major for three violins and basso continuo, P. 37 (T. 337), the Canon: the ground bass, the first violin's opening lines (bars 3–8) and the well-known semiquaver variation (four bars), arranged |
 | Composer | Johann Pachelbel (1653–1706); composed c. 1680–1706 |
 | Public-domain basis | The composer died in 1706, over three centuries ago: the composition is in the public domain worldwide |
-| Source of the note data | Written by hand for this repository from the composition as it is commonly known; no modern edition, arrangement, MIDI file, tablature or website transcription was copied or consulted (not checked note for note against an edition) |
+| Source of the note data | Written by hand for this repository from the composition as it is commonly known; no modern edition, arrangement, MIDI file, tablature or website transcription was copied or consulted. **Not yet checked note for note against a named public-domain edition**, which CONTRIBUTING.md asks for: that check, with the bar numbers of the semiquaver variation, is an open item of the [publication checklist](docs/publication.md) |
 | Licence of the note data | MIT, with the rest of the repository; the arrangement (instrumentation, tempo, the build) is the example's own, also MIT |
 | Used by | [examples/CanonInD](examples/CanonInD) |
