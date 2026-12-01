@@ -8,6 +8,7 @@ using FileScape.Core.Music;
 using FileScape.Core.Places;
 using FileScape.Core.Planets;
 using FileScape.Core.Units;
+using FileScape.Synth.Scores;
 using Xunit;
 
 namespace FileScape.Core.Tests;
@@ -108,10 +109,15 @@ public class BehaviourBaselineTests
             });
         }
 
-        // The music: one hash per identity, with cues, so any change to the audio maths shows.
+        // The music: one hash per identity, with cues, so any change to the audio maths shows. "audio" renders at the
+        // synth's default voicing (Expressive since synth 0.6, FSND); "audio-classic", appended after it, renders the same
+        // script at InstrumentVoicing.Classic and must equal the "audio" lines captured before 0.6 (Classic is the
+        // original sound, kept selectable as Preferences.MusicVoicing's comparison; AD-105).
+        foreach (var (section, voicing) in new (string, InstrumentVoicing?)[] { ("audio", null), ("audio-classic", InstrumentVoicing.Classic) })
         foreach (var c in new[] { new WorldCharacter(WorldKind.Hub, 0, 0, -1), new WorldCharacter(WorldKind.WindowsRoot, 0, 0, -1), new WorldCharacter(WorldKind.WslRoot, 0, 0, -1), new WorldCharacter(WorldKind.Repository, 2, 0, 5), new WorldCharacter(WorldKind.Folder, 3, 2, -1), new WorldCharacter(WorldKind.Folder, 7, 4, 5) })
         {
             var synth = WorldMusic.NewSynth(seed: 7, PlanetTheme.Library, c); // the synth through FileScape's mapping, as the app plays it
+            if (voicing is { } v) synth.Voicing = v; // before anything is scheduled, as the golden test's section 14 does
             synth.SetWorld(PlanetTheme.Library, c, 1);
             var buf = new float[4410 * 2];
             using var sha = SHA256.Create();
@@ -129,7 +135,7 @@ public class BehaviourBaselineTests
             }
 
             sha.TransformFinalBlock([], 0, 0);
-            sb.Append("== audio ").Append(c.Kind).Append(' ').Append(c.Band).Append('\n').Append(Convert.ToHexString(sha.Hash!)).Append('\n');
+            sb.Append("== ").Append(section).Append(' ').Append(c.Kind).Append(' ').Append(c.Band).Append('\n').Append(Convert.ToHexString(sha.Hash!)).Append('\n');
         }
 
         File.WriteAllText(path, sb.ToString());
