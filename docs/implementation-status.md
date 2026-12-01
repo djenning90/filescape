@@ -19,6 +19,8 @@ Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** 
 
 ## Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)
 
+The delivery checklist for the whole assignment (every requirement with its status and evidence, the listening guide, the review ranges and the decisions for David) is [docs/briefs/synth-expression-visualization-portability-checklist.md](briefs/synth-expression-visualization-portability-checklist.md).
+
 Part of the [expression brief](briefs/synth-expression-visualization-portability.md) §4 ([plan](briefs/synth-expression-visualization-portability-plan.md),
 FSND-1..3; AD-105). Evidence: `%LOCALAPPDATA%\FileScape\evidence\2026-12-01-expression\` (`golden\README-fsnd.md`,
 `in-game\final\clips.md`).
