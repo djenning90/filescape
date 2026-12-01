@@ -57,6 +57,15 @@ listen, explore instrumentation/modes/tempo, trigger expressive cues, and render
 must remain straightforward. Precise API, packaging, naming, license, and standalone UI choices remain open.
 Do not start extraction or create the new repository as part of the screenshot assignment.
 
+### Current synth follow-up (2026-11-30)
+
+Extraction and hardening have been delivered. The next proposed assignment is [general music import, live tempo,
+and optional repertoire](briefs/synth-standard-music-import.md). David wants to perform existing artists' music from
+external standard files, rather than commission another AI-authored arrangement. Make FileScape's repertoire optional
+and easy to remove, correct tempo behavior, and deliver local/direct-URL MIDI import in the general playground.
+The original extraction description above records its starting point; current implementation status and the synth's
+architecture describe the delivered boundaries. This follow-up brief is ready to assign, not implemented.
+
 ## 3. Revive the surface world and explore nature
 
 Reimagine the dated Classic/District/Places experiences with the care, charm, musical identity, useful interactions,
