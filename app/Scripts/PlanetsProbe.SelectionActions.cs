@@ -106,7 +106,19 @@ public partial class PlanetsProbe
     {
         var b = App.Hud.SelectionActionButtons.First(x => x.Name == name);
         if (!b.Visible) return false;
-        await Click(b.Rect.GetCenter());
+        // What is under the click point when it goes down, logged when it is not the button itself (review-hardening,
+        // 2026-11-30: one press of an enabled "Show in folder" did nothing, first time in this journey's history; this
+        // says what took the press next time, e.g. a tooltip or another control).
+        var at = ToWindow(b.Rect.GetCenter());
+        Inject(new InputEventMouseMotion { Position = at, GlobalPosition = at }); // as Click: the motion, a frame, the press
+        await Frames(1);
+        var hovered = App.GetViewport().GuiGetHoveredControl();
+        if (hovered == null || hovered.GetGlobalRect() != b.Rect)
+            Log($"  under the {name} button's centre: {(hovered == null ? "no control" : $"{hovered.GetType().Name} \"{hovered.Name}\" at {hovered.GetGlobalRect()}")} (the button is at {b.Rect})");
+        Mouse(MouseButton.Left, true, at);
+        await Frames(2);
+        Mouse(MouseButton.Left, false, at);
+        await Frames(3);
         return true;
     }
 
