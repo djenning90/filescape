@@ -64,7 +64,9 @@ and optional repertoire](briefs/synth-standard-music-import.md). David wants to 
 external standard files, rather than commission another AI-authored arrangement. Make FileScape's repertoire optional
 and easy to remove, correct tempo behavior, and deliver local/direct-URL MIDI import in the general playground.
 The original extraction description above records its starting point; current implementation status and the synth's
-architecture describe the delivered boundaries. This follow-up brief is ready to assign, not implemented.
+architecture describe the delivered boundaries. This follow-up was delivered on 2026-12-01 (synth 0.5.0; see its
+[checklist](briefs/synth-standard-music-import-checklist.md)): MIDI import from files and direct links, live tempo, the
+general player, and FileScape's music as an optional bank that FileScape includes explicitly (AD-104).
 
 ## 3. Revive the surface world and explore nature
 

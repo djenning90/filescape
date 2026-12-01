@@ -54,3 +54,9 @@ Owner observations, not yet reproduced independently:
 Developer-facing explanation requested: describe the independent .NET library and adapters, own-score scheduling,
 per-note expression, mixer controls, offline rendering/examples, dependency checks, and reproducible integration.
 Do not imply MIDI import, general live note input, or removal of bundled compositions from the assembly already exists.
+
+Addressed 2026-12-01 (synth 0.5.0, [checklist](briefs/synth-standard-music-import-checklist.md)): the palette/tempo
+report was reproduced (the slider's value reached the music only when a palette change started a new world) and fixed
+(tempo reaches the music playing at its next beat; the player's palette changes the key in place); the player lists a
+licensed Canon (Mutopia, CC BY 4.0) and opens MIDI files and links; the bundled compositions are an optional bank.
+Not yet heard by David.

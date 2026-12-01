@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-11-30, the review and hardening of the synth extraction and platform layer; see "Review and hardening (2026-11-30)". Before it, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
+Last updated: 2026-12-01, general music import, live tempo and optional repertoire (synth 0.5.0, AD-104); see "Music import and optional repertoire (2026-12-01)". Before it, the review and hardening of the synth extraction and platform layer (2026-11-30). Before that, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
 
 Publication preparation update (2026-11-25): the normal checkout now tracks the cleaned public GitHub
 history. Candidate `e07392560983` is freshly exported and packaged with MIT, third-party notices, and .NET 10.0.15;
@@ -16,6 +16,29 @@ The [screenshot brief](briefs/screenshot-capture.md) is implemented: see "Screen
 Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.
+
+## Music import and optional repertoire (2026-12-01)
+
+The [brief](briefs/synth-standard-music-import.md) is delivered; the requirement checklist, evidence, review ranges,
+limitations and decisions are in [its checklist](briefs/synth-standard-music-import-checklist.md).
+
+- **Synth 0.5.0** (private, main `7355b42`, not tagged):
+  - **The engine** (`SynthEngine`) plays any music through a transport with live tempo, pause, seek and lane controls.
+    It imports Standard MIDI Files (formats 0/1; format 2 and SMPTE handled and reported) from disk or a direct link.
+  - **FileScape's music** is an optional bank: delete one folder and it is gone. Everything else still builds and plays.
+  - **The player** (the playground rewritten) opens files, drops and URLs, shows tracks with instrument overrides,
+    mute, solo and level, and exports WAVs.
+  - **The command line** gains `import` and `render-midi`; `examples/MidiToWav` shows the developer route.
+  - **Demonstrated:**
+    - the tempo slider changes music already playing at the next beat;
+    - palette A → B → A keeps the tempo and the arrangement (`ChangeKey`);
+    - every note of 7 real files matches the DryWetMIDI reference parser;
+    - the player's smoke passes 53/53 on its exported build and 35/35 without the bank;
+    - two independent review rounds found 48 issues; all but DECKS-3 (pre-existing) are fixed.
+  - **Unknown:** how it sounds. No one has listened; labelled clips are in the evidence folder.
+- **FileScape:** includes the bank explicitly and is otherwise unchanged in behaviour (AD-104).
+  - Demonstrated: golden audio and the behaviour baseline are identical before and after on WSL and Windows.
+  - Demonstrated: the audio journeys pass on the staged build `2fb3fca41e05`.
 
 ## Review and hardening (2026-11-30)
 
