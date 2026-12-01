@@ -36,11 +36,17 @@ public sealed record ShellCapabilities(bool CanOpen, bool CanReveal, bool Reveal
     /// </summary>
     public string? ComputerView { get; init; }
 
+    /// <summary>
+    /// What the person knows as opening their files, for labels and questions ("Open with Windows"), or null when the
+    /// platform has no such name: then the wording is generic ("Open", "It will run with your permissions").
+    /// </summary>
+    public string? OpenerName { get; init; }
+
     /// <summary>Nothing is available: a platform without a shell adapter, or synthetic data.</summary>
     public static readonly ShellCapabilities None = new(false, false, false, false, "the file manager");
 
     /// <summary>Everything Windows' shell offers (ShellExecuteEx, SHOpenFolderAndSelectItems).</summary>
-    public static readonly ShellCapabilities Windows = new(true, true, true, true, "File Explorer") { ComputerView = WindowsComputerView };
+    public static readonly ShellCapabilities Windows = new(true, true, true, true, "File Explorer") { ComputerView = WindowsComputerView, OpenerName = "Windows" };
 }
 
 /// <summary>Deliberate user-initiated actions on a path. Nothing in FileScape calls these automatically (FILE-02).</summary>

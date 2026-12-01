@@ -143,19 +143,29 @@ Preserve native filesystem semantics; do not force Windows rules onto POSIX.
   POSIX the equivalent hazard is a child holding FileScape's terminal or pipes: start with stdio redirected and in its
   own session (`DetachLaunches` is the flag the adapter receives).
 - **Messages.** Thumbnail reasons use `IThumbnailProvider.NoThumbnailClause`; the card's and the screenshot buttons'
-  tooltips take the file manager's name from `ShellCapabilities.FileManagerName`. Still Windows-worded: the root mark's
-  "Show in Explorer" label and its toasts, "This PC opened in File Explorer", Help text, and Places' "as Explorer does"
+  tooltips take the file manager's name from `ShellCapabilities.FileManagerName`, and the reader's Open its opener's
+  name from `ShellCapabilities.OpenerName`. Still Windows-worded: the root mark's "Show in Explorer" label and its
+  toasts, the card's "with Windows" Open tooltips and confirmations, the reader's "Enter there opens it with Windows"
+  toast, the picture viewer's and preview's "Open with Windows" buttons, Help text, and Places' "as Explorer does"
   note (all reached only on Windows data or harmless elsewhere; a port reviews them).
 - **Capabilities are reported and consumed.** The OS shells report `Capabilities` consistently with their results
   (`WindowsShellActions` reports none off Windows; `UnsupportedShellActions` none, refusing every action), and refusals
   carry `ShellResult.Unsupported`. The recorder (`--test-shell=record`) is the deliberate exception: it reports the
   OS shell's capabilities but records every request and answers success whatever they say, so a probe sees what the
   UI asked for. Callers must therefore gate on `Capabilities` before acting; a path that does not would show successes
-  in record mode that a real user of that host would not get. The card's Open and Show in folder are off with a "not available here" reason when the
-  shell cannot do them on live data (`SelectionActions.For(view, target, capabilities)`), the screenshot feedback's Show
-  in folder and Settings' Show folder follow `CanReveal`/`CanOpen`, the root mark's terminal and file-manager actions
-  need `CanStart`/`CanOpen`, and `Main.ReportShell` shows an unsupported result as "Not available here." in a neutral
-  colour, not as a failure.
+  in record mode that a real user of that host would not get. The capability-consuming UI paths:
+  - the card's Open and Show in folder are off with a "not available here" reason when the shell cannot do them on
+    live data (`SelectionActions.For(view, target, capabilities)`); the hub's Open also needs
+    `ShellCapabilities.ComputerView` (Windows: `shell:MyComputerFolder`; none elsewhere), and the Show in folder
+    tooltip promises a selection only when `RevealSelectsItem` is true;
+  - the reading view (`ReaderActions`): its Open button is off with the reason when `!CanOpen` on live data, Open from
+    the reader (button or Enter) is refused before any "can run a program" question, web links in a document are
+    refused before the shell is asked, and the button's label and the question name `ShellCapabilities.OpenerName`
+    ("Windows") only where the shell gives one;
+  - the screenshot feedback's Show in folder and Settings' Show folder follow `CanReveal`/`CanOpen`;
+  - the root mark's terminal and file-manager actions need `CanStart`/`CanOpen`;
+  - every outcome is presented by `ShellOutcome` (`Main.ReportShell` and the reader alike): an unsupported result is
+    "Not available here." in a neutral colour, not a failure.
 - **Injected facts are required on Windows.** `WorldExplorer.Options` no longer defaults to Windows' discovery and
   reparse reader (Core has no interop). On Windows its constructor refuses a null `ReadReparseTag`, and null
   `Locations` with a null `LocationProvider`, rather than fall silently to POSIX behaviour; pass `PlatformServices`'

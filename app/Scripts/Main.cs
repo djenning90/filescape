@@ -598,6 +598,8 @@ public partial class Main : Node3D
         _session = new ScanSession(source);
         _tree = new FsTree(_session.Source);
         _shell = AppPlatform.Services.NewShell(_tree.Source.IsLive); // mock for synthetic data, recorder under --test-shell=record, else the OS shell (outside the console's job: PLANET-89)
+        _readerLive = _tree.Source.IsLive;
+        _hud.SetReaderOpen(ReaderActions.OpenButton(hasPath: true, _readerLive, _shell.Capabilities)); // PD-2: the reader follows this shell
         _layout = null;
         _layoutTreeVersion = -1;
         _lastLayoutAt = TimeSpan.FromSeconds(-10);
@@ -1869,10 +1871,17 @@ public partial class Main : Node3D
         LastShellResult = r;
         GD.Print($"[shell] succeeded={r.Succeeded} mock={r.WasMock}{(r.Unsupported ? " unsupported" : "")} {r.Message}");
         // C4 (Milestone C): an action this platform has no adapter for is "not available here", in a neutral colour, not
-        // a red failure; it stays as long as a failure, since its reason is a sentence to read.
-        var failed = !r.Succeeded && !r.WasMock;
-        var color = r.WasMock ? new Color(1f, 0.85f, 0.45f) : r.Succeeded ? new Color(0.6f, 1f, 0.7f) : r.Unsupported ? UnsupportedToastColor : new Color(1f, 0.5f, 0.45f);
-        _hud.Toast(r.Unsupported ? "Not available here. " + r.Message : r.Message, color, failed ? ShellFailureToastSeconds : 6);
+        // a red failure; it stays as long as a failure, since its reason is a sentence to read (ShellOutcome: the same
+        // rule as the reading view's).
+        var report = ShellOutcome.Of(r);
+        var color = report.Tone switch
+        {
+            ShellTone.Mock => new Color(1f, 0.85f, 0.45f),
+            ShellTone.Succeeded => new Color(0.6f, 1f, 0.7f),
+            ShellTone.Unsupported => UnsupportedToastColor,
+            _ => new Color(1f, 0.5f, 0.45f),
+        };
+        _hud.Toast(report.Text, color, report.StaysLong ? ShellFailureToastSeconds : 6);
     }
 
     /// <summary>The toast colour for an action this platform cannot do (C4): a quiet blue-grey, not the failure red.</summary>

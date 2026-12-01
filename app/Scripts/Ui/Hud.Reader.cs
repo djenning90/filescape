@@ -14,7 +14,9 @@ public sealed record ReaderDocument(string Title, string Bbcode, string Footer, 
 /// and clicks over it reach it, never the camera (it is one of <see cref="BlockingRects"/>), its text takes keyboard
 /// focus so the arrows and Page keys scroll it — and its toasts are drawn above it. A link click is decided here for an
 /// in-document anchor (it scrolls to the heading) and handed to Main for anything else (<see cref="ReaderLinkClicked"/>);
-/// "Open with Windows" asks Main too (<see cref="ReaderOpenRequested"/>). A status line under the text says where a link
+/// "Open with Windows" asks Main too (<see cref="ReaderOpenRequested"/>); its label, tooltip and whether it acts come from
+/// the session's shell (<see cref="SetReaderOpen"/>, PD-2: off with a "not available here" reason where the shell cannot
+/// open; Windows' wording unchanged). A status line under the text says where a link
 /// goes while the pointer is on it, and what happened when one was followed or the file opened.
 /// Preserve: nothing here reads a file, follows a link or starts a program; the BBCode's only meta tags are link indices
 /// (<see cref="MarkdownText.Render"/>), so a document cannot make the view do anything a click does not ask for.
@@ -35,6 +37,9 @@ public partial class Hud
     private RichTextLabel _readmeText = null!;
     private Button _readmeClose = null!, _readmeOpen = null!;
     private ReaderDocument? _reader;
+
+    /// <summary>The Open button as the session's shell allows it (<see cref="SetReaderOpen"/>); Windows' wording until then.</summary>
+    private ReaderOpenButton _readerOpenState = ReaderActions.OpenButton(hasPath: true, liveData: true, ShellCapabilities.Windows);
 
     /// <summary>A heading to scroll to once the new text is laid out (RichTextLabel lays out after the text is set).</summary>
     private string? _pendingAnchor;
@@ -76,7 +81,7 @@ public partial class Hud
         _readmeTitle.AddThemeFontSizeOverride("font_size", 18);
         head.AddChild(_readmeTitle);
         // AD-94: leaving FileScape for Windows' app looks like leaving (↗, the cool outline), apart from reading here.
-        _readmeOpen = LeaveButton.Make("Open with Windows ↗ (Enter)", "Leaves FileScape: opens this file with the app Windows uses for it.");
+        _readmeOpen = LeaveButton.Make(_readerOpenState.Label, _readerOpenState.Tooltip);
         _readmeOpen.Pressed += RequestReaderOpen;
         head.AddChild(_readmeOpen);
         _readmeClose = MakeButton("Close (Esc)", HideReadme, "Close the reading view.");
@@ -124,7 +129,7 @@ public partial class Hud
         _readmeText.Text = doc.Bbcode;
         _readmeText.ScrollToLine(0);
         _readmeFooter.Text = doc.Footer;
-        _readmeOpen.Visible = doc.Path != null;
+        _readmeOpen.Visible = doc.Path != null && _readerOpenState.Visible;
         _statusSticky = false;
         _readmeStatus.Text = "";
         _readmePanel.Visible = true;
@@ -211,6 +216,21 @@ public partial class Hud
 
     /// <summary>Probe access: the same as clicking link <paramref name="index"/> in the reading view.</summary>
     public void ProbeClickReaderLink(int index) => OnReaderMeta(index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>
+    /// The reading view's Open button for the session's shell (Main, when it makes the shell; PD-2): its label and tooltip,
+    /// and off (still shown, with the reason) where the shell cannot open. Enter still asks Main, which says why.
+    /// </summary>
+    public void SetReaderOpen(ReaderOpenButton state)
+    {
+        _readerOpenState = state;
+        _readmeOpen.Text = state.Label;
+        _readmeOpen.TooltipText = state.Tooltip;
+        _readmeOpen.Disabled = !state.Enabled;
+    }
+
+    /// <summary>The reading view's Open button as set for this shell (probes).</summary>
+    public ReaderOpenButton ReaderOpenState => _readerOpenState;
 
     /// <summary>Open with Windows (the button, or Enter while reading).</summary>
     public void RequestReaderOpen()
