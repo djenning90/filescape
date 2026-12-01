@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-01, synth 0.6 in FileScape: Expressive instrument voicing by default, reversible in Settings (AD-105); see "Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)". Before it, general music import, live tempo and optional repertoire (synth 0.5.0, AD-104); see "Music import and optional repertoire (2026-12-01)". Before it, the review and hardening of the synth extraction and platform layer (2026-11-30). Before that, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
+Last updated: 2026-12-01, synth 0.6 in FileScape: Expressive instrument voicing by default, reversible in Settings (AD-105), pinned to the final synth 0.6 commit `757f53c`; see "Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)". Before it, general music import, live tempo and optional repertoire (synth 0.5.0, AD-104); see "Music import and optional repertoire (2026-12-01)". Before it, the review and hardening of the synth extraction and platform layer (2026-11-30). Before that, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
 
 Publication preparation update (2026-11-25): the normal checkout now tracks the cleaned public GitHub
 history. Candidate `e07392560983` is freshly exported and packaged with MIT, third-party notices, and .NET 10.0.15;
@@ -21,32 +21,42 @@ Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** 
 
 Part of the [expression brief](briefs/synth-expression-visualization-portability.md) §4 ([plan](briefs/synth-expression-visualization-portability-plan.md),
 FSND-1..3; AD-105). Evidence: `%LOCALAPPDATA%\FileScape\evidence\2026-12-01-expression\` (`golden\README-fsnd.md`,
-`in-game\clips.md`).
+`in-game\final\clips.md`).
 
-- **Pin (FSND-1, demonstrated):** synth 0.6.0, upstream `1f7437c`, through `tools/update-synth.sh`; no FileScape API
-  change was needed; Core builds from the vendored snapshot with no sibling checkout. The engine folder is
-  self-contained (its own `Directory.Build.props` carries the version).
+- **Pin (FSND-1, demonstrated):** synth 0.6.0, upstream `757f53c` (the final 0.6 commit; re-pinned from the first pin
+  `1f7437c` in `eafcbe9`), through `tools/update-synth.sh`; no FileScape API change was needed; Core builds from the
+  vendored snapshot with no sibling checkout. The engine folder is self-contained (its own `Directory.Build.props`
+  carries the version and keeps a host's `.globalconfig` out; its own `.gitignore` and MIT-only LICENSE; 64 files).
+  The re-pin brings the review fixes (StopAuditions, envelope and audition docs, meter restarts), the string gain
+  rebalance and VOICING-3 (no bow or breath transient on slurred orchestral lead notes at Expressive).
 - **Expressive by default, reversible (FSND-2, demonstrated in code and tests):** `Preferences.MusicVoicing`
   (`musicVoicing`: `expressive` | `classic`, default Expressive), applied through `SkyAudio.SetVoicing`, Settings → Music →
   "Instrument voicing". Probes choose a voicing with `FILESCAPE_MUSIC_VOICING` (audio only; never the preferences).
 - **Golden (demonstrated, WSL and Windows):** 433/433 `/classic` lines equal the 0.5 lines; 410 default lines change
-  (the same notes, re-voiced), each group explained in `golden\README-fsnd.md`; FileScape's lines equal the synth's own.
+  (the same notes, re-voiced), each group explained in `golden\README-fsnd.md`; FileScape's lines equal the synth's own
+  final capture. The re-pin to `757f53c` changes exactly 22 default lines against the first pin, the same on both OSes,
+  all DeepWoods (VOICING-3: 15 steady, 4 band-3 places, 3 cycles); no notes, state, value, static or `/classic` line.
 - **Behaviour baseline (demonstrated, WSL and Windows):** layouts, composers and walkers byte-identical; the 6 audio lines
-  change; the new `audio-classic` section equals the old audio lines.
+  change; the new `audio-classic` section equals the old audio lines. The re-pin leaves the whole baseline byte-identical
+  to the first pin's (its worlds are Hub, the roots, Repository, bands 2 and 4; none is DeepWoods).
 - **DECKS-3:** still dormant (the drone code is unchanged; the Classic hazard lines equal 0.5).
-- **Tests:** WSL Core 1212 passed, 23 skipped; Windows Core 1210 passed, 25 skipped; 0 failed.
-- **Staged build (not promoted):** `485b1466742c` at
-  `C:\Users\David\AppData\Local\FileScape\staging-20261201-200627-1167268\FileScape.exe`.
-- **Journeys (demonstrated):** on `b59adb4dc2c4` (the same code but the Settings label column): planets-audio-gaps 9/0,
-  planets-sound 35/0, planets-music 13/0, planets-hazard 82/0 (3 skips: measurements, functional tier),
-  planets-dialog-keys 139/0, planets-screenshot 164/0; rerun on `485b1466742c` after the label fix:
-  planets-screenshot 164/0, planets-dialog-keys 139/0. planets-starter-music passed 9/0 in both voicings during the
-  recordings. These check continuity, levels, mute and wiring, not timbre.
-- **In-game clips (FSND-3, recorded, not listened to):** 8 matched Classic/Expressive pairs from the staged build
-  (Godot's own mix): the hub's Homecoming, the overlook, the overview, a repository world (rhythmic; no band world is
-  reached by these probes), the Hazard world, the edge warning and fall, wind-up/launch/landing, the bell toll.
-  Loudness within 0.2 LU per pair; the hub clip's detected onsets fall 1.67 → 1.20 /s (as the synth measured for the
-  orchestral world) — worth David's ear first. Table: `in-game\clips.md`.
+- **Tests (at `eafcbe9`):** WSL Core 1212 passed, 23 skipped; Windows Core 1210 passed, 25 skipped; 0 failed.
+- **Staged build (not promoted):** `eafcbe9ba206` at
+  `C:\Users\David\AppData\Local\FileScape\staging-20261201-210656-1269185\FileScape.exe` (the first pin's
+  `485b1466742c` staging is superseded).
+- **Journeys (demonstrated):** on `eafcbe9ba206` (journeys-20261201-210802): planets-audio-gaps 9/0, planets-sound 35/0,
+  planets-music 13/0, planets-hazard 82/0 (3 skips: measurements, functional tier). planets-starter-music passed
+  9/0 in both voicings during the recordings (with planets-music 13/0, planets-hazard 81/0 and planets-lookouts 79/0,
+  real time). On the first pin also planets-dialog-keys 139/0 and planets-screenshot 164/0 (the Settings panel;
+  unchanged by the re-pin). These check continuity, levels, mute and wiring, not timbre.
+- **In-game clips (FSND-3, recorded, not listened to):** 8 matched Classic/Expressive pairs, re-recorded on the
+  re-pinned build `eafcbe9ba206` (Godot's own mix; `in-game\final\clips.md`; the first pin's set stays in `in-game\`):
+  the hub's Homecoming, the overlook, the overview, a repository world (rhythmic; no band world is reached by these
+  probes), the Hazard world, the edge warning and fall, wind-up/launch/landing, the bell toll. None plays DeepWoods, so
+  they match the first pin's within run-to-run variation. Loudness within 0.2 LU per pair; the hub clip's detected onsets
+  fall 1.60 → 1.20 /s (first pin 1.67 → 1.20); the synth's offline classification of the same detector puts 54 % of the
+  hub's onsets at note starts at Classic and 78 % at Expressive (not measurable in-game: no note timeline) — worth
+  David's ear first.
 - **Unknown:** whether it sounds better. David's listening is the acceptance.
 
 ## Music import and optional repertoire (2026-12-01)

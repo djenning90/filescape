@@ -2697,8 +2697,8 @@ as FileScape while naming remains open.
   preserving the themes, arrangements, beat-aligned cues, reactive music, volume and mute, the hazard character and
   continuity; any change to expected golden output must be explained and the old comparison kept. David's direction
   (2026-12-01): no backward compatibility is needed and every capability is on by default; most of the music should
-  improve. Synth 0.6 (upstream `1f7437c`) makes `InstrumentVoicing.Expressive` every engine's default
-  (`SynthEngine.DefaultVoicing`) and keeps `InstrumentVoicing.Classic`, the 0.5 sound, selectable and bit-identical.
+  improve. Synth 0.6 (upstream `757f53c`, its final 0.6 commit; first pinned at `1f7437c`) makes
+  `InstrumentVoicing.Expressive` every engine's default (`SynthEngine.DefaultVoicing`) and keeps `InstrumentVoicing.Classic`, the 0.5 sound, selectable and bit-identical.
 - **Decision:** FileScape vendors synth 0.6 through `tools/update-synth.sh` and plays Expressive by default. The voicing
   is a reversible preference: `Preferences.MusicVoicing` (JSON `musicVoicing`: `expressive` | `classic`; missing or
   unknown values give the default, `MusicVoicings.GameDefault`), applied by `Main.ApplySound` through
@@ -2712,8 +2712,10 @@ as FileScape while naming remains open.
   rendered again at Classic under `<label>/classic` and all 433 equal their 0.5 lines on WSL and Windows
   (`tools/golden-classic-check.py`). The behaviour baseline's 6 audio lines change and a new `audio-classic` section
   reproduces the old ones exactly; its layouts, composers and walkers are byte-identical. The explanation per group and
-  per line is in the commits (`ee964e7`, `18cf9cf`) and the evidence folder's `golden/README-fsnd.md`. Unchanged on
-  purpose: the hazard and abyss lead (`Lead.Unstable`), the launch, landing, select and hazard cues alone, ducks, the
+  per line is in the commits (`ee964e7`, `18cf9cf`) and the evidence folder's `golden/README-fsnd.md`. The re-pin to
+  `757f53c` (`eafcbe9`) changes only 22 DeepWoods default lines against the first pin (VOICING-3: no bow or breath
+  transient on slurred orchestral lead notes); the `/classic` lines and the whole behaviour baseline are unchanged.
+  Unchanged on purpose: the hazard and abyss lead (`Lead.Unstable`), the launch, landing, select and hazard cues alone, ducks, the
   grid and the timing contracts; the Hazard world changes only through its snare and crash.
 - **DECKS-3 stays dormant:** `SkySynth.Escape.cs` is unchanged by the pin, the drone condition is untouched and the
   synth's `DECKS3_…` test passes. Fixing it remains a separate listening choice.
