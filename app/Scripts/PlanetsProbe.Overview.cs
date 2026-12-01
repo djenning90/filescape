@@ -112,24 +112,22 @@ public partial class PlanetsProbe
         Check(App.Signs.ShownIds.Contains(P.UniverseSelected), $"the selected world ({Tree.DisplayName(P.UniverseSelected)}) is named first");
         await Shot("overview-names");
         var other = placed.Where(p => p.Id != P.UniverseSelected && Tree.Contains(p.Id)).Select(p => p.Id).FirstOrDefault(-1);
+        // The names can still be moving here (discovery grows the layout: 93 then 94 bodies in full-20261130-004404, where
+        // the click landed beside the name): click once the name has stood still, as for the double-click below
+        // (review-hardening T4, 2026-11-30). How far it moved since the names were checked is logged.
+        var sampled = other >= 0 && App.Signs.ShownRectById.TryGetValue(other, out var r1) ? r1 : new Rect2();
+        if (other >= 0) await WaitNameStill(other);
         if (other >= 0 && App.Signs.ShownRectById.TryGetValue(other, out var rect))
         {
+            Log(F($"  the name {Tree.DisplayName(other)} moved {rect.Position.DistanceTo(sampled.Position):0.0} px before it stood still"));
             var focuses = P.UniverseLabelFocuses;
             await Click(rect.GetCenter());
             await Frames(10);
             Check(P.UniverseSelected == other && P.UniverseLabelFocuses == focuses + 1 && P.UniverseOpen, $"a click on the name {Tree.DisplayName(other)} focuses that world (not one under the name)");
             await Seconds(1.2);
-            // The focus reframes the camera and the names follow it: click once the name has stood still for 10 frames
+            // The focus reframes the camera and the names follow it: click once the name has stood still
             // (seventh-pass integration: at 1.2 s on the hub the press found another name where this one had been).
-            var still = 0;
-            var prev = new Rect2();
-            for (var f = 0; f < 240 && still < 10; f++)
-            {
-                await Frames(1);
-                var now = App.Signs.ShownRectById.TryGetValue(other, out var r0) ? r0 : new Rect2();
-                still = now.Size.X > 0 && now.Position.DistanceTo(prev.Position) < 0.5f ? still + 1 : 0;
-                prev = now;
-            }
+            await WaitNameStill(other);
 
             if (App.Signs.ShownRectById.TryGetValue(other, out var again))
             {
@@ -151,6 +149,29 @@ public partial class PlanetsProbe
         await Shot("overview-reach");
         P.SelectInUniverse(App.Navigator.Current); // [direct] where you stand chosen again, the camera back in (as a click on it)
         await Seconds(1.5);
+    }
+
+    /// <summary>Frames a name must keep its place (within <see cref="NameStillPixels"/>) before a probe clicks it.</summary>
+    private const int NameStillFrames = 10;
+
+    /// <summary>How far a name may move between two frames and still count as standing still, viewport units.</summary>
+    private const float NameStillPixels = 0.5f;
+
+    /// <summary>The most frames to wait for a name to stand still (4 s at 60 frames per second); the click follows anyway.</summary>
+    private const int NameStillMaxFrames = 240;
+
+    /// <summary>Waits until the overview name of <paramref name="id"/> has kept its place for <see cref="NameStillFrames"/> frames.</summary>
+    private async Task WaitNameStill(int id)
+    {
+        var still = 0;
+        var prev = new Rect2();
+        for (var f = 0; f < NameStillMaxFrames && still < NameStillFrames; f++)
+        {
+            await Frames(1);
+            var now = App.Signs.ShownRectById.TryGetValue(id, out var r0) ? r0 : new Rect2();
+            still = now.Size.X > 0 && now.Position.DistanceTo(prev.Position) < NameStillPixels ? still + 1 : 0;
+            prev = now;
+        }
     }
 
     /// <summary>T, a moment for the pull-back, then what is drawn: a count, sizes, a screenshot.</summary>
