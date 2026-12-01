@@ -1793,9 +1793,17 @@ public partial class Main : Node3D
         if (CardActionsFor(node).Open is { Enabled: false } off) { ToastUnavailable(off); return; }
         if (node.IsHub)
         {
-            // The hub has no filesystem path (PLANET-87): Open shows This PC, which is what it stands for.
-            var r = _shell.Open(SelectionActions.ThisPcShellPath);
-            ReportShell(r.Succeeded && !r.WasMock && !_recordShell ? r with { Message = "This PC opened in File Explorer." } : r);
+            // The hub has no filesystem path (PLANET-87): Open shows This PC, which is what it stands for. The view comes
+            // from the shell (PD-6: a platform without one has the card's Open off, so this is not reached on live data);
+            // synthetic data's mock shell is given Windows' name, which it only describes.
+            if ((_tree.Source.IsLive ? _shell.Capabilities.ComputerView : SelectionActions.ThisPcShellPath) is not { } computer)
+            {
+                ToastUnavailable(CardActionsFor(node).Open);
+                return;
+            }
+
+            var r = _shell.Open(computer);
+            ReportShell(r.Succeeded && !r.WasMock && !_recordShell ? r with { Message = $"This PC opened in {_shell.Capabilities.FileManagerName}." } : r);
             return;
         }
 
