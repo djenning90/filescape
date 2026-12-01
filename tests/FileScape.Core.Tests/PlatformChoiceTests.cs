@@ -90,8 +90,8 @@ public class PlatformChoiceTests
     {
         // The shape AppPlatform.Compose uses: the factory is a separate, never-inlined method whose body alone names the
         // adapter, so only calling it would load the adapter's assembly. This covers PlatformChoice and that shape, not
-        // the app's composition itself (the app is not loaded here), and not phase 1's Main.StartScan/SetupScreenshots,
-        // which still construct WindowsShellActions on every OS until phase 2.
+        // the app's composition itself (the app is not loaded here; PlatformBoundaryTests' source scan shows that only
+        // AppPlatform.cs names the adapter in the app).
         WindowsFactoryCalls = 0;
         var p = PlatformChoice.Create(PlatformChoice.CurrentHost, recordShell: false, detachLaunches: true, OperatingSystem.IsWindows() ? WindowsServices : null);
         WindowsFactoryCalls.Should().Be(0);

@@ -85,14 +85,15 @@ composition names the adapter in the app; Windows executables named in Core or a
 ## 2. Capability matrix
 
 Windows: the adapter, demonstrated by the Windows test suite and the journeys listed in section 7. Linux: what the
-portable services do, demonstrated by `PlatformChoiceTests` on WSL (contract only; no Linux GUI run); where the phase 1
-app differs, the row says so. macOS: the same code path as Linux; **not validated** (no macOS host).
+portable services do, demonstrated by `PlatformChoiceTests` on WSL (contract only; no Linux GUI run); since phase 2 the
+app composes those same services off Windows (`AppPlatform.Compose`), which has not been observed on a Linux desktop
+(section 6). macOS: the same code path as Linux; **not validated** (no macOS host).
 
 | Area | Windows | Linux (today) | macOS (today) | Linux/macOS adapter to write |
 |---|---|---|---|---|
-| Open a file with its app / a folder in the file manager | ShellExecuteEx (explicit `open` verb for folders, PLANET-191); via Explorer outside the console job (PLANET-89) | unsupported. Portable services: "FileScape cannot open … on Linux yet: it has no Linux shell adapter …" (`Unsupported`). Phase 1 app: "Opening files requires Windows." (Main still builds `WindowsShellActions`) | same | `xdg-open` / `gio open`; macOS `open` |
-| Show in folder, item selected | SHOpenFolderAndSelectItems | unsupported (as above; phase 1 app: "Explorer requires Windows.") | same | `org.freedesktop.FileManager1.ShowItems` over D-Bus, else open the parent (`RevealSelectsItem = false`); macOS `open -R` |
-| Start a program with arguments | ShellExecuteEx, `WindowsCommandLine` quoting | unsupported (as above; phase 1 app: "Starting programs requires Windows.") | same | `Process.Start` with `ArgumentList`, `UseShellExecute = false`, stdio redirected to null, detached (`setsid`) |
+| Open a file with its app / a folder in the file manager | ShellExecuteEx (explicit `open` verb for folders, PLANET-191); via Explorer outside the console job (PLANET-89) | unsupported. Portable services: "FileScape cannot open … on Linux yet: it has no Linux shell adapter …" (`Unsupported`) | same | `xdg-open` / `gio open`; macOS `open` |
+| Show in folder, item selected | SHOpenFolderAndSelectItems | unsupported (as above) | same | `org.freedesktop.FileManager1.ShowItems` over D-Bus, else open the parent (`RevealSelectsItem = false`); macOS `open -R` |
+| Start a program with arguments | ShellExecuteEx, `WindowsCommandLine` quoting | unsupported (as above) | same | `Process.Start` with `ArgumentList`, `UseShellExecute = false`, stdio redirected to null, detached (`setsid`) |
 | Risky-to-open classification (FILE-03) | extension list (`LaunchRisk`) | Windows list only: the executable bit, `.desktop`, `.sh`, `.AppImage` are **not** recognised | `.app`, `.command`, `.pkg` not recognised | per-OS `LaunchRisk` (policy, Core) |
 | Terminal here | Windows Terminal (`wt.exe -d`) or PowerShell; a WSL folder opens `wsl.exe -d <distro> --cd` | none: `TerminalLaunch.For` gives null for a POSIX path, the row is not offered | same | `$TERMINAL`, `x-terminal-emulator`, `gnome-terminal --working-directory`, `konsole --workdir`; macOS `open -a Terminal` |
 | Open project in an editor | `.sln` association; VS Code (`Code.exe`); VS Code WSL remote | "No editor found for this project here" | same | `code` on PATH; a POSIX case in `EditorLaunch.Options` |

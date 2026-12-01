@@ -25,7 +25,8 @@ public sealed class WindowsShellActions : IShellActions
 
     /// <summary>
     /// Open, reveal with the item selected, and start, in File Explorer's name; nothing off Windows, where every action
-    /// below answers Unsupported (phase 1 of Milestone C still builds this shell on every OS from Main.StartScan).
+    /// below answers Unsupported (the app composes this shell only on Windows, through AppPlatform; the guard keeps the
+    /// type honest if it is ever built elsewhere).
     /// </summary>
     public ShellCapabilities Capabilities => OperatingSystem.IsWindows() ? ShellCapabilities.Windows : ShellCapabilities.None;
 
