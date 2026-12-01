@@ -66,6 +66,9 @@ public partial class SynthEngine
     /// <summary>The liquid lead's vibrato: seconds before it begins and to reach its depth (classic: at full depth from the onset).</summary>
     private const float LiquidVibratoDelaySeconds = 0.15f, LiquidVibratoRiseSeconds = 0.25f;
 
+    /// <summary>The expressive marimba's release when let go (T60 seconds; the damped bar; EstimatedSoundingSeconds reads it too).</summary>
+    private const float ExpressiveMarimbaReleaseSeconds = 0.3f;
+
     /// <summary>The marimba's decay for a note at <paramref name="hz"/>, T60 seconds.</summary>
     private static float MarimbaDecay(float hz) =>
         Math.Clamp(MarimbaDecayAtA4Seconds * MathF.Pow(440f / MathF.Max(1f, hz), MarimbaDecayPitchExponent), MarimbaShortestDecaySeconds, MarimbaLongestDecaySeconds);
@@ -93,7 +96,7 @@ public partial class SynthEngine
                 spec = NoteSpec.Bell(hz, ratio: 1f, index: 1.3f * b, indexDecay: 0.25f) with { Attack = 0.003f, Decay = 0.6f, Sustain = 0.4f, Hold = hold, Release = DigitalRelease, Send = DigitalSend, ToneHz = 4000 };
                 return true;
             case Lead.Marimba:
-                spec = NoteSpec.Bell(hz, ratio: 4f, index: 0.9f * b, indexDecay: 0.04f) with { Attack = 0.002f, Decay = MarimbaDecay(hz), Sustain = 0f, Hold = hold, Release = 0.3f, Send = MarimbaSend, ToneHz = 6000 };
+                spec = NoteSpec.Bell(hz, ratio: 4f, index: 0.9f * b, indexDecay: 0.04f) with { Attack = 0.002f, Decay = MarimbaDecay(hz), Sustain = 0f, Hold = hold, Release = ExpressiveMarimbaReleaseSeconds, Send = MarimbaSend, ToneHz = 6000 };
                 return true;
             case Lead.Pluck:
                 spec = NoteSpec.Tone(Wave.SoftSquare, hz) with { Attack = 0.003f, Decay = 0.4f, Sustain = 0.3f, Hold = hold, Release = PluckRelease, Send = PluckSend, ToneHz = 3000 };

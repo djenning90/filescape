@@ -258,7 +258,7 @@ public partial class SynthEngine
     /// <summary>
     /// How many voices of the pool one note of <paramref name="instrument"/> starts under <paramref name="voicing"/> (the
     /// supersaw three, the piano two, a bell one…; the expressive voicing, the default, adds a bow or breath to the violins,
-    /// cello, string pad, clarinet and oboe, and the flute's breath is there in both): with
+    /// cello, string pad, clarinet and oboe and a pick to the pluck, and the flute's breath is there in both): with
     /// <see cref="EstimatedSoundingSeconds"/>, what an importer uses to estimate the voices a piece needs.
     /// </summary>
     public static int VoicesPerNote(SketchInstrument instrument, InstrumentVoicing voicing = DefaultVoicing) =>
@@ -276,7 +276,7 @@ public partial class SynthEngine
             or SketchInstrument.Violin or SketchInstrument.Viola or SketchInstrument.SoloCello or SketchInstrument.Contrabass
             or SketchInstrument.StringEnsemble or SketchInstrument.TremoloStrings or SketchInstrument.ReeseBass
             or SketchInstrument.TranceLead or SketchInstrument.SawPad or SketchInstrument.TechnoKick
-            or SketchInstrument.TechnoClap or SketchInstrument.TechnoHat or SketchInstrument.TechnoOpenHat => 2, // the 0.6 strings: the voice and its bow
+            or SketchInstrument.TechnoClap or SketchInstrument.TechnoHat or SketchInstrument.TechnoOpenHat => 2, // two voices: the older ones' second layer; the 0.6 strings' bow (the bass's rosin), the reese's sub, the trance lead's octave saw, the saw pad's second stack, the techno kick's click, the clap's tail, the hats' metal
         _ => 1,
     };
 
@@ -284,16 +284,27 @@ public partial class SynthEngine
     /// About how long a note of <paramref name="instrument"/> held for <paramref name="lengthSeconds"/> keeps its voices,
     /// seconds from its start: until it is ≈ 40 dB down (two thirds of a T60), where losing it to a newer note is not heard.
     /// Held instruments: the length plus the release; struck ones that ring on their own (harp, kit, timpani): their decay;
-    /// struck ones that are damped when let go (piano, marimba, guitar): whichever ends first. An estimate for planning
-    /// voices, not a promise about the samples.
+    /// struck ones that are damped when let go (piano, marimba, guitar): whichever ends first. Under
+    /// <paramref name="voicing"/> (as <see cref="VoicesPerNote"/>): the expressive marimba rings longer in the low register
+    /// and the expressive closed hat lasts longer when played hard, so their estimates follow the voicing; every other
+    /// expressive change shortens a sound, and the classic figure is kept (an overestimate, the safe side). An estimate for
+    /// planning voices, not a promise about the samples.
     /// </summary>
-    public static double EstimatedSoundingSeconds(SketchInstrument instrument, int midiNote, double lengthSeconds)
+    public static double EstimatedSoundingSeconds(SketchInstrument instrument, int midiNote, double lengthSeconds, InstrumentVoicing voicing = DefaultVoicing)
     {
         const double Audible = 2.0 / 3.0; // ≈ −40 dB of a T60
         var length = Math.Max(0, lengthSeconds);
         double Held(double release) => length + Audible * release;
         double Free(double decay) => Audible * decay;
         double Damped(double decay, double release) => Math.Min(Held(release), Free(decay));
+        if (voicing == InstrumentVoicing.Expressive)
+        {
+            // The expressive marimba's decay follows the pitch, the hat's the velocity (taken at its longest, full velocity);
+            // both as voiced in SynthEngine.ExpressiveWorlds.cs.
+            if (instrument == SketchInstrument.Marimba) return Damped(MarimbaDecay(MidiHz(midiNote)), ExpressiveMarimbaReleaseSeconds);
+            if (instrument == SketchInstrument.Hat) return Free(HatDecaySeconds + HatVelocityDecaySeconds);
+        }
+
         return instrument switch
         {
             SketchInstrument.Bell => Held(0.4),

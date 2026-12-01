@@ -8,8 +8,8 @@
        repository root's Directory.Build.props imports this file, so the import module, the command line, the tests, the
        examples, the player and the bank keep exactly these settings and this version, defined once.
        The other guards beside this file stop the walks this one does not: Directory.Build.targets (a host's targets),
-       Directory.Packages.props (a host's central package management and global package references) and .editorconfig
-       (root = true: a host's analyser severities).
+       Directory.Packages.props (a host's central package management and global package references), .editorconfig
+       (root = true: a host's analyser severities) and DiscoverGlobalAnalyzerConfigFiles below (a host's .globalconfig).
        What a change must preserve: import nothing above this folder (ArchitectureTests: the engine is self-contained);
        the analyser and warning settings the code was written under (they match FileScape's at the extraction,
        2026-11-29); the separate Windows output folders, because Windows and WSL builds share one source tree. -->
@@ -39,6 +39,12 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
     <Deterministic>true</Deterministic>
+    <!-- Roslyn also adds every .globalconfig in a folder above a compiled file (Microsoft.Managed.Core.targets,
+         GlobalAnalyzerConfigFiles); root = true in .editorconfig does not stop that search. A host's .globalconfig could
+         raise an analyser rule to an error and break the copied engine's build (shown 2026-12-01: CA1308 as error, 2
+         errors). Off here, so the engine compiles with its own analyser settings only (the repository has no
+         .globalconfig; check-copy-out.sh's hostile layer has one). -->
+    <DiscoverGlobalAnalyzerConfigFiles>false</DiscoverGlobalAnalyzerConfigFiles>
     <!-- The same suppressions as FileScape's at the extraction: CA1515/CA1711 etc. conflict with public-by-default types.
          The engine itself needs only CA1051 and CA1720 (2026-12-01 investigation); the list is shared with the
          repository's other projects through the root import, so it stays whole. -->

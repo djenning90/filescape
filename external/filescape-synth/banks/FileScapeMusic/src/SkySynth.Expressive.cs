@@ -16,16 +16,23 @@ namespace FileScape.Synth;
 //   - arpeggios, stabs and counter-lines: lower sends (a 16th arpeggio at send 0.45 piles its tails up), the glass
 //     arpeggio's FM index follows the accent;
 //   - the square and pluck leads (WSL's theme and command line, the trails' motif): a pick at the onset (the engine's
-//     EnqueueOnsetTransient), as the orchestral leads have their bow or breath;
+//     EnqueueOnsetTransient), as the orchestral leads (Violins, Cello, Clarinet, Oboe through PlayLead and the theme) have
+//     their bow or breath; none of them on a legato glide (a slurred note is not re-articulated);
 //   - the hub's music box, journeys and arrival bells: drier, the music box's strike follows its accent;
 //   - cues: the bell tower's partials a little drier with a brighter clang (its 10 partials at send 0.55 had the largest
 //     reverb share of any clip), the arrival chord's attack shorter (it lands on the beat) and drier. Launch, landing,
 //     select and the hazard cues are unchanged: they are already short, dry and defined.
 // The hazard world keeps its score and its unstable lead (never re-voiced); it changes only through the kit's snare and
-// crash. Nothing here changes a note, a time, a tempo, a duck, an arrangement or a cue's timing, and nothing adds a voice.
-// What a change must preserve: at Classic every helper returns its argument (the golden file's Classic lines are
-// unchanged); the Rand01 order changes only at Expressive (it does not: no voice is added); each world's loudness stays
-// within about ±1 dB LUFS of Classic (metrics.md); the abyss (pinned at Classic) and DECKS-3 (EscapePad) are untouched.
+// crash. Nothing here changes a note, a time, a tempo, a duck, an arrangement or a cue's timing. The helpers here add no
+// voice, but the onset transients do: at Expressive each pick, bow or breath is one more voice per affected lead note
+// (VoicesPerNote counts it), and every voice start draws the engine's noise seed (NextSeed, the stream Rand01 reads),
+// so at Expressive every later voice's seed and drift, and Rand01's draws (a footstep's cutoff in Step), differ from
+// Classic. Determinism holds within a voicing; nothing is shared between the two.
+// What a change must preserve: at Classic every helper returns its argument and EnqueueOnsetTransient queues nothing (the
+// golden file's /classic lines are the 0.5 lines, and the Rand01 order at Classic is unchanged); each world's loudness
+// stays within about ±1 dB LUFS of Classic (metrics.md); DECKS-3 (EscapePad) is untouched. The abyss has no voicing of its
+// own: it plays the Expressive kit by default (the engine's voicing), and its Classic render is the one pinned by a hash
+// (The_abyss_is_the_AD52_hazard_score_unchanged), with the Expressive render hashed beside it.
 public sealed partial class SkySynth
 {
     /// <summary>True when the engine voices its notes expressively (<see cref="SynthEngine.Voicing"/>).</summary>

@@ -202,7 +202,9 @@ public sealed partial class Sequence
     /// map (the beat grid tempo changes land on, and the source tempo reported) is <paramref name="beatsPerMinute"/> as a
     /// constant tempo when given; else the score's own (<see cref="SketchScore.Tempo"/>, which SketchWriter records;
     /// BRIEF-2); else the default 120 BPM, which is only a grid. The map changes no note's time. The score's meters
-    /// (<see cref="SketchScore.Meters"/>) become the sequence's (none: 4/4 assumed).
+    /// (<see cref="SketchScore.Meters"/>) become the sequence's (none: 4/4 assumed), with whether they are assumed; with
+    /// <paramref name="beatsPerMinute"/> each meter is moved to the beat of that constant tempo at the same second as in the
+    /// score's own map (the meters were written in the score's beats), so a bar change stays where the music has it.
     /// </summary>
     public static Sequence FromScore(SketchScore score, double? beatsPerMinute = null)
     {
@@ -225,7 +227,24 @@ public sealed partial class Sequence
         }
 
         var lanes = parts.Select((p, i) => new SequenceLane(p.ToString(), instruments[i], p, Percussion: p == SketchPart.Drums)).ToArray();
-        IReadOnlyList<TempoPoint> tempo = beatsPerMinute is { } bpm ? [new TempoPoint(0, 0, bpm)] : score.Tempo ?? [new TempoPoint(0, 0, DefaultBeatsPerMinute)];
-        return new Sequence(score.Name, lanes, notes, [], tempo, score.Duration, score.Markers) { Meters = score.Meters ?? [] };
+        IReadOnlyList<TempoPoint> written = score.Tempo ?? [new TempoPoint(0, 0, DefaultBeatsPerMinute)];
+        IReadOnlyList<TempoPoint> tempo = beatsPerMinute is { } bpm ? [new TempoPoint(0, 0, bpm)] : written;
+        IReadOnlyList<MeterPoint> meters = score.Meters ?? [];
+        if (beatsPerMinute is { } constant && meters.Count > 0)
+        {
+            // A meter's beat is in the score's own map: its second there, in the constant tempo's beats (rounded to a
+            // micro-beat, so a meter written on a beat stays on one).
+            meters = [.. meters.Select(m => m with { Beat = Math.Round(SecondsAtBeat(written, m.Beat) * constant / 60.0, 6) })];
+        }
+
+        return new Sequence(score.Name, lanes, notes, [], tempo, score.Duration, score.Markers) { Meters = meters, MeterIsAssumed = score.MeterIsAssumed };
+    }
+
+    /// <summary>The second at quarter-note <paramref name="beat"/> of the tempo map <paramref name="tempo"/> (points in order, the first at 0).</summary>
+    private static double SecondsAtBeat(IReadOnlyList<TempoPoint> tempo, double beat)
+    {
+        var i = 0;
+        while (i + 1 < tempo.Count && tempo[i + 1].Beat <= beat) i++;
+        return tempo[i].Seconds + (beat - tempo[i].Beat) * 60.0 / tempo[i].BeatsPerMinute;
     }
 }

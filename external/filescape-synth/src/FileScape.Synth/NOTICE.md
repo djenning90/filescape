@@ -1,7 +1,8 @@
 # Notice
 
 FileScape Synth's engine, by David Jennings. Copyright (c) 2026 David Jennings. MIT licence: see [LICENSE](LICENSE) in
-this folder (the same text as the repository's).
+this folder (the repository's MIT text; the repository's LICENSE also excludes its third-party test music, which is not
+in this folder).
 
 If you use it, please credit "FileScape Synth by David Jennings" and keep the licence notice with the source or the
 built assembly.

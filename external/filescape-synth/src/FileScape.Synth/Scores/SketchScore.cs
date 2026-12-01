@@ -439,6 +439,14 @@ public sealed class SketchScore
     }
 
     private readonly IReadOnlyList<MeterPoint>? _meters;
+
+    /// <summary>
+    /// True when <see cref="Meters"/> are not written but assumed: a <see cref="SketchWriter"/> that never called
+    /// <see cref="SketchWriter.TimeSignature"/> records 4/4 at beat 0 and again at each section's downbeat after a gap
+    /// (<see cref="SketchWriter.AdvanceSeconds"/>) that does not end on a bar of it, so the bars restart where the music
+    /// does; the meter itself is still an assumption (<see cref="Sequence.MeterIsDefault"/> says so).
+    /// </summary>
+    public bool MeterIsAssumed { get; init; }
 }
 
 /// <summary>
@@ -454,7 +462,10 @@ public sealed class SketchScore
 /// <para>Meter (synth 0.6): 4/4 unless <see cref="TimeSignature"/> says otherwise. A time signature sets the bar
 /// <see cref="AdvanceBars"/> moves by (3/4: 12 sixteenths; 6/8: 12; 7/8: 14) from the cursor on, and is recorded as the
 /// score's <see cref="SketchScore.Meters"/> (after a gap, <see cref="AdvanceSeconds"/>, it is recorded again at the next
-/// section's downbeat, so the bars restart there). A writer that never calls it gives no meters (4/4 assumed).</para>
+/// section's downbeat, so the bars restart there). A writer that never calls it gives no meters (4/4 assumed), unless a
+/// gap ends off a bar of that assumed 4/4: then the assumed 4/4 is recorded at beat 0 and at each later section's
+/// downbeat, so the bars restart there too, and the score says the meter is assumed
+/// (<see cref="SketchScore.MeterIsAssumed"/>).</para>
 /// <para>Timing resolution: the sixteenth is a convenience unit, not a grid. Starts and lengths are doubles, so a 32nd is
 /// 0.5, an eighth-note triplet 2/3 (<see cref="NoteValue"/> names them) and any off-grid value works; times are kept to
 /// 100 ns and every note starts on its own frame (docs/timing-and-limits.md).</para>
@@ -473,6 +484,9 @@ public sealed class SketchWriter
     private double _cursorBeats;
     private double _beatsPerMinute;
     private readonly List<MeterPoint> _meters = [];
+
+    /// <summary>True while the meters recorded are the assumed 4/4 (no <see cref="TimeSignature"/> call yet, a gap off its bars).</summary>
+    private bool _meterAssumed;
 
     /// <summary>Quarter-note beats in a 4/4 bar (the beat a tempo map counts).</summary>
     private const double BarBeats = BarSixteenths / 4.0;
@@ -571,13 +585,16 @@ public sealed class SketchWriter
         _barSixteenths = numerator * 16.0 / denominator;
         _barBeats = numerator * 4.0 / denominator;
         var meter = new MeterPoint(_cursorBeats, numerator, denominator);
+        _meterAssumed = false; // a written meter from here on
         if (_meters.Count > 0 && _meters[^1].Beat == _cursorBeats) _meters[^1] = meter;
         else if (_meters.Count == 0 || (_meters[^1].Numerator, _meters[^1].Denominator) != (numerator, denominator)) _meters.Add(meter);
     }
 
     /// <summary>
     /// Moves the cursor on by <paramref name="seconds"/> (a gap between pieces). The beat grid starts again at the new
-    /// cursor on the next whole beat (a tempo-map point there when the gap is not a whole number of beats).
+    /// cursor on the next whole beat (a tempo-map point there when the gap is not a whole number of beats), and the bars
+    /// restart there: the meter in force is recorded at the new downbeat (a written one; or, before any
+    /// <see cref="TimeSignature"/> call, the assumed 4/4 once a gap ends off its bars: <see cref="SketchScore.MeterIsAssumed"/>).
     /// </summary>
     public void AdvanceSeconds(double seconds)
     {
@@ -585,7 +602,14 @@ public sealed class SketchWriter
         var beats = _cursorBeats + seconds * _beatsPerMinute / 60.0;
         _cursorBeats = Math.Ceiling(beats - WholeBeatTolerance);
         if (_cursorBeats - beats > WholeBeatTolerance && seconds > 0) _tempo.Add(new TempoPoint(_cursorSeconds, _cursorBeats, _beatsPerMinute));
-        // A written meter's bars restart at the next section's downbeat (only when TimeSignature was called).
+        // The bars restart at the next section's downbeat. Without a written meter, the assumed 4/4 (counted from beat 0) is
+        // recorded only once a gap ends off one of its bars: a score whose gaps keep to the bars still gives no meters.
+        if (_meters.Count == 0 && seconds > 0 && Math.Abs(Math.IEEERemainder(_cursorBeats, BarBeats)) > WholeBeatTolerance)
+        {
+            _meters.Add(new MeterPoint(0, 4, 4));
+            _meterAssumed = true;
+        }
+
         if (_meters.Count > 0 && _cursorBeats > _meters[^1].Beat) _meters.Add(_meters[^1] with { Beat = _cursorBeats });
     }
 
@@ -599,6 +623,6 @@ public sealed class SketchWriter
         var forward = _tempo.Skip(1).Select((p, i) => p.Seconds > _tempo[i].Seconds && p.Beat > _tempo[i].Beat).All(x => x)
             && _tempo.All(p => p.BeatsPerMinute > 0 && double.IsFinite(p.BeatsPerMinute));
         var meters = _meters.Count > 0 && _meters.Skip(1).Select((m, i) => m.Beat > _meters[i].Beat).All(x => x) ? _meters.ToArray() : null;
-        return new SketchScore(name, notes, _markers.ToArray(), duration) { Tempo = forward ? _tempo.ToArray() : null, Meters = meters };
+        return new SketchScore(name, notes, _markers.ToArray(), duration) { Tempo = forward ? _tempo.ToArray() : null, Meters = meters, MeterIsAssumed = meters != null && _meterAssumed };
     }
 }

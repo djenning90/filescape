@@ -1,6 +1,7 @@
 # FileScape Synth's engine (synth 0.6, PORT). root = true stops the search for .editorconfig files here, so a host above
 # a copied engine cannot raise analyser severities on the engine's sources (shown on 2026-12-01: a host rule made CA1308
 # an error and broke the copied engine's build). The engine's analyser settings are in Directory.Build.props beside this
-# file. What a change must preserve: root = true. Rules added here apply to the engine's sources wherever they compile
+# file (which also turns off the discovery of a host's .globalconfig files: root = true does not stop that search).
+# What a change must preserve: root = true. Rules added here apply to the engine's sources wherever they compile
 # (the bank compiles Durations.cs from this folder).
 root = true

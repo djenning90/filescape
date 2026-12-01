@@ -86,8 +86,9 @@ public sealed record SequenceLaneSettings
 /// What <see cref="SynthEngine.RenderSequence"/> renders: the export of a performance. Every value is what a live engine
 /// would be given (in the order documented there), so the export is the live playback's samples.
 /// <para>What a change must preserve: the defaults are an engine's defaults (seed 72, 44.1 kHz, 40 voices, master 0.8,
-/// reverb 1, brightness 1, every layer 1, tempo 1, every aurora feature on, no envelope override, the classic voicing), so an export with no
-/// options is the music as written.</para>
+/// reverb 1, brightness 1, every layer 1, tempo 1, every aurora feature on, no envelope override, the engine's default
+/// voicing: <see cref="SynthEngine.DefaultVoicing"/>, Expressive; Classic renders the 0.5 sound), so an export with no
+/// options is the music as a live engine plays it.</para>
 /// </summary>
 public sealed record SequenceRenderOptions
 {

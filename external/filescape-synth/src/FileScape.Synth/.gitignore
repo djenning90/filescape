@@ -1,0 +1,7 @@
+# The engine's build output (see README.md, "What is in the folder"). On Windows the folder's Directory.Build.props
+# writes obj.win/ and bin.win/ (the repository's Windows and WSL builds share one tree), which the usual .NET ignore
+# templates do not match.
+bin/
+obj/
+bin.win/
+obj.win/

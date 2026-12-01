@@ -31,6 +31,7 @@ Add a project reference to your `.csproj` (adjust the path to where you put the 
 
 Then render notes to a WAV file (stereo float samples at 44.1 kHz; `WavFile` writes 16-bit PCM by default):
 
+<!-- snippet: engine-scale -->
 ```csharp
 using FileScape.Synth;
 using FileScape.Synth.Scores;
@@ -60,7 +61,8 @@ and call `Render(Span<float>)` from your audio callback; `Render` allocates noth
 | `Directory.Build.props` | the build settings and the version: the single source of truth, also for the repository |
 | `Directory.Build.targets` | empty: stops a host's targets file from reaching the engine |
 | `Directory.Packages.props` | turns central package management off: a host's package settings cannot add a package |
-| `.editorconfig` | `root = true`: a host's analyser severities do not apply to the engine's sources |
+| `.editorconfig` | `root = true`: a host's `.editorconfig` severities do not apply to the engine's sources (a host's `.globalconfig` is kept out by `DiscoverGlobalAnalyzerConfigFiles` in `Directory.Build.props`) |
+| `.gitignore` | keeps the build output out of version control: `bin/`, `obj/`, and on Windows `bin.win/` and `obj.win/` (the folder's Windows output names, kept from the repository, where Windows and WSL share one tree; the usual .NET ignore templates do not match them) |
 | `LICENSE`, `NOTICE.md` | the MIT licence and the credits |
 
 ## What is not in the folder, and how to add it
@@ -73,7 +75,9 @@ Each of these lives in the repository the folder comes from, beside it; none is 
   `<Project><Import Project="$(MSBuildThisFileDirectory)FileScape.Synth/Directory.Build.props" /></Project>` (this is
   what the repository's root file does).
 - **Godot playback** (`godot/SynthPlayer.cs`, a Godot 4 C# node shipped as source). Add the file to your Godot project
-  (a `Compile Include` link or a copy) and reference this csproj from the Godot project.
+  (a `Compile Include` link or a copy) and reference this csproj from the Godot project. The engine targets `net10.0`,
+  so the Godot project's `TargetFramework` must be `net10.0` too (the editor's template may target an older one: restore
+  then fails with NU1201), as in the repository's `playground/FileScape.Synth.Playground.csproj`.
 - **The FileScape music bank** (`banks/FileScapeMusic`: FileScape's own compositions as a generator on the engine) and
   **the player** (`playground/`), the command line, the examples and the tests. They are optional hosts and modules of
   the engine; the engine names none of them.

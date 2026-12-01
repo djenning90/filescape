@@ -196,7 +196,9 @@ public sealed partial class SkySynth
                 break;
             default:
                 Enqueue(MusicLayer.Melody, at, spec);
-                EnqueueOnsetTransient(MusicLayer.Melody, at, lead, hz, gain, pan, g); // a bow or a breath at Expressive; nothing at Classic
+                // A bow or a breath at Expressive, not on a legato glide (as the theme path: a slurred note is not re-bowed);
+                // nothing at Classic.
+                if (fromHz <= 0f) EnqueueOnsetTransient(MusicLayer.Melody, at, lead, hz, gain, pan, g);
                 break;
         }
     }

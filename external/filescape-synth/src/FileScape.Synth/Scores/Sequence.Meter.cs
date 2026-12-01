@@ -33,8 +33,18 @@ public sealed partial class Sequence
 
     private readonly IReadOnlyList<MeterPoint> _meters = [];
 
-    /// <summary>True when the source gave no meter, so the bars are counted in an assumed 4/4 (a display should say so).</summary>
-    public bool MeterIsDefault => _bars.IsDefault;
+    /// <summary>
+    /// True when the source gave no meter, so the bars are counted in an assumed 4/4 (a display should say so): no
+    /// <see cref="Meters"/>, or meters that only restart the assumed 4/4 after a written score's gaps
+    /// (<see cref="MeterIsAssumed"/>).
+    /// </summary>
+    public bool MeterIsDefault => _bars.IsDefault || MeterIsAssumed;
+
+    /// <summary>
+    /// True when <see cref="Meters"/> are an assumed 4/4 restarted at a written score's sections
+    /// (<see cref="SketchScore.MeterIsAssumed"/>, carried by <see cref="FromScore"/>), not the source's own.
+    /// </summary>
+    public bool MeterIsAssumed { get; init; }
 
     /// <summary>The bars of the piece: its meters (or the assumed 4/4) as bar numbers (<see cref="MeterMap.BarAt"/>).</summary>
     public MeterMap Bars => _bars;

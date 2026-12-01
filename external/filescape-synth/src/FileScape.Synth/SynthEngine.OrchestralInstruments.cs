@@ -46,7 +46,8 @@ public partial class SynthEngine
     /// <param name="VibratoDepth">The vibrato's depth (fraction of the pitch; 0.003 ≈ 5 cents).</param>
     /// <param name="VibratoDelay">Seconds before the vibrato begins.</param>
     /// <param name="VibratoRise">Seconds for it to reach its depth.</param>
-    /// <param name="Gain">The voice's gain (linear, before velocity), set by measurement against the older strings.</param>
+    /// <param name="Gain">The voice's gain (linear, before velocity), set by measurement against the older string each
+    /// replaces in the General MIDI mapping (<see cref="ViolinGain"/> and the others).</param>
     /// <param name="BowShare">The bow noise's gain as a share of the voice's.</param>
     /// <param name="TremoloHz">Bow strokes per second (0: a sustained bow).</param>
     /// <param name="TremoloDepth">How far the level dips between strokes (0..1).</param>
@@ -62,35 +63,48 @@ public partial class SynthEngine
     /// <summary>The share of the filter envelope's lift that does not depend on velocity (the rest grows with it).</summary>
     private const float BowedBrightnessFloor = 0.2f;
 
+    /// <summary>
+    /// The bowed instruments' gains (linear, before velocity), matched in loudness to the older instrument each replaces in
+    /// the General MIDI mapping, so an imported string piece plays about as loud as it did before 0.6: Violin and Viola
+    /// against the Violins (GM 41 with its darker shape), SoloCello against the Cello, Contrabass against the darker Cello,
+    /// StringEnsemble and TremoloStrings against the StringPad. Measured on InstrumentEvidence's reference phrase, dry
+    /// (2026-12-01; the first 0.6 gains were 2.0–4.4 LU louder: Violin 0.05 +2.5, Viola 0.055 +3.9, SoloCello 0.06 +2.0,
+    /// Contrabass 0.075 +3.4, StringEnsemble 0.035 +4.4, TremoloStrings 0.04 +2.5); each now within ±1 LU, which
+    /// InstrumentLibraryTests.A_new_string_is_as_loud_as_the_string_it_replaces holds. The pizzicato (against the Harp of GM
+    /// 45) measured +0.2 LU and keeps its gain.
+    /// </summary>
+    private const float ViolinGain = 0.0375f, ViolaGain = 0.035f, SoloCelloGain = 0.0475f, ContrabassGain = 0.05f,
+        StringEnsembleGain = 0.021f, TremoloStringsGain = 0.03f;
+
     private static readonly BowedProfile ViolinProfile = new(
         Unison: 1, DetuneCents: 0f, DriftCents: 2f, CutoffMinHz: 700f, CutoffPitchRatio: 3f, EnvOctaves: 1.8f, FilterAttack: 0.02f,
         FilterDecay: 0.25f, FilterSustain: 0.5f, Resonance: 0.15f, Drive: 1.3f, Attack: 0.04f, Release: 0.22f, Send: 0.35f,
-        VibratoHz: 5.8f, VibratoDepth: 0.0045f, VibratoDelay: 0.2f, VibratoRise: 0.35f, Gain: 0.05f, BowShare: 0.45f);
+        VibratoHz: 5.8f, VibratoDepth: 0.0045f, VibratoDelay: 0.2f, VibratoRise: 0.35f, Gain: ViolinGain, BowShare: 0.45f);
 
     private static readonly BowedProfile ViolaProfile = new(
         Unison: 1, DetuneCents: 0f, DriftCents: 2f, CutoffMinHz: 500f, CutoffPitchRatio: 2.6f, EnvOctaves: 1.5f, FilterAttack: 0.025f,
         FilterDecay: 0.3f, FilterSustain: 0.45f, Resonance: 0.22f, Drive: 1.4f, Attack: 0.05f, Release: 0.25f, Send: 0.38f,
-        VibratoHz: 5.3f, VibratoDepth: 0.004f, VibratoDelay: 0.22f, VibratoRise: 0.35f, Gain: 0.055f, BowShare: 0.45f);
+        VibratoHz: 5.3f, VibratoDepth: 0.004f, VibratoDelay: 0.22f, VibratoRise: 0.35f, Gain: ViolaGain, BowShare: 0.45f);
 
     private static readonly BowedProfile SoloCelloProfile = new(
         Unison: 1, DetuneCents: 0f, DriftCents: 2f, CutoffMinHz: 300f, CutoffPitchRatio: 3f, EnvOctaves: 1.6f, FilterAttack: 0.03f,
         FilterDecay: 0.35f, FilterSustain: 0.5f, Resonance: 0.18f, Drive: 1.4f, Attack: 0.055f, Release: 0.3f, Send: 0.38f,
-        VibratoHz: 5f, VibratoDepth: 0.0035f, VibratoDelay: 0.25f, VibratoRise: 0.35f, Gain: 0.06f, BowShare: 0.5f);
+        VibratoHz: 5f, VibratoDepth: 0.0035f, VibratoDelay: 0.25f, VibratoRise: 0.35f, Gain: SoloCelloGain, BowShare: 0.5f);
 
     private static readonly BowedProfile ContrabassProfile = new(
         Unison: 2, DetuneCents: 4f, DriftCents: 2f, CutoffMinHz: 180f, CutoffPitchRatio: 4f, EnvOctaves: 1.3f, FilterAttack: 0.05f,
         FilterDecay: 0.4f, FilterSustain: 0.45f, Resonance: 0.1f, Drive: 1.5f, Attack: 0.08f, Release: 0.3f, Send: 0.3f,
-        VibratoHz: 4.5f, VibratoDepth: 0.003f, VibratoDelay: 0.35f, VibratoRise: 0.4f, Gain: 0.075f, BowShare: 0.6f);
+        VibratoHz: 4.5f, VibratoDepth: 0.003f, VibratoDelay: 0.35f, VibratoRise: 0.4f, Gain: ContrabassGain, BowShare: 0.6f);
 
     private static readonly BowedProfile StringEnsembleProfile = new(
         Unison: 3, DetuneCents: 9f, DriftCents: 4f, CutoffMinHz: 350f, CutoffPitchRatio: 2.2f, EnvOctaves: 1.4f, FilterAttack: 0.06f,
         FilterDecay: 0.5f, FilterSustain: 0.55f, Resonance: 0.1f, Drive: 1.2f, Attack: 0.08f, Release: 0.4f, Send: 0.5f,
-        VibratoHz: 5.2f, VibratoDepth: 0.0025f, VibratoDelay: 0.15f, VibratoRise: 0.3f, Gain: 0.035f, BowShare: 0.25f);
+        VibratoHz: 5.2f, VibratoDepth: 0.0025f, VibratoDelay: 0.15f, VibratoRise: 0.3f, Gain: StringEnsembleGain, BowShare: 0.25f);
 
     private static readonly BowedProfile TremoloStringsProfile = new(
         Unison: 3, DetuneCents: 9f, DriftCents: 4f, CutoffMinHz: 400f, CutoffPitchRatio: 2.4f, EnvOctaves: 1.2f, FilterAttack: 0.03f,
         FilterDecay: 0.4f, FilterSustain: 0.6f, Resonance: 0.1f, Drive: 1.25f, Attack: 0.03f, Release: 0.3f, Send: 0.45f,
-        VibratoHz: 0f, VibratoDepth: 0f, VibratoDelay: 0f, VibratoRise: 0f, Gain: 0.04f, BowShare: 0.3f, TremoloHz: 12f, TremoloDepth: 0.7f);
+        VibratoHz: 0f, VibratoDepth: 0f, VibratoDelay: 0f, VibratoRise: 0f, Gain: TremoloStringsGain, BowShare: 0.3f, TremoloHz: 12f, TremoloDepth: 0.7f);
 
     /// <summary>The double bass's rosin: low-passed noise at the onset, its cutoff (Hz) falling, gone in ≈ 120 ms (T60).</summary>
     private const float RosinFromHz = 1500f, RosinToHz = 600f, RosinDecaySeconds = 0.12f;

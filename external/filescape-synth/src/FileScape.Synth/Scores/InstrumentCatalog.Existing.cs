@@ -12,8 +12,9 @@ namespace FileScape.Synth.Scores;
 /// engine queues, under both voicings, so a voice change must change its entry here. <see cref="InstrumentInfo.Struck"/>
 /// is true exactly when that voice has no hold (it ends by itself whatever the note's length; the shapes' sustain and
 /// release do not apply to it). The useful ranges, intended uses and characters are judgements, not measurements: say so
-/// where it matters. Under Expressive an instrument that voicing re-voices takes its body envelope from
-/// <c>SynthEngine.ExpressiveEnvelope</c>; the rest are as in Classic.</para>
+/// where it matters. Under Expressive an instrument takes its body envelope from <c>SynthEngine.ExpressiveEnvelope</c>
+/// and its character from <see cref="ExpressiveCharacter"/>, each where non-null and independently of the other (the
+/// kit's strike changes with Classic's body envelope); the rest are as in Classic.</para>
 /// </summary>
 public static partial class InstrumentCatalog
 {
@@ -31,15 +32,68 @@ public static partial class InstrumentCatalog
 
     static partial void AddExisting(InstrumentVoicing voicing, List<InstrumentInfo> into)
     {
-        // Under Expressive the instruments that voicing re-voices (SynthEngine.ExpressiveVoicing.cs) have their own body
-        // envelope; the others are voiced as in Classic.
+        // Under Expressive the instruments that voicing re-voices (SynthEngine.ExpressiveVoicing.cs, .ExpressiveWorlds.cs)
+        // take its body envelope and its description, each independently: the kit's strikes change (the description) while
+        // most of their body envelopes stay Classic's (ExpressiveEnvelope null). The others are as in Classic.
         foreach (var info in ExistingClassic())
         {
-            into.Add(voicing != InstrumentVoicing.Classic && SynthEngine.ExpressiveEnvelope(info.Instrument) is { } expressive
-                ? info with { Envelope = expressive }
-                : info);
+            into.Add(voicing == InstrumentVoicing.Classic
+                ? info
+                : info with
+                {
+                    Envelope = SynthEngine.ExpressiveEnvelope(info.Instrument) ?? info.Envelope,
+                    Character = ExpressiveCharacter(info.Instrument) ?? info.Character,
+                });
         }
     }
+
+    /// <summary>
+    /// How the expressive voicing makes a re-voiced instrument (SynthEngine.ExpressiveVoicing.cs; the struck, plucked and
+    /// synth leads and the kit: SynthEngine.ExpressiveWorlds.cs), or null where the Classic description still holds. The Classic descriptions name weaknesses (no bow noise, a slow attack, a late
+    /// filter) that this voicing addresses, so the default voicing's description must not repeat them.
+    /// </summary>
+    private static string? ExpressiveCharacter(SketchInstrument instrument) => instrument switch
+    {
+        SketchInstrument.Violins =>
+            "Three detuned saws through a filter that bites open at the onset and settles in 0.12 s (brighter when played harder), a short bow noise, vibrato after 0.18 s: a synthesised section.",
+        SketchInstrument.Cello =>
+            "Three detuned saws, darker than the violins, with the same onset bite, velocity brightness, bow noise and delayed vibrato: a synthesised section.",
+        SketchInstrument.StringPad =>
+            "The violins' saws with a 0.12 s attack, a soft bow noise and a shorter release: a pad that enters on time, still gentle on short notes.",
+        SketchInstrument.Horn =>
+            "Two detuned saws whose filter opens from 1.8 × the pitch in 40 ms (further when played harder), with vibrato after 0.25 s: a synthesised horn.",
+        SketchInstrument.Flute =>
+            "A sine with a short noise breath at the onset (stronger when played harder) and delayed vibrato: an approximation of a flute's tone, not its spectrum.",
+        SketchInstrument.Clarinet =>
+            "A filtered soft square (odd harmonics) with a short breath at the onset, velocity brightness and delayed vibrato: clarinet-like, without key noise.",
+        SketchInstrument.Oboe =>
+            "FM at ratio 1 (reedy), brighter when played harder, with a short breath at the onset and delayed vibrato.",
+        SketchInstrument.Brass =>
+            "Two saws whose filter opens in 60 ms, brighter when played harder (also when soft), with a quick attack and delayed vibrato.",
+        SketchInstrument.Bell =>
+            "Two-operator FM bell (ratio 2), brighter when struck harder, its brightness settling within 0.25 s; settles to a third of its peak while held, drier than at Classic.",
+        SketchInstrument.Glass =>
+            "FM bell at an inharmonic ratio (3.5), brighter when struck harder, the strike settling within 0.1 s; drier than at Classic: glassy, not a real glass instrument.",
+        SketchInstrument.Marimba =>
+            "FM bell at ratio 4 with a fast-falling index, brighter when struck harder, ringing longer in the low register (0.35–1.1 s); letting the key go damps it.",
+        SketchInstrument.Pluck =>
+            "A filtered soft square with a 25 ms noise pick at the onset (a second voice, harder when played harder): a synthesiser pluck, not an acoustic instrument.",
+        SketchInstrument.SuperSaw =>
+            "Two wide three-saw stacks whose filter bites open at the onset and settles in 0.1 s (brighter when played harder), and a bell an octave up for the attack.",
+        SketchInstrument.Kick =>
+            "A sine falling 200 → 50 Hz in 45 ms with a 4.8 kHz click that follows the velocity (a transient layer); pitch and length are ignored.",
+        SketchInstrument.BigKick =>
+            "The kick (falling 200 → 50 Hz, its click following the velocity) with a longer, lower sine tail under it (described: the kick's body).",
+        SketchInstrument.Snare =>
+            "Band-passed noise starting higher when played harder and settling to the classic band in 40 ms, over a falling triangle body; pitch and length are ignored.",
+        SketchInstrument.Hat =>
+            "Very short, very high band-passed noise: brighter and longer when played harder (22–44 ms decay), so a ghost note is shorter than an accent.",
+        SketchInstrument.Crash =>
+            "Wide high noise with a brighter strike, its band falling over 0.8 s, drier than at Classic.",
+        SketchInstrument.Clap =>
+            "Band-passed noise starting higher when played harder and settling in 30 ms.",
+        _ => null,
+    };
 
     // A method, not a static field: the partial parts' static initialisers run in no defined order, and Build (in
     // InstrumentCatalog.cs) runs from one of them.

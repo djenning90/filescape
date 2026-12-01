@@ -880,6 +880,7 @@ public partial class SynthEngine
         if ((uint)note.Group >= (uint)_busCount) note = CheckedBus(note);
         if (_shaping) note = Shaped(note); // a written note's expression and the overrides (SynthEngine.Scores.cs, .Envelopes.cs); off for everything else
         if (_tagPlayback != 0) note = TagSequenceVoice(note); // a sequence note's voice (SynthEngine.Sequences.cs): its lane's tag and the note's gain
+        if (_audition) note = note with { Audition = true }; // an audition's voice (SynthEngine.Envelopes.cs), so StopAuditions finds it
         _pending.Add((Math.Max(frame, _frame), note));
     }
 
@@ -1177,6 +1178,10 @@ public partial class SynthEngine
         internal int Playback { get; init; }
         internal int Lane { get; init; }
 
+        // An audition's voice (PlayNote/PlayChord, SynthEngine.Envelopes.cs), so StopAuditions finds it. Engine-only; it
+        // changes no sound.
+        internal bool Audition { get; init; }
+
         public static NoteSpec Tone(Wave wave, float hz) => new() { Wave = wave, FreqHz = hz, Attack = 0.003f, Decay = 0.5f, Release = 0.3f, Gain = 0.1f, Group = -1 };
 
         public static NoteSpec Bell(float hz, float ratio, float index, float indexDecay) =>
@@ -1244,6 +1249,9 @@ public partial class SynthEngine
         internal float BaseGain, BaseHz;
         internal long SeqStartFrame;
 
+        // Whether the voice is an audition's (NoteSpec.Audition), for StopAuditions.
+        internal bool Audition;
+
         // AD-52: the second tone pole (saws), the tone sweep, vibrato, the saw stack and frequency steering.
         internal float ToneState2, ToneHz, ToneRatio, ToneRatioControl;
         internal int ToneRemaining;
@@ -1310,6 +1318,7 @@ public partial class SynthEngine
             LastL = LastR = 0;
             Playback = n.Playback;
             Lane = n.Lane;
+            Audition = n.Audition;
             BaseGain = n.Gain;
             BaseHz = 0f;
             SeqStartFrame = 0;

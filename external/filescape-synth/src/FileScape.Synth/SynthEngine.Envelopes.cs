@@ -5,7 +5,7 @@ namespace FileScape.Synth;
 // The envelope overrides and the audition (synth 0.6, ART-1..8; docs/envelopes.md is the user's account): a host or a
 // listener reshapes an instrument everywhere (SetInstrumentShape) or one lane of the sequence playing (SetLaneShape,
 // SequenceLaneSettings.Shape), and plays single notes or chords on any instrument outside any sequence (PlayNote,
-// PlayChord: a player's "try this sound" buttons).
+// PlayChord: a player's "try this sound" buttons), now or after a delay counted in frames (a rhythm auditioned in one call).
 //
 // Why it exists: the instruments' envelopes were fixed per instrument, with only a written note's own NoteShape to change
 // them (attack and release); a listener could not slow a pad's attack, shorten a string section's release or hear the
@@ -27,10 +27,20 @@ namespace FileScape.Synth;
 //   (≈ 70 ms) means a lane or instrument change is heard from the next note not yet queued.
 // - Nothing here allocates on the audio thread: the arrays are fixed; PlayNote/PlayChord size the pending list before they
 //   queue (between renders).
+// - An audition's delay is exact to the frame: a delay of d starts the voices round(d × rate) frames after the next frame
+//   rendered (the pending list starts each note at its own offset into a block), bounded by LongestAuditionDelaySeconds.
+// - An audition's voices (and queued notes) carry NoteSpec.Audition, and only they: StopAuditions ends them and nothing
+//   else; the transport never touches them.
 public partial class SynthEngine
 {
     /// <summary>The longest note <see cref="PlayNote"/> and <see cref="PlayChord"/> accept, seconds (a minute, as the longest envelope time).</summary>
     public const double LongestAuditionSeconds = NoteShape.LongestEnvelopeSeconds;
+
+    /// <summary>
+    /// The longest delay <see cref="PlayNote"/> and <see cref="PlayChord"/> accept, seconds (a minute: enough for any
+    /// auditioned phrase, and it bounds how long a queued audition can wait in the pending list).
+    /// </summary>
+    public const double LongestAuditionDelaySeconds = 60;
 
     /// <summary>The instruments' overrides (<see cref="SetInstrumentShape"/>), by instrument ordinal; null: the preset. Sized once, at construction.</summary>
     private readonly NoteShape?[] _instrumentShapes = new NoteShape?[InstrumentSlots()];
@@ -92,34 +102,38 @@ public partial class SynthEngine
     }
 
     /// <summary>
-    /// Plays one note of <paramref name="instrument"/> now (an audition: a player's "try this sound"): see
-    /// <see cref="PlayChord"/>.
+    /// Plays one note of <paramref name="instrument"/> now, or <paramref name="delay"/> after the next rendered frame (an
+    /// audition: a player's "try this sound"): see <see cref="PlayChord"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">A value is outside its range (see <see cref="PlayChord"/>).</exception>
     /// <exception cref="ArgumentException"><paramref name="shape"/> is outside its ranges.</exception>
-    public void PlayNote(SketchInstrument instrument, int midiNote, float velocity, TimeSpan length, NoteShape? shape = null, float pan = 0f)
+    public void PlayNote(SketchInstrument instrument, int midiNote, float velocity, TimeSpan length, NoteShape? shape = null, float pan = 0f, TimeSpan delay = default)
     {
         Span<int> one = stackalloc int[1];
         one[0] = midiNote;
-        PlayChord(instrument, one, velocity, length, shape, pan);
+        PlayChord(instrument, one, velocity, length, shape, pan, delay);
     }
 
     /// <summary>
     /// Plays <paramref name="midiNotes"/> together on <paramref name="instrument"/> now (an audition): every note held
-    /// <paramref name="length"/> (under the written notes' hold rule: let go 20 ms before its end, held at least 40 ms) at
+    /// <paramref name="length"/> (under the written notes' hold rule, which depends on the instrument and the voicing: the
+    /// 0.6 instruments and those the expressive voicing re-voices let go min(20 ms, 20 %) before the end and hold at least
+    /// 25 ms; the others 20 ms before, at least 40 ms; docs/envelopes.md lists them) at
     /// <paramref name="velocity"/> (0–1) and <paramref name="pan"/> (−1 … +1), with <paramref name="shape"/> as the notes'
     /// own shape (over the instrument's override, <see cref="SetInstrumentShape"/>) and the engine's
-    /// <see cref="Voicing"/>. Its voices start at the next rendered block, on the effects bus at unity layer level,
-    /// independent of any sequence or generator: a stop, pause or seek of the transport does not cut them, and they end by
-    /// their own envelopes. The master volume, mute, reverb level and brightness apply. Call it between renders. It
+    /// <see cref="Voicing"/>. Its voices start at the next rendered frame, or <paramref name="delay"/> after it (exact to
+    /// the frame: round(delay × sample rate) frames later, wherever that falls in a block; so a rhythm is auditioned by
+    /// several calls between two renders, each with its own delay), on the effects bus at unity layer level,
+    /// independent of any sequence or generator: a stop, pause or seek of the transport does not cut them; they end by
+    /// their own envelopes, or at <see cref="StopAuditions"/>. The master volume, mute, reverb level and brightness apply. Call it between renders. It
     /// allocates nothing unless the pending list must grow for an unusually large chord (it is sized for the scheduled
     /// music plus 128 voices); it never allocates in Render.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The instrument is not one, a note is outside 0–127, the velocity
-    /// outside 0–1, the pan outside −1…+1, or the length negative or longer than <see cref="LongestAuditionSeconds"/>
-    /// (nothing is queued).</exception>
+    /// outside 0–1, the pan outside −1…+1, the length negative or longer than <see cref="LongestAuditionSeconds"/>, or the
+    /// delay negative or longer than <see cref="LongestAuditionDelaySeconds"/> (nothing is queued).</exception>
     /// <exception cref="ArgumentException"><paramref name="shape"/> is outside its ranges (nothing is queued).</exception>
-    public void PlayChord(SketchInstrument instrument, ReadOnlySpan<int> midiNotes, float velocity, TimeSpan length, NoteShape? shape = null, float pan = 0f)
+    public void PlayChord(SketchInstrument instrument, ReadOnlySpan<int> midiNotes, float velocity, TimeSpan length, NoteShape? shape = null, float pan = 0f, TimeSpan delay = default)
     {
         RequireInstrument(instrument, nameof(instrument));
         foreach (var midiNote in midiNotes)
@@ -130,17 +144,19 @@ public partial class SynthEngine
         if (!(velocity is >= 0f and <= 1f)) throw new ArgumentOutOfRangeException(nameof(velocity), velocity, "the velocity is 0–1");
         if (length < TimeSpan.Zero || length.TotalSeconds > LongestAuditionSeconds) throw new ArgumentOutOfRangeException(nameof(length), length, $"the length is 0…{LongestAuditionSeconds} s");
         if (!(pan is >= -1f and <= 1f)) throw new ArgumentOutOfRangeException(nameof(pan), pan, "the pan is −1…+1");
+        if (delay < TimeSpan.Zero || delay.TotalSeconds > LongestAuditionDelaySeconds) throw new ArgumentOutOfRangeException(nameof(delay), delay, $"the delay is 0…{LongestAuditionDelaySeconds} s");
         if (shape?.Problem() is { } problem) throw new ArgumentException($"the shape {problem}", nameof(shape));
         if (midiNotes.IsEmpty) return;
 
         _pending.EnsureCapacity(_pending.Count + MaxVoicesPerSketchNote * midiNotes.Length);
+        var at = _frame + (long)Math.Round(delay.TotalSeconds * _rate); // exact to the frame (the pending list starts it at its offset into the block)
         _noteShape = shape;
         _audition = true;
         try
         {
             foreach (var midiNote in midiNotes)
             {
-                PlaySketchVoices(instrument, SketchPart.Melody, midiNote, velocity, pan, length.ToSecondsF(), _frame, _effectsBus, transposeSemitones: 0, layered: false);
+                PlaySketchVoices(instrument, SketchPart.Melody, midiNote, velocity, pan, length.ToSecondsF(), at, _effectsBus, transposeSemitones: 0, layered: false);
             }
         }
         finally
@@ -149,6 +165,35 @@ public partial class SynthEngine
             _audition = false;
             ClearShapes();
         }
+    }
+
+    /// <summary>
+    /// Ends every audition (<see cref="PlayNote"/>, <see cref="PlayChord"/>): their sounding voices release quickly (a
+    /// 60 ms T60, as a sequence's stop, so nothing clicks) and the ones still waiting for their delay are dropped. Nothing
+    /// else is touched: a sequence, a score or a generator's music plays on. A player calls it when the listener stops,
+    /// restarts, opens another piece or resets a sound, because an audition may last minutes (a 60 s note with a 60 s
+    /// release) and holds voices the music may need. Call it between renders; it allocates nothing. Returns how many voices
+    /// and queued notes it ended.
+    /// </summary>
+    public int StopAuditions()
+    {
+        var ended = 0;
+        foreach (var v in _voices)
+        {
+            if (!v.Active || v.Released || !v.Audition) continue;
+            v.Kill(SequenceReleaseT60Seconds);
+            ended++;
+        }
+
+        for (var i = _pending.Count - 1; i >= 0; i--)
+        {
+            if (!_pending[i].Note.Audition) continue;
+            _pending[i] = _pending[^1];
+            _pending.RemoveAt(_pending.Count - 1);
+            ended++;
+        }
+
+        return ended;
     }
 
     /// <summary>The notes waiting to start (queued, not yet due), for a generator's or a test's inspection; the order changes as notes start (swap removal).</summary>
