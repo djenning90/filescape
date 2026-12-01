@@ -76,12 +76,45 @@ public abstract partial class ProbeBase : Node
     /// One key event with the logical and the physical code set alike, so a binding to either matches. A letter also carries its
     /// lower-case character, as a real keyboard's would, so text fields and shortcuts both see it.
     /// </summary>
-    /// <summary>Keys a probe holds down now: re-pressed after the OS takes focus away (Godot releases pressed input then).</summary>
-    private static readonly HashSet<Key> HeldKeys = [];
+    /// <summary>
+    /// Keys a probe holds down now (taps included, for their two frames), with the process frame each went down on. A
+    /// focus change can make Godot drop their actions' pressed state without any event (Input.release_pressed_events);
+    /// <see cref="RestoreDroppedHeldActions"/> puts that state back.
+    /// </summary>
+    private static readonly Dictionary<Key, ulong> HeldKeys = [];
+
+    /// <summary>The process frame of the last focus change the probe saw (0: none yet).</summary>
+    private static ulong _lastFocusChangeFrame;
+
+    /// <summary>
+    /// Frames a held key must have been down before a missing action counts as dropped: its own press event is buffered
+    /// by Godot's accumulated input and reaches the action state when the buffer is flushed at the next frame, so in the
+    /// press frame "not pressed" means "not yet", not "dropped" (seen 2026-11-30: taps of T, Enter, F1 "restored").
+    /// </summary>
+    private const ulong HeldKeySettleFrames = 2;
+
+    /// <summary>
+    /// How long before a key went down a focus change may still be the cause of its drop, frames (0.5 s at 60 frames per
+    /// second): Windows sends the application focus-out first and releases pressed input on a deferred window
+    /// deactivation (a timer, about one frame later), so a key pressed just after the notification can still lose its
+    /// state. A drop with no focus change near it is the app's or the engine's own doing and is left alone.
+    /// </summary>
+    private const ulong FocusDropWindowFrames = 30;
+
+    /// <summary>Actions the probe pressed through <see cref="Input.ActionPress(StringName, float)"/> to restore a dropped
+    /// held key, by key: released through the API when the key is, because an API press outlives a device release.</summary>
+    private static readonly Dictionary<Key, List<StringName>> RestoredActions = [];
 
     protected static void Key1(Key key, bool pressed, bool ctrl = false)
     {
-        if (pressed) HeldKeys.Add(key); else HeldKeys.Remove(key);
+        if (pressed) HeldKeys.TryAdd(key, Engine.GetProcessFrames());
+        else
+        {
+            HeldKeys.Remove(key);
+            if (RestoredActions.Remove(key, out var actions))
+                foreach (var a in actions) Input.ActionRelease(a);
+        }
+
         Key1Raw(key, pressed, ctrl);
     }
 
@@ -95,11 +128,52 @@ public abstract partial class ProbeBase : Node
             Unicode = pressed && !ctrl && key is >= Godot.Key.A and <= Godot.Key.Z ? char.ToLowerInvariant((char)key) : 0,
         });
 
-    /// <summary>Re-presses every key the probe holds (after a focus change released them), without counting them again.</summary>
-    private static void RepressHeldKeys()
+    /// <summary>
+    /// Every frame, while the app still takes input (under automation it ignores focus loss, KD-31): an action bound to a
+    /// key the probe holds that is no longer pressed was dropped by the engine on a focus change, so it is pressed again
+    /// through the API, which changes the polled state only and sends no event. Two instrument defects of the former
+    /// re-press on the focus notification (2026-11-30, docs/briefs/review-hardening-checklist.md T1/T3): on Windows the
+    /// application focus-out arrives before the deferred window deactivation that releases pressed input, so the re-press
+    /// came too early and the held W stayed released (planets-ui1.0 walked 5.4 m); and a re-pressed tap was a second
+    /// keystroke (project-ui1.0: P toggled the pin twice). Only drops near a focus change are restored (see
+    /// <see cref="FocusDropWindowFrames"/>): an action the app or engine releases for its own reasons stays released, as
+    /// it would for a person. Returns how many actions were restored (logged).
+    /// </summary>
+    private int RestoreDroppedHeldActions()
     {
-        foreach (var k in HeldKeys) Key1Raw(k, true);
+        if (HeldKeys.Count == 0 || !App.WindowFocused || _lastFocusChangeFrame == 0) return 0;
+        var frame = Engine.GetProcessFrames();
+        var restored = 0;
+        foreach (var (k, down) in HeldKeys)
+        {
+            // Only a key settled past its own buffered press, and only with a focus change near or after its press.
+            if (frame < down + HeldKeySettleFrames || _lastFocusChangeFrame + FocusDropWindowFrames < down) continue;
+            var probe = new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true };
+            foreach (var action in InputMap.GetActions())
+            {
+                if (action.ToString().StartsWith("ui_", StringComparison.Ordinal) || !InputMap.EventIsAction(probe, action, exactMatch: false)) continue;
+                if (Input.IsActionPressed(action)) continue;
+                Input.ActionPress(action);
+                if (!RestoredActions.TryGetValue(k, out var list)) RestoredActions[k] = list = [];
+                if (!list.Contains(action)) list.Add(action);
+                restored++;
+            }
+        }
+
+        return restored;
     }
+
+    /// <summary>For the instrument's own regression check: drops <paramref name="key"/>'s actions as the engine's focus-out
+    /// release does (state only, no event), without the probe letting go of the key.</summary>
+    protected static void DropHeldActionsAsOnFocusOut(Key key)
+    {
+        var probe = new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true };
+        foreach (var action in InputMap.GetActions())
+            if (InputMap.EventIsAction(probe, action, exactMatch: false)) Input.ActionRelease(action);
+    }
+
+    /// <summary>Actions restored by <see cref="RestoreDroppedHeldActions"/> in this run (the instrument's regression check reads it).</summary>
+    protected int RestoredHeldActions { get; private set; }
 
     /// <summary>Holds or releases a key (both its logical and physical code).</summary>
     protected static void HoldKey(Key key, bool down) => Key1(key, down);
@@ -249,7 +323,6 @@ public abstract partial class ProbeBase : Node
     }
 
     private bool _lastFocused = true;
-    private bool _lossIgnored;
 
     public override void _Process(double delta)
     {
@@ -260,14 +333,20 @@ public abstract partial class ProbeBase : Node
         // change is logged; a failure next to "lost focus" is the environment, not the product.
         // Under --automate the app keeps taking injected input while the OS window is unfocused (Main: focus loss is
         // ignored for input, 2026-11-17), so a person using the machine no longer breaks a probe; the change is still
-        // logged, and keys held across it are pressed again because Godot releases pressed input on a focus change.
+        // logged. Held keys whose actions the engine dropped on the change are restored when the drop is seen, not on the
+        // notification (RestoreDroppedHeldActions); a probe that tests focus loss itself (HonourFocusLoss) is left alone.
         if (App.OsWindowFocused != _lastFocused)
         {
             _lastFocused = App.OsWindowFocused;
+            _lastFocusChangeFrame = Engine.GetProcessFrames();
             Log(_lastFocused ? "window focus regained" : App.WindowFocused ? "window focus lost (input continues under automation)" : "window focus LOST (injected input is ignored until it returns)");
-            // Only a loss the app ignored: a probe that tests focus loss itself (HonourFocusLoss) expects keys forgotten.
-            if (!_lastFocused) _lossIgnored = App.WindowFocused;
-            if (_lossIgnored) RepressHeldKeys();
+        }
+
+        var restored = RestoreDroppedHeldActions();
+        if (restored > 0)
+        {
+            RestoredHeldActions += restored;
+            Log($"held keys {string.Join("+", HeldKeys.Keys)}: {restored} action(s) the engine dropped were pressed again (state only, no event)");
         }
     }
 

@@ -103,6 +103,46 @@ public partial class WalkProbe
         await Frames(4);
         Check(App.ProminenceOf(lighthouse).Kind == ProminenceKind.Project, "P again unpins it");
 
+        // The instrument's own regression checks (2026-11-30, review-hardening T3): a focus notification in the middle of
+        // a tap must not make a second keystroke (the former re-press on the notification toggled the pin twice), and a
+        // held key whose action the engine drops on a focus change is restored, then released with the key (not stuck).
+        Key1(Godot.Key.P, true);
+        await Frames(1);
+        App.Notification((int)NotificationApplicationFocusOut); // as Windows sends it first (WM_ACTIVATEAPP), before any release
+        await Frames(1);
+        App.Notification((int)NotificationApplicationFocusIn);
+        Key1(Godot.Key.P, false);
+        await Frames(4);
+        Check(App.ProminenceOf(lighthouse).Kind == ProminenceKind.Pinned, "instrument: one P tap across a focus notification pins once (no second keystroke)");
+        await Key(Godot.Key.P);
+        await Frames(4);
+        Check(App.ProminenceOf(lighthouse).Kind == ProminenceKind.Project, "and P unpins it again");
+        // Windows' order (T1): the application focus-out first, the release of pressed input a frame later.
+        var restoredBefore = RestoredHeldActions;
+        Key1(Godot.Key.W, true);
+        await Frames(2);
+        App.Notification((int)NotificationApplicationFocusOut);
+        await Frames(1);
+        DropHeldActionsAsOnFocusOut(Godot.Key.W); // as Input.release_pressed_events does: state only, no event
+        await Frames(2);
+        var heldAgain = Input.IsActionPressed(InputBindings.Forward);
+        App.Notification((int)NotificationApplicationFocusIn);
+        Key1(Godot.Key.W, false);
+        await Frames(2);
+        Check(heldAgain && RestoredHeldActions > restoredBefore && !Input.IsActionPressed(InputBindings.Forward),
+            "instrument: a held key whose action the engine drops after a focus change is pressed again, and released with the key");
+        // And a drop with no focus change near it (the app's or the engine's own) is left alone, as for a person.
+        await Frames(40);
+        restoredBefore = RestoredHeldActions;
+        Key1(Godot.Key.W, true);
+        await Frames(2);
+        DropHeldActionsAsOnFocusOut(Godot.Key.W);
+        await Frames(2);
+        var stayedReleased = !Input.IsActionPressed(InputBindings.Forward) && RestoredHeldActions == restoredBefore;
+        Key1(Godot.Key.W, false);
+        await Frames(2);
+        Check(stayedReleased, "instrument: a drop with no focus change near it is not restored");
+
         // Back to the hub with Open… → This computer; history still leads back.
         await KeyCombo(Godot.Key.O, ctrl: true);
         await Until(() => App.Hud.LocationsVisible, 3);
