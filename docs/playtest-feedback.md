@@ -60,3 +60,25 @@ report was reproduced (the slider's value reached the music only when a palette 
 (tempo reaches the music playing at its next beat; the player's palette changes the key in place); the player lists a
 licensed Canon (Mutopia, CC BY 4.0) and opens MIDI files and links; the bundled compositions are an optional bank.
 Not yet heard by David.
+
+## Synth player: articulation and live music display — 2026-12-01
+
+David's manual impression of the 0.5 player is positive: internet MIDI downloads, hierarchical lists of available/
+downloaded/FileScape music, and metadata/structure views are useful. Classical dynamics are audible and make the
+performance feel more realistic. He reports that note attacks sound muted/indistinct, with sustain and release more
+apparent, and asks whether full ADSR is modeled. This auditory observation is not yet diagnosed.
+
+Source inspection: SynthEngine's voices already have Attack, Decay, Sustain and Release parameters. Its state machine
+has Attack/Decay/Release stages; decay approaches the sustain level, so a separately named Sustain stage is not needed.
+NoteShape exposes per-note Attack and Release, brightness and reverb, but not per-note Decay or Sustain. Investigate
+instrument voicing, short notes interrupted during attack, envelope routing and public controls before proposing a
+replacement ADSR implementation. Preserve existing default FileScape sound unless a deliberate audible change is agreed.
+
+Potential next milestone: useful developer-facing envelope/articulation controls with understandable units and curves,
+instrument audition/short dry-note comparisons, velocity response, and real imported-music examples demonstrating the
+attack. Do not claim a diagnosis or improvement from waveform tests alone; listening remains necessary.
+
+Additional creative direction: show notes within musical bars as the music plays. David is interested in trying this,
+including conventional notation if practical. A synchronized piano roll with track colors, bar/beat lines and a playhead
+is a useful first representation; staff notation needs explicit handling of MIDI's missing notation information. This
+is a proposal to scope, not a claim of a feature already implemented or a decision that piano roll replaces notation.
