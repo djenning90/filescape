@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-11-29, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before it, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
+Last updated: 2026-11-30, the review and hardening of the synth extraction and platform layer; see "Review and hardening (2026-11-30)". Before it, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
 
 Publication preparation update (2026-11-25): the normal checkout now tracks the cleaned public GitHub
 history. Candidate `e07392560983` is freshly exported and packaged with MIT, third-party notices, and .NET 10.0.15;
@@ -16,6 +16,40 @@ The [screenshot brief](briefs/screenshot-capture.md) is implemented: see "Screen
 Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.
+
+## Review and hardening (2026-11-30)
+
+The [brief](briefs/review-hardening.md); findings, decisions, evidence, review ranges and the review guide are in
+[its checklist](briefs/review-hardening-checklist.md).
+
+- **Independent review (demonstrated):** five fresh reviewers and five adversarial verifiers; 22 findings (17
+  confirmed, 5 partly), all fixed or, for PD-3, corrected in the docs (the recorder's behaviour is deliberate). A
+  fresh review of each fix found 8 more issues (a score replacing another allocated in Render; an Effect-part crash
+  followed the Drums level; the PL-2 fallback could not actually scan on Windows and missed MissingMemberException;
+  three scan and logging nits; doc gaps): all fixed.
+- **Test failures (demonstrated, instrument defects):** planets-ui1.0's 5.4 m walk (held keys re-pressed on Windows'
+  early focus notification, before the deferred release); planets-ui1.0's +10.97 m (the probe kept the Veiled
+  pre-listing composition); project-ui1.0 "P again unpins it" (the re-press of a tap was a second keystroke; reproduced
+  by an A/B run); planets-overview-sample's name click (a moving name). Regression checks in project-ui1.0. All three
+  journeys pass side by side. **Open:** one press of "Show in folder" in planets-selection-actions did nothing once
+  (not reproduced; the journey now logs what is under the press).
+- **Synth 0.4.0 (demonstrated):** a host's own notes played live on any synth (`ForScores`, `PlayScore`) or offline,
+  per-note expression (`NoteShape`), layer levels on written pieces, `SketchScore` sorts and validates, adapter
+  lifecycle (re-entry checked live in the playground smoke, A/B), diagnostics under the lock, host mute, audio-thread
+  exception guard, `WarmUp`. FileScape's sound unchanged: the golden file identical on WSL and Windows, the behaviour
+  baseline identical to `b9f2dfc` on both.
+- **Outside-developer example (demonstrated):** `examples/CanonInD` in the synth repository performs Pachelbel's Canon in
+  D (public domain; notes written by hand) through the public API only, enforced by tests; deterministic WAV, measured
+  build (RMS −33.5 → −22.5 dBFS, centroid 550 → 2,351 Hz at the peak). Listening is DJ's.
+- **Platform (demonstrated on Windows):** the boundary test reads whole sources and every compiled file (planted
+  violations each fail); the reader follows capabilities; the hub's Open uses a platform-supplied computer view; COM
+  apartment before every shell action; a missing or stale adapter stops FileScape cleanly with the reason (both
+  observed with real broken exports: exit code 1).
+- **Update process (demonstrated):** `tools/update-synth.sh` never half-replaces the snapshot (staged beside it, swapped
+  by rename; seven cases in an isolated clone left it byte-identical on failure), resolves branches, refuses unpublished
+  local commits, reads the licence row.
+- **Publication preparation:** the synth's `docs/publication.md` (audit, recommendation to keep the history, checklist);
+  the repository stays private.
 
 ## Compound assignment (2026-11-29)
 
