@@ -31,12 +31,16 @@ app/ (Godot 4.7 .NET)                                     FileScape.Core (net10.
 ```
 
 - **Core** holds product policy and the small interfaces the OS sits behind. It contains no `DllImport`, `ComImport`
-  or registry call (since phase 2 the known-violation lists for Core and `app/Scripts` are empty). What keeps
-  interop out is `PlatformBoundaryTests`. The platform analyzer (CA1416, an error under `TreatWarningsAsErrors`) checks
+  or registry call (since phase 2 the known-violation lists for Core and `app/Scripts` are empty; the one listed
+  exception is the vendored synth adapter the app links in, below). What keeps interop out is `PlatformBoundaryTests`. The platform analyzer (CA1416, an error under `TreatWarningsAsErrors`) checks
   Core against Linux, macOS and Windows by the SDK's defaults, so an *unguarded* Windows-only call fails the build; a
   guarded one (`if (!OperatingSystem.IsWindows()) return …`) passes it, so CA1416 alone does not keep Windows APIs out.
 - **`FileScape.Platform.Windows`** holds the Windows implementations. It references Core; Core never references it.
-  It targets plain `net10.0` (not `-windows`), so it builds on Linux and the analyzer makes every caller guard it.
+  It targets plain `net10.0` (not `-windows`), so it builds on Linux, and the assembly is
+  `[assembly: SupportedOSPlatform("windows")]` (`AssemblyAttributes.cs`), so the analyzer makes every caller guard it.
+  If its assembly cannot be loaded at start-up (missing or mismatched in an export), `PlatformChoice` falls back to the
+  portable services and the app logs why (`ConsoleLaunch.Detect` records the failure too), so FileScape still starts
+  with every OS action "not available here" (tested with a throwing factory; not observed with a broken export).
 - **The composition point** is `PlatformChoice.Create(host, recordShell, detachLaunches, windowsAdapter)` in Core,
   called by `AppPlatform.Compose` in the app. It is the only place that decides per OS. The Windows factory is passed
   in and called only on Windows; `AppPlatform` passes a separate, never-inlined method (`WindowsServices`) whose body
@@ -47,19 +51,39 @@ app/ (Godot 4.7 .NET)                                     FileScape.Core (net10.
   reaches the adapter's console probe through two more never-inlined `AppPlatform` methods (it runs before the services
   exist). By construction the app no longer names the adapter outside `AppPlatform.cs` (source scan), so nothing on
   Linux should load it; that has not been observed on a Linux desktop (section 6).
-  The synth's Godot adapter (`external/filescape-synth/godot/SynthPlayer.cs`, Milestone B) raises its audio thread's
-  priority through MMCSS (`avrt`/`winmm`) behind `OperatingSystem.IsWindows()`; it is the synth project's to port.
+  **The one interop exception outside the adapter:** the synth's Godot adapter
+  (`external/filescape-synth/godot/SynthPlayer.cs`, Milestone B, AD-102), which `app/FileScape.App.csproj` compiles
+  into the app through a `Compile` link, declares `DllImport`s for MMCSS (`avrt`) and the timer resolution (`winmm`)
+  and calls them behind `OperatingSystem.IsWindows()`. It is vendored and read-only here (the synth project's to
+  port), so `PlatformBoundaryTests` lists it explicitly with that reason rather than moving it.
 - **Engine-provided services** stay with Godot: windows and DPI, input, rendering, audio output, the text clipboard
   (`DisplayServer.ClipboardSet`), native file dialogs (`DisplayServer.FileDialogShow` with a Godot `FileDialog`
   fallback), `OS.GetUserDataDir()`. They are portable as far as Godot is; none is validated on Linux for FileScape.
 - **.NET-portable services** stay as they are: `Environment.SpecialFolder` (XDG on Linux), `DriveInfo`,
   `FileSystemEnumerable`, `LinkTarget`, `File.GetUnixFileMode`, `Process`.
 
-Enforcement: `tests/FileScape.Core.Tests/PlatformBoundaryTests.cs` (sources and the Core assembly hold no interop
-outside an explicit, shrinking list; the adapter assembly is marked Windows-only, read from its metadata; Core does not reference the adapter; only the
-composition names the adapter in the app; Windows executables named in Core or app code are on an explicit list) and
-`PlatformChoiceTests.cs` / `PlatformChoiceWindowsTests.cs`. For `app/Scripts` the boundary check is a source scan only
-(the app's assembly is Godot's and is not loaded by the tests).
+Enforcement: `tests/FileScape.Core.Tests/PlatformBoundaryTests.cs` and `PlatformChoiceTests.cs` /
+`PlatformChoiceWindowsTests.cs`. The boundary tests scan every C# source of Core and of the app (everything under
+`app/` and the files `app/*.csproj` links in with `Compile Include`), whole and with comments and string contents
+removed, and keep explicit, shrinking lists, each entry with its reason:
+
+- interop (`DllImport`, `LibraryImport`, `ComImport`, `GeneratedComInterface`/`GeneratedComClass` in any attribute
+  position, across lines, with a target or through a `using` alias; `extern` methods; `ComWrappers`; `NativeLibrary`;
+  unmanaged function pointers; COM activation by CLSID/ProgID; the registry): only `SynthPlayer.cs` (above);
+- Windows programs named in code (`…cmd.exe` in a string, or `Process.Start("explorer")`, `ProcessStartInfo("powershell")`,
+  Godot's `OS.Execute("rundll32", …)` without `.exe`), and process starts of any kind (only `SampleSky`'s `mklink`);
+- OS branches (`OperatingSystem.Is…`, `RuntimeInformation.IsOSPlatform`, `OSPlatform.…`, `Environment.OSVersion`,
+  Godot's `OS.GetName()` / `OS.HasFeature("windows")`), counted per file: the composition (`PlatformChoice`,
+  `AppPlatform`), path rules (`Locations`, `WorldExplorer`, `Main.World`), the capture thread's STA, the sample's
+  junction, `ConsoleLaunch` and the vendored `SynthPlayer`;
+- the Core assembly by reflection (P/Invoke methods, `ComImport` and generated-COM types, `ComWrappers` subclasses);
+- the adapter assembly's metadata (never loaded) for its Windows-only marker; Core does not reference the adapter;
+  only the composition names the adapter in the app.
+
+Only build folders (`bin`, `obj`, `bin.win`, `obj.win`, `.godot`, by exact name) are skipped. Each detection is proven
+by a planted spelling in the tests' own theories, and was shown failing on planted files in a scratch copy (PD-1,
+2026-11-30). It is a scan, not a compiler: for the app (whose assembly is Godot's and is not loaded by the tests) it is
+the only check, and a deliberate evasion (reflection, generated sources) can still pass it.
 
 ### What is OS-specific, what is Godot, what is policy
 

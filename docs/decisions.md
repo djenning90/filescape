@@ -2631,17 +2631,26 @@ as FileScape while naming remains open.
 - **Context:** community contributors may port FileScape to Linux or macOS. Before this, Windows interop (shell verbs,
   COM thumbnails, known folders, reparse tags, the image clipboard, console and job detection) was spread through Core
   and the app, with no way to say "this platform cannot do that" other than failing.
-- **Decision:** every `DllImport`, COM and registry call lives in `src/FileScape.Platform.Windows` (plain `net10.0`,
-  the assembly `[SupportedOSPlatform("windows")]`, checked from its metadata); Core holds policy and small seams: `IShellActions` with
-  `ShellCapabilities` (CanOpen, CanReveal, RevealSelectsItem, CanStart, FileManagerName) and `ShellResult.Unsupported`,
-  `ILocationProvider`, `IStandardFolders`, `IThumbnailProvider`, `IImageClipboard`, a `ReadReparseTag` delegate and
-  `ConsoleState`. `PlatformServices` (a record of those, plus terminal and editor discovery as functions) is built once
-  by `PlatformChoice.Create`, called from `AppPlatform.Compose` in `Main._Ready`; the Windows factory is a never-inlined
-  method so composing elsewhere does not load the adapter. Other hosts get `PortableServices`: every capability
-  reported unsupported, nothing throws. The UI consumes the capabilities: unavailable actions are off with a "not
-  available here" reason and an unsupported result is not shown as a failure. `PlatformBoundaryTests` keeps interop
-  out of Core and `app/Scripts` (both known-violation lists empty) and the adapter's name out of the app except the
-  composition. No Linux or macOS adapter is written; `docs/porting.md` is the assessment and the contributor guide.
+- **Decision:** every `DllImport`, COM and registry call FileScape writes lives in `src/FileScape.Platform.Windows`
+  (plain `net10.0`, `[assembly: SupportedOSPlatform("windows")]`, checked from the built assembly's metadata). The one
+  exception compiled into the app is the vendored synth's Godot adapter (`external/filescape-synth/godot/SynthPlayer.cs`,
+  AD-102): its MMCSS (`avrt`) and timer-resolution (`winmm`) `DllImport`s, guarded by `OperatingSystem.IsWindows()`, are
+  read-only here and the synth project's to port, so they are listed with that reason instead of moved. Core holds
+  policy and small seams: `IShellActions` with `ShellCapabilities` (CanOpen, CanReveal, RevealSelectsItem, CanStart,
+  FileManagerName, and the optional ComputerView and OpenerName) and `ShellResult.Unsupported`, `ILocationProvider`,
+  `IStandardFolders`, `IThumbnailProvider`, `IImageClipboard`, a `ReadReparseTag` delegate and `ConsoleState`.
+  `PlatformServices` (a record of those, plus terminal and editor discovery as functions) is built once by
+  `PlatformChoice.Create`, called from `AppPlatform.Compose` in `Main._Ready`; the Windows factory is a never-inlined
+  method so composing elsewhere does not load the adapter, and if the adapter cannot be loaded the portable services
+  answer and the reason is logged. Other hosts get `PortableServices`: every capability reported unsupported, nothing
+  throws. The UI consumes the capabilities — the card, the hub's Open (only with a ComputerView), the reading view
+  (`ReaderActions`), the screenshot buttons, the root mark — so unavailable actions are off with a "not available here"
+  reason, refused before any confirmation, and every outcome is presented by one rule (`ShellOutcome`): unsupported is
+  never shown as a failure. The test recorder deliberately records whatever its capabilities say, so callers gate on
+  `Capabilities`. `PlatformBoundaryTests` scans every source Core and the app compile (linked files included), whole,
+  for interop, Windows programs started by name, process starts and OS branches, each against an explicit list with
+  reasons, and keeps the adapter's name out of the app except the composition. No Linux or macOS adapter is written;
+  `docs/porting.md` is the assessment and the contributor guide.
 - **Preserved:** Windows behaviour, wording and recorded shell commands (`WindowsCommandLine` byte-identical);
   behaviour baseline identical; the platform-exposed journeys pass.
 - **Alternatives:** one large `IPlatform` object (every consumer depends on everything); OS conditionals at call sites
