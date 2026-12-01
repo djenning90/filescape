@@ -50,6 +50,20 @@ public partial class PlanetsProbe
     /// <summary>Logs where a phase starts in the output recording (for cutting the samples).</summary>
     private void Mark(string name) => Log(F($"MARK {name} at {P.Audio.RecordSeconds:0.000}"));
 
+    /// <summary>
+    /// The instrument voicing the synth plays (AD-105), logged and checked by the listening probes: FILESCAPE_MUSIC_VOICING
+    /// (expressive or classic) chooses it for a recording without touching any preferences (<see cref="Planets.SkyAudio"/>);
+    /// unset, the preference decides (Expressive under automation, which reads no preferences file).
+    /// </summary>
+    private void CheckVoicing()
+    {
+        var asked = System.Environment.GetEnvironmentVariable("FILESCAPE_MUSIC_VOICING");
+        var wanted = Core.Music.MusicVoicings.FromKey(asked) ?? App.Preferences.MusicVoicing;
+        var playing = P.Audio.Voicing;
+        Check(string.IsNullOrEmpty(asked) || Core.Music.MusicVoicings.FromKey(asked) != null, $"FILESCAPE_MUSIC_VOICING names a voicing ({asked ?? "not set: the preference"})");
+        Check(playing == wanted, $"the music's instrument voicing: {playing} (wanted {wanted}; preference {App.Preferences.MusicVoicing})");
+    }
+
     /// <summary>Waits until the music sounding is <paramref name="id"/>, at most <paramref name="seconds"/>.</summary>
     private Task UntilPlaying(MusicIdentity id, double seconds) => Until(() => P.Audio.MusicState().Playing == id, seconds);
 
@@ -73,6 +87,7 @@ public partial class PlanetsProbe
         var key = WorldMusic.KeyFor(theme, character);
         var m = P.Audio.MusicState();
         Log($"the Starter Sky: {theme}, {character}, its music {placeId} ({key.Mode}, root {key.RootMidiNote}); recording for listening: {RecordingAudio}");
+        CheckVoicing();
         Check(m.Experience == MusicExperience.World && m.Playing == placeId && m.Root == key.RootMidiNote, $"on arrival the world plays its own arrangement as before: {m.Playing} in {m.Mode} on {m.Root}");
         Check(P.Audio.MinimumDwellSeconds == WorldMusic.GameMinimumDwell.TotalSeconds, F($"the game's minimum dwell is set ({P.Audio.MinimumDwellSeconds:0.0} s; its behaviour through quick hops is Core's MusicActivityTests and the synth's own tests)"));
         Mark("world-arrival");

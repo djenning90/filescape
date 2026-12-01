@@ -20,7 +20,9 @@ namespace FileScape.App;
 /// falling short — its fall back onto Event Horizon's solid ground. Walking and jumping are real
 /// input (W and Space); the camera's heading is set [direct] towards the next waypoint, as a player steers with the mouse,
 /// and stand-points for the edge are set [direct]. Screenshots: in the sky, arrival, ridge and gap, launcher, edge,
-/// mid-fall, return, re-entered, Debris Field arrival.
+/// mid-fall, return, re-entered, Debris Field arrival. For listening (FSND-3) each phase is logged as "MARK name at s" in the
+/// output recording (FILESCAPE_AUDIO_RECORD): hazard-launch, hazard-arrival, hazard-edge-warning, hazard-fall,
+/// hazard-return, end; the instrument voicing is checked as the music probes do.
 /// </summary>
 public partial class PlanetsProbe
 {
@@ -54,8 +56,10 @@ public partial class PlanetsProbe
         }
 
         // ---- in, by the ordinary launch (G on the selection)
+        CheckVoicing();
         App.Selection.Select(eh); // [direct] the selection a click makes
         await Frames(2);
+        Mark("hazard-launch");
         await Fly(Godot.Key.G, eh, "Event Horizon");
         var comp = P.Composition!;
         var shell = P.Shell;
@@ -69,6 +73,7 @@ public partial class PlanetsProbe
         Check(!shell.OverHole(P.Walker.Up) && P.EdgeMetresHere > comp.ArrivalRadius + HazardTerrain.EdgeMarginMetres - 0.1f, F($"the arrival is solid ground, {P.EdgeMetresHere:0.0} m from the nearest edge"));
         var dropAhead = DropAhead(shell, r, 0f);
         Check(dropAhead < 6.5f, F($"the ground ends {dropAhead:0.0} m straight ahead of the arrival (the jet's opening)"));
+        Mark("hazard-arrival");
         var standFrom = _frames.Count;
         await Seconds(2.2); // the camera turns to the opening as you land
         Log(FrameStats(standFrom, "standing on Event Horizon's arrival"));
@@ -158,6 +163,7 @@ public partial class PlanetsProbe
 
         P.Walker.Teleport(comp.Surface, stand, toward); // [direct] stand 1.3 m from the edge, facing it
         P.FaceCameraAlong(toward);
+        Mark("hazard-edge-warning");
         await Frames(25);
         Check(P.EdgeNearness > 0.4f, F($"near the edge the warning rises: {P.EdgeNearness:0.00} ({P.EdgeMetresHere:0.0} m)"));
         Check(P.CrumbsFalling, "rock crumbles off the edge nearest you");
@@ -171,6 +177,7 @@ public partial class PlanetsProbe
         await Until(() => P.Falling, 3);
         var fallAfterSlip = P.AirSeconds;
         var fallMs = ClockSeconds * 1000;
+        Mark("hazard-fall");
         HoldKey(Godot.Key.W, false);
         Check(P.FallsStarted == started + 1, "walking on past the edge starts a fall");
         // PLANET-71 (AD-69): an uncaught slip falls promptly, as soon as the catch's window has closed.
@@ -191,6 +198,7 @@ public partial class PlanetsProbe
         Check(P.LastFallTurns >= 2f && P.LastFallClosestMetres < 0.3f * r, F($"the fall spirals round the black hole: {P.LastFallTurns:0.00} turns, down to {P.LastFallClosestMetres:0.0} m from the centre"));
         await Until(() => P.FallReturns == returns + 1 && !P.Busy, 8);
         var returnMs = ClockSeconds * 1000;
+        Mark("hazard-return");
         // The sequence stays prompt (PLANET-72): the fall is ≈ 2.6 s and the return a warp's descent; the presses add nothing.
         Check(returnMs - fallMs < 6000, F($"slip to fall {fallMs - offMs:0} ms, fall to standing on the parent {returnMs - fallMs:0} ms (under 6 s)"));
         await Frames(3);
@@ -217,6 +225,7 @@ public partial class PlanetsProbe
         // ---- and the way back by the keyboard (U) is the ordinary flight
         if (App.Navigator.Current != eh) await Fly(Godot.Key.U, eh, "Event Horizon");
         await Fly(Godot.Key.U, root, Tree.DisplayName(root));
+        Mark("end");
     }
 
     /// <summary>

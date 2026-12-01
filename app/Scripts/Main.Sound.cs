@@ -9,7 +9,8 @@ namespace FileScape.App;
 /// show the button; the state carries across).
 /// A mute restored from the preferences is made obvious: the amber "Sound off" button from the first frame and a toast
 /// shortly after start. A change must keep the button, N and the saved preference one state. The Starter Sky's music
-/// (<see cref="Core.Interaction.Preferences.StarterMusic"/>, AD-95) is applied here too: it is the other sound preference.
+/// (<see cref="Core.Interaction.Preferences.StarterMusic"/>, AD-95) and the instrument voicing
+/// (<see cref="Core.Interaction.Preferences.MusicVoicing"/>, AD-105) are applied here too: they are the other sound preferences.
 /// </summary>
 public partial class Main
 {
@@ -45,6 +46,7 @@ public partial class Main
         if (_planets?.Audio == null) return; // before the planets exist (they are built first; see SetupSound)
         _planets.Audio.SetMuted(_prefs.SoundMuted);
         _planets.Audio.SetHubTheme(_prefs.StarterMusic); // AD-95: heard on the next beat if the hub is playing
+        _planets.Audio.SetVoicing(_prefs.MusicVoicing); // AD-105: from the next notes (FILESCAPE_MUSIC_VOICING wins for probes)
         _hud.SetSoundMuted(_prefs.SoundMuted);
         if (!loaded || !_prefs.SoundMuted) return;
         GetTree().CreateTimer(RestoredMuteToastDelaySeconds).Timeout += () =>

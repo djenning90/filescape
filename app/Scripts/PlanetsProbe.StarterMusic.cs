@@ -35,6 +35,7 @@ public partial class PlanetsProbe
         var (chosen, playing) = P.Audio.HubMusic();
         var m = P.Audio.MusicState();
         Log($"the Starter Sky's music: {StarterThemes.Title(theme)} ({theme}); recording for listening: {RecordingAudio}");
+        CheckVoicing();
         Check(chosen == theme && playing == piece && m.Playing == MusicIdentity.Hub, $"the Starter Sky plays {StarterThemes.Title(theme)}: piece {playing ?? "(generated: the classic)"}, {m.Mode} on {m.Root}, bar {m.Bar}, variation {m.Variation}");
         Mark("starter-first-stay");
         await Listen(StarterFirstStaySeconds, 3);

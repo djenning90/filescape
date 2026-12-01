@@ -2,15 +2,17 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using FileScape.Core.Music;
 using FileScape.Core.Units;
 using FileScape.Synth.Compositions;
+using FileScape.Synth.Scores;
 
 namespace FileScape.Core.Interaction;
 
 /// <summary>
 /// The user's saved preferences (CTRL-01..03): how mouse look turns in Places and how fast walking and running are, the
-/// pins, the welcome dialog, whether the sound is off (PLANET-47), which music the Starter Sky plays (PLANET-170, AD-95) and
-/// where screenshots go (SHOT-07, AD-101).
+/// pins, the welcome dialog, whether the sound is off (PLANET-47), which music the Starter Sky plays (PLANET-170, AD-95), how
+/// the instruments are voiced (synth 0.6, AD-105) and where screenshots go (SHOT-07, AD-101).
 /// Immutable; the app holds the current value and saves it whenever it changes. Unknown or out-of-range values in the
 /// file are ignored or clamped, never fatal.
 /// </summary>
@@ -47,6 +49,7 @@ public sealed record Preferences
         other is not null && ReverseLookHorizontal == other.ReverseLookHorizontal && ReverseLookVertical == other.ReverseLookVertical
         && LevelViewOnRelease == other.LevelViewOnRelease && FlyAlongGaze == other.FlyAlongGaze && WalkSpeed == other.WalkSpeed
         && RunSpeed == other.RunSpeed && ShowWelcome == other.ShowWelcome && SoundMuted == other.SoundMuted && StarterMusic == other.StarterMusic
+        && MusicVoicing == other.MusicVoicing
         && string.Equals(ScreenshotFolder, other.ScreenshotFolder, StringComparison.Ordinal) && Pins.SequenceEqual(other.Pins);
 
     public override int GetHashCode() => HashCode.Combine(ReverseLookHorizontal, ReverseLookVertical, LevelViewOnRelease, FlyAlongGaze, WalkSpeed, RunSpeed, Pins.Count);
@@ -88,6 +91,15 @@ public sealed record Preferences
     /// away. Stored by name, so an older file (no key) gets the default and a renumbering never changes a saved choice.
     /// </summary>
     public StarterTheme StarterMusic { get; init; } = StarterThemes.GameDefault;
+
+    /// <summary>
+    /// How the music's instruments are voiced (synth 0.6, FSND-2, AD-105): Settings → Music → Instrument voicing.
+    /// <see cref="InstrumentVoicing.Expressive"/> by default (<see cref="MusicVoicings.GameDefault"/>);
+    /// <see cref="InstrumentVoicing.Classic"/> is the sound before synth 0.6, kept for comparison. The same notes either way;
+    /// a change applies from the next notes. Stored by name (<see cref="MusicVoicings.Key"/>), so an older file (no key) or an
+    /// unknown name gets the default.
+    /// </summary>
+    public InstrumentVoicing MusicVoicing { get; init; } = MusicVoicings.GameDefault;
 
     /// <summary>
     /// The folder screenshots go to (SHOT-06, SHOT-07): Settings → Screenshots → Choose folder…; null is the default,
@@ -157,6 +169,7 @@ public sealed record Preferences
             ["showWelcome"] = ShowWelcome,
             ["soundMuted"] = SoundMuted,
             ["starterMusic"] = StarterThemes.Key(StarterMusic),
+            ["musicVoicing"] = MusicVoicings.Key(MusicVoicing),
             ["walkSpeedMetersPerSecond"] = Math.Round(WalkSpeed.Value, 2),
             ["runSpeedMetersPerSecond"] = Math.Round(RunSpeed.Value, 2),
             ["pins"] = new JsonArray([.. Pins.Select(x => (JsonNode)JsonValue.Create(x)!)]),
@@ -187,6 +200,7 @@ public sealed record Preferences
             if (Bool("showWelcome") is { } sw) p = p with { ShowWelcome = sw };
             if (Bool("soundMuted") is { } sm) p = p with { SoundMuted = sm };
             if (o["starterMusic"] is JsonValue smv && smv.TryGetValue<string>(out var smk) && StarterThemes.FromKey(smk) is { } st) p = p with { StarterMusic = st };
+            if (o["musicVoicing"] is JsonValue mvv && mvv.TryGetValue<string>(out var mvk) && MusicVoicings.FromKey(mvk) is { } mv) p = p with { MusicVoicing = mv };
             if (o["screenshotFolder"] is JsonValue sfv && sfv.TryGetValue<string>(out var sf) && !string.IsNullOrWhiteSpace(sf)) p = p with { ScreenshotFolder = sf.Trim() };
             if (Num("walkSpeedMetersPerSecond") is { } w) p = p with { WalkSpeed = MetersPerSecond.Of(w) };
             if (Num("runSpeedMetersPerSecond") is { } r) p = p with { RunSpeed = MetersPerSecond.Of(r) };
@@ -230,5 +244,5 @@ public sealed record Preferences
 
     /// <summary>A one-line summary for the log and probes (keep its wording: probes may read it).</summary>
     public string Describe() => string.Create(CultureInfo.InvariantCulture,
-        $"look H {(ReverseLookHorizontal ? "reversed" : "usual")}, V {(ReverseLookVertical ? "reversed" : "usual")}, level on release {(LevelViewOnRelease ? "on" : "off")}, fly {(FlyAlongGaze ? "along gaze" : "level")}; walk {WalkSpeed.Value:0.#} m/s, run {RunSpeed.Value:0.#} m/s; {Pins.Count} pinned{(SoundMuted ? "; sound off" : "")}{(StarterMusic != StarterThemes.GameDefault ? $"; starter music {StarterThemes.Key(StarterMusic)}" : "")}{(ScreenshotFolder != null ? "; screenshots to a chosen folder" : "")}");
+        $"look H {(ReverseLookHorizontal ? "reversed" : "usual")}, V {(ReverseLookVertical ? "reversed" : "usual")}, level on release {(LevelViewOnRelease ? "on" : "off")}, fly {(FlyAlongGaze ? "along gaze" : "level")}; walk {WalkSpeed.Value:0.#} m/s, run {RunSpeed.Value:0.#} m/s; {Pins.Count} pinned{(SoundMuted ? "; sound off" : "")}{(StarterMusic != StarterThemes.GameDefault ? $"; starter music {StarterThemes.Key(StarterMusic)}" : "")}{(MusicVoicing != MusicVoicings.GameDefault ? $"; voicing {MusicVoicings.Key(MusicVoicing)}" : "")}{(ScreenshotFolder != null ? "; screenshots to a chosen folder" : "")}");
 }

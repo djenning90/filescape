@@ -4,6 +4,7 @@ using FileScape.Core.Units;
 using FileScape.Synth;
 using FileScape.Synth.Compositions;
 using FileScape.Synth.Godot;
+using FileScape.Synth.Scores;
 
 namespace FileScape.App.Planets;
 
@@ -14,7 +15,8 @@ namespace FileScape.App.Planets;
 /// the instant player mute, the diagnostics and the optional output recording, with the policy constants FileScape tuned
 /// (4 ms, 0.05/0.2/8 s, 0.5 s, 512 frames, +5/−80 dB, the 0.2 duck, MMCSS on Windows, the 200 ms join). This class adds
 /// only FileScape's meaning: worlds named by <see cref="PlanetTheme"/> and <see cref="WorldCharacter"/> through
-/// <see cref="WorldMusic"/>, the game's minimum dwell (AD-79), the thread's name, the FILESCAPE_AUDIO_RECORD variables, the
+/// <see cref="WorldMusic"/>, the game's minimum dwell (AD-79), the instrument voicing (AD-105, <see cref="SetVoicing"/>), the
+/// thread's name, the FILESCAPE_AUDIO_RECORD and FILESCAPE_MUSIC_VOICING variables, the
 /// probes' snapshots (<see cref="MusicState"/>, <see cref="HubMusic"/>, <see cref="ChimeCount"/>) and the launch's
 /// beat-aligned wind-up (<see cref="AlignToSixteenth"/>).
 /// <para>
@@ -66,7 +68,15 @@ public partial class SkyAudio : SynthPlayer
         var record = System.Environment.GetEnvironmentVariable("FILESCAPE_AUDIO_RECORD");
         if (!string.IsNullOrEmpty(record)) RecordPath = record;
         if (int.TryParse(System.Environment.GetEnvironmentVariable("FILESCAPE_AUDIO_RECORD_SECONDS"), out var seconds)) MaxRecordSeconds = seconds;
+        // FSND-3 recordings (probes only): FILESCAPE_MUSIC_VOICING=classic|expressive plays that voicing whatever the
+        // preference says, from the very first notes (set here, before _Ready primes the output). It lives only in the
+        // audio: the preferences, the Settings panel and any preferences file are never touched by it.
+        _voicingOverride = MusicVoicings.FromKey(System.Environment.GetEnvironmentVariable("FILESCAPE_MUSIC_VOICING"));
+        if (_voicingOverride is { } forced) synth.Voicing = forced;
     }
+
+    /// <summary>The voicing FILESCAPE_MUSIC_VOICING forces for this run (null: the preference decides).</summary>
+    private readonly InstrumentVoicing? _voicingOverride;
 
     /// <summary>The synth itself (render cursor, key, voices), for diagnostics and probes (read without the lock: counters only).</summary>
     public SkySynth Synth => _synth;
@@ -122,6 +132,16 @@ public partial class SkyAudio : SynthPlayer
     /// heard on the next beat while the hub's music plays, otherwise the next time it begins (<see cref="SkySynth.SetHubTheme"/>).
     /// </summary>
     public void SetHubTheme(StarterTheme theme) => Do(theme, static (s, t) => s.SetHubTheme(t));
+
+    /// <summary>
+    /// How the instruments are voiced (AD-105, <see cref="Core.Interaction.Preferences.MusicVoicing"/>: Settings → Music):
+    /// applies from the next notes queued (<see cref="SynthEngine.Voicing"/>); notes already sounding finish as they began.
+    /// FILESCAPE_MUSIC_VOICING, when set for a probe, wins over <paramref name="voicing"/>.
+    /// </summary>
+    public void SetVoicing(InstrumentVoicing voicing) => Do(_voicingOverride ?? voicing, static (s, v) => s.Voicing = v);
+
+    /// <summary>The voicing the synth plays now (probes and recordings log it).</summary>
+    public InstrumentVoicing Voicing => Read(static s => s.Voicing);
 
     /// <summary>The Starter Sky's music as chosen, and the written piece sounding now (null when generated), for probes.</summary>
     public (StarterTheme Chosen, string? PlayingPiece) HubMusic() => Read(static s => (s.HubTheme, s.PlayingPieceName));

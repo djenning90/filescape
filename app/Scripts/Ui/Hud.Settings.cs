@@ -1,6 +1,7 @@
 using System.Globalization;
 using FileScape.Synth.Compositions;
 using FileScape.Core.Interaction;
+using FileScape.Core.Music;
 using FileScape.Core.Units;
 using Godot;
 
@@ -9,7 +10,8 @@ namespace FileScape.App.Ui;
 /// <summary>
 /// Settings (CTRL-01..04): mouse-look direction and levelling and walking speeds, saved for next time. Opened from the ⚙ Settings
 /// button in the top bar or F4; Esc closes it. Music (AD-95, PLANET-170): which music the Starter Sky and This computer play,
-/// a drop-down of <see cref="StarterThemes.All"/> whose choice is heard on the next beat, so it can be judged by ear in place.
+/// a drop-down of <see cref="StarterThemes.All"/> whose choice is heard on the next beat, so it can be judged by ear in place,
+/// and the instrument voicing (AD-105), a drop-down of <see cref="MusicVoicings.All"/> heard from the next notes.
 /// Screenshots (SHOT-07): where pictures are saved, with Choose folder…, Use default and Show folder (built in Hud.Screenshot.cs).
 /// Reset to defaults keeps the pins and the screenshot folder (<see cref="Preferences.ResetToDefaults"/>).
 /// </summary>
@@ -23,7 +25,7 @@ public partial class Hud
     private HSlider _walkSlider = null!, _runSlider = null!;
     private Label _walkValue = null!, _runValue = null!, _settingsNote = null!;
     private Button _settingsButton = null!;
-    private OptionButton _starterMusic = null!;
+    private OptionButton _starterMusic = null!, _musicVoicing = null!;
     /// <summary>The preferences as last shown: edits start from them, so fields this panel does not show (pins) are kept.</summary>
     private Preferences _shownPrefs = Preferences.Default;
 
@@ -50,6 +52,7 @@ public partial class Hud
     public string WalkSpeedText => _walkValue.Text;
     public Rect2 StarterMusicRect => _starterMusic.GetGlobalRect();
     public string StarterMusicText => _starterMusic.Text;
+    public string MusicVoicingText => _musicVoicing.Text;
 
     /// <summary>Adds the ⚙ button to the top bar (after Key) and builds the centred, initially hidden panel; it also adopts the Quality button.</summary>
     private void BuildSettings(HBoxContainer topRow)
@@ -145,7 +148,16 @@ public partial class Hud
         _starterMusic.ItemSelected += _ => EmitPreferences();
         mrow.AddChild(_starterMusic);
         v.AddChild(mrow);
-        var mnote = new Label { Text = "A change is heard on the next beat while the Starter Sky's music plays. The overview keeps Star Chart Dorian.", AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        var vrow = new HBoxContainer();
+        vrow.AddThemeConstantOverride("separation", 10);
+        vrow.AddChild(new Label { Text = "Instrument voicing", CustomMinimumSize = new Vector2(150, 0), TooltipText = "How the instruments of every world's music and the cues are voiced. The notes are the same either way.", MouseFilter = Control.MouseFilterEnum.Stop });
+        _musicVoicing = new OptionButton { FocusMode = Control.FocusModeEnum.All, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        foreach (var mv in MusicVoicings.All) _musicVoicing.AddItem(MusicVoicings.Title(mv) + (mv == MusicVoicings.GameDefault ? " (default)" : ""));
+        for (var i = 0; i < MusicVoicings.All.Count; i++) _musicVoicing.SetItemTooltip(i, MusicVoicings.Description(MusicVoicings.All[i]));
+        _musicVoicing.ItemSelected += _ => EmitPreferences();
+        vrow.AddChild(_musicVoicing);
+        v.AddChild(vrow);
+        var mnote = new Label { Text = "A change of music is heard on the next beat while the Starter Sky's music plays; a change of voicing from the next notes. The overview keeps Star Chart Dorian.", AutowrapMode = TextServer.AutowrapMode.WordSmart };
         mnote.AddThemeFontSizeOverride("font_size", NoteStyle.BodyPixels); // the settings notes' one style (AD-93)
         mnote.AddThemeColorOverride("font_color", SettingsNoteColor);
         v.AddChild(mnote);
@@ -181,6 +193,8 @@ public partial class Hud
         _runValue.Text = string.Create(CultureInfo.InvariantCulture, $"{p.RunSpeed.Value:0.0} m/s");
         _starterMusic.Selected = Math.Max(0, StarterThemes.All.ToList().IndexOf(p.StarterMusic));
         _starterMusic.TooltipText = StarterThemes.Description(p.StarterMusic);
+        _musicVoicing.Selected = Math.Max(0, MusicVoicings.All.ToList().IndexOf(p.MusicVoicing));
+        _musicVoicing.TooltipText = MusicVoicings.Description(p.MusicVoicing);
         _settingsNote.Text = savedTo != null ? $"Saved automatically to {savedTo}" : "Not saved: this is a test run (--prefs not given).";
         _settingsSync = false;
     }
@@ -198,6 +212,7 @@ public partial class Hud
             WalkSpeed = MetersPerSecond.Of((float)_walkSlider.Value),
             RunSpeed = MetersPerSecond.Of((float)_runSlider.Value),
             StarterMusic = StarterThemes.All[Math.Clamp(_starterMusic.Selected, 0, StarterThemes.All.Count - 1)],
+            MusicVoicing = MusicVoicings.All[Math.Clamp(_musicVoicing.Selected, 0, MusicVoicings.All.Count - 1)],
         });
     }
 
