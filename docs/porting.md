@@ -146,9 +146,12 @@ Preserve native filesystem semantics; do not force Windows rules onto POSIX.
   tooltips take the file manager's name from `ShellCapabilities.FileManagerName`. Still Windows-worded: the root mark's
   "Show in Explorer" label and its toasts, "This PC opened in File Explorer", Help text, and Places' "as Explorer does"
   note (all reached only on Windows data or harmless elsewhere; a port reviews them).
-- **Capabilities are reported and consumed.** Every shell reports `Capabilities` consistently with its results
-  (`WindowsShellActions` reports none off Windows; a recorder reports the OS shell's), and refusals carry
-  `ShellResult.Unsupported`. The card's Open and Show in folder are off with a "not available here" reason when the
+- **Capabilities are reported and consumed.** The OS shells report `Capabilities` consistently with their results
+  (`WindowsShellActions` reports none off Windows; `UnsupportedShellActions` none, refusing every action), and refusals
+  carry `ShellResult.Unsupported`. The recorder (`--test-shell=record`) is the deliberate exception: it reports the
+  OS shell's capabilities but records every request and answers success whatever they say, so a probe sees what the
+  UI asked for. Callers must therefore gate on `Capabilities` before acting; a path that does not would show successes
+  in record mode that a real user of that host would not get. The card's Open and Show in folder are off with a "not available here" reason when the
   shell cannot do them on live data (`SelectionActions.For(view, target, capabilities)`), the screenshot feedback's Show
   in folder and Settings' Show folder follow `CanReveal`/`CanOpen`, the root mark's terminal and file-manager actions
   need `CanStart`/`CanOpen`, and `Main.ReportShell` shows an unsupported result as "Not available here." in a neutral
