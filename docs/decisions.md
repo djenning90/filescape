@@ -2690,3 +2690,37 @@ as FileScape while naming remains open.
 - **Revisit if:** the synth is published as packages (FileScape then takes the engine and bank packages), or FileScape
   wants to play imported music itself.
 
+
+## AD-105 FileScape adopts synth 0.6 with Expressive instrument voicing by default, reversible to Classic in Settings (2026-12-01, FSND-1..3 of the [expression brief](briefs/synth-expression-visualization-portability.md), [plan](briefs/synth-expression-visualization-portability-plan.md))
+
+- **Context:** the brief asks for improved sound in the game itself, not only new controls in the synth's player, while
+  preserving the themes, arrangements, beat-aligned cues, reactive music, volume and mute, the hazard character and
+  continuity; any change to expected golden output must be explained and the old comparison kept. David's direction
+  (2026-12-01): no backward compatibility is needed and every capability is on by default; most of the music should
+  improve. Synth 0.6 (upstream `1f7437c`) makes `InstrumentVoicing.Expressive` every engine's default
+  (`SynthEngine.DefaultVoicing`) and keeps `InstrumentVoicing.Classic`, the 0.5 sound, selectable and bit-identical.
+- **Decision:** FileScape vendors synth 0.6 through `tools/update-synth.sh` and plays Expressive by default. The voicing
+  is a reversible preference: `Preferences.MusicVoicing` (JSON `musicVoicing`: `expressive` | `classic`; missing or
+  unknown values give the default, `MusicVoicings.GameDefault`), applied by `Main.ApplySound` through
+  `SkyAudio.SetVoicing` (the typed `Do` wrapper, from the next notes) and offered in Settings → Music as "Instrument
+  voicing: Expressive (default) / Classic". The game's default and the synth's default are the same value, so the
+  golden file and `WorldMusic.NewSynth` describe what the game plays. Probes and recordings choose a voicing with
+  `FILESCAPE_MUSIC_VOICING`, read in `SkyAudio`'s constructor and applied only in the audio: it never touches the
+  preferences or their file.
+- **What changes and how it is kept honest:** the same notes, voiced differently (no note stream, value or static table
+  changes in the golden file). At the default 410 of the 433 0.5 golden scenarios change their audio hash; every one is
+  rendered again at Classic under `<label>/classic` and all 433 equal their 0.5 lines on WSL and Windows
+  (`tools/golden-classic-check.py`). The behaviour baseline's 6 audio lines change and a new `audio-classic` section
+  reproduces the old ones exactly; its layouts, composers and walkers are byte-identical. The explanation per group and
+  per line is in the commits (`ee964e7`, `18cf9cf`) and the evidence folder's `golden/README-fsnd.md`. Unchanged on
+  purpose: the hazard and abyss lead (`Lead.Unstable`), the launch, landing, select and hazard cues alone, ducks, the
+  grid and the timing contracts; the Hazard world changes only through its snare and crash.
+- **DECKS-3 stays dormant:** `SkySynth.Escape.cs` is unchanged by the pin, the drone condition is untouched and the
+  synth's `DECKS3_…` test passes. Fixing it remains a separate listening choice.
+- **Not established:** whether it sounds better. Nobody has listened; the in-game clips (FSND-3) and their loudness,
+  peak and onset metrics are evidence of what changed, not of quality. David's acceptance is pending.
+- **Alternatives:** keep Classic as the game's default and opt in (rejected by David's direction); apply the voicing only
+  in `SkyAudio` while `WorldMusic.NewSynth` stays Classic (the golden file and baseline would no longer describe what the
+  game plays); no preference at all (the change would not be reversible for a player who prefers the old sound).
+- **Revisit if:** David's listening rejects parts of Expressive (the synth then changes the voicing upstream and
+  FileScape re-pins), a third voicing appears, or the preference proves unused and David wants it removed.

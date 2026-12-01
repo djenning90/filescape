@@ -170,14 +170,18 @@ src/FileScape.Platform.Windows: every DllImport / COM / registry call FileScape 
   locations, reparse tags, image clipboard, console); [assembly: SupportedOSPlatform("windows")], never named by the app
   outside AppPlatform. The one interop exception compiled into the app is the vendored SynthPlayer's MMCSS/winmm calls
 FileScape.Core/Music: WorldMusic (FileScape's mapping into the synth: PlanetTheme → KeyPalette, WorldCharacter →
-  MusicPlace, IdentityOf, GameMinimumDwell 3.5 s) and MusicActivity
-external/filescape-synth: vendored FileScape Synth 0.5.0 (upstream djenning90/filescape-synth, the commit in its
+  MusicPlace, IdentityOf, GameMinimumDwell 3.5 s), MusicVoicings (the game's instrument voicing: Expressive by default,
+  Classic selectable; the preference's keys; AD-105) and MusicActivity
+external/filescape-synth: vendored FileScape Synth 0.6.0 (upstream djenning90/filescape-synth, the commit in its
   PROVENANCE.md; read-only, refreshed only by tools/update-synth.sh): the engine src/FileScape.Synth (SynthEngine:
-  synthesis, written scores and sequences with a transport; no FileScape, filesystem, planet or Godot types), FileScape's
+  synthesis, written scores and sequences with a transport, instrument voicing with Expressive as its default; no
+  FileScape, filesystem, planet or Godot types; since 0.6 a self-contained folder with its own Directory.Build.props,
+  which carries the version, imported by the snapshot root's props), FileScape's
   own music as the synth's optional bank banks/FileScapeMusic/src (SkySynth : SynthEngine: the adaptive scores, themes,
   tempo-locked cues and their mappings), which Core includes explicitly (AD-104), and the Godot adapter
   godot/SynthPlayer.cs (compiled into the app; typed to SynthEngine); app/Scripts/Planets/SkyAudio.cs is FileScape's
-  subclass of SynthPlayer and reaches SkySynth through typed Do/Read wrappers (AD-102, AD-104)
+  subclass of SynthPlayer and reaches SkySynth through typed Do/Read wrappers (AD-102, AD-104); Main.Sound applies the
+  sound preferences to it (mute, the Starter Sky's music, the instrument voicing: SkyAudio.SetVoicing, AD-105)
 FileScape.Core/Samples: SampleSky (the Starter Sky: real files for the first impression)
 ```
 
