@@ -59,6 +59,7 @@ Raw findings and the skeptics' verdicts: `%LOCALAPPDATA%\FileScape\evidence\2026
 | T3 | instrument | instrument defect | project-ui1.0 "P again unpins it": the notification re-press of a tap was a second keystroke | fixed: no event on restore; regression checks || `d9983c7` |
 | T5 | instrument | instrument defect (T2 class) | planets-relief in the final full run: Lantern Workshop's pre-listing composition (12.0 m) kept, the listed world 19.7 m, an 8.27 m "gap" | fixed: the shared WaitOwnListing; the rerun had to wait (0.95 s, 0.30 s): the race observed | `1eb38b4` |
 | T6 | instrument | unresolved | planets-selection-actions: one press of "Show in folder" on a folder did nothing (journeys-20261201-033501); reveal path unchanged; not reproduced in two later runs | diagnostic added (what is under the press); stays open | `0106051` |
+| T7 | real-input route | pre-existing intermittent | os-planets-Route on the final stage: the real-keyboard jump onto the workbench fell short (onBench=False), so the spin and the last Backspace failed (7/2); the same signature in 2 of 12 earlier runs (2026-11-21 os-cand, osR-fix1) | not this assignment's code (the walker never reached the bench); rerun once for the playthrough: 10/0. Open | — |
 | T4 | instrument | instrument defect | planets-overview-sample name click: the first click sampled a name still moving (layout 93→94 bodies) | fixed: wait for the name to stand still || `ad2c401` |
 
 ### Found by the fresh reviews of the fixes
@@ -137,11 +138,15 @@ Synth (`/home/david/src/filescape-synth`):
   missing and a stale adapter DLL (exit 1 with the reason).
 - **Synth:** 291 passed on WSL and Windows; golden identical on both; playground smoke (editor build and exported
   build) with the live re-entry check.
-- **Final stage and real input:** see the log for the build ID and the route result.
+- **Final stage:** `C:\Users\David\AppData\Local\FileScape\staging-20261201-041014-374844\FileScape.exe`, build
+  `29005a495017` (clean; not promoted). Real input (`os-planets-Route`): 7/2 first (T7, the known bench-jump
+  intermittent), 10/0 on the one rerun (the README opened by the spin, "Open with Windows" unchanged).
+- **Synth playground:** `C:\Users\David\AppData\Local\FileScape-synth\playground-20261201-034438\FileScapeSynthPlayground.exe`
+  (exported at `40530a4`; later synth commits are docs only), smoke 0 audible underruns, re-entry ok.
 
 Timings of this assignment's checks (wall clock; reasons are in `tools/fs.sh timing`): A/B 79 s; the three journeys
 68 s and 105 s; targeted integration 197 s and 71 s (the second with the fixtures the first lacked); full tier 1121 s
-(1673 s of steps, ×2.76 in parallel, 887 s with app windows open); relief rerun 97 s; playground smokes ≈ 40 s each (4:
+(1673 s of steps, ×2.76 in parallel, 887 s with app windows open); relief rerun 97 s; final stage 55 s; route 66 s + one rerun 51 s (T7); playground smokes ≈ 40 s each (4:
 A/B fail, pass, exported) and one export. Lock wait 0 throughout.
 
 ## Limitations
