@@ -82,3 +82,10 @@ Additional creative direction: show notes within musical bars as the music plays
 including conventional notation if practical. A synchronized piano roll with track colors, bar/beat lines and a playhead
 is a useful first representation; staff notation needs explicit handling of MIDI's missing notation information. This
 is a proposal to scope, not a claim of a feature already implemented or a decision that piano roll replaces notation.
+
+## Synth 0.6: timbre identity and time zoom — 2026-12-01
+
+David likes the synth's sound, examples and musical note renderer. He hears little difference between Classic (0.5) and Expanded (0.6), and the numbers look like a scale rather than release labels. Some beautiful Classic bells/chimes sound string-like in Expanded. He expected improved articulation/dynamics while preserving instrument identity. A reported notice that Expanded is louder adds confusion. Changing the piano roll's time scale sometimes shifts the content right and leaves a large blank area on the left. He tested the player, not this iteration in FileScape. These are owner observations, not independently reproduced defects.
+
+
+Source inspection confirms separate mapping editions (Classic/Expanded) and render voicing (Classic/Expressive). Expanded retains the explicit chromatic-percussion bell mappings; no root cause for the audible change is established. Investigate the exact source programs and resolved voices, including historical approximations. See [correction brief](briefs/synth-timbre-mapping-zoom-corrections.md).
