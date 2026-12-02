@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-01, synth 0.6 in FileScape: Expressive instrument voicing by default, reversible in Settings (AD-105), pinned to the final synth 0.6 commit `757f53c`; see "Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)". Before it, general music import, live tempo and optional repertoire (synth 0.5.0, AD-104); see "Music import and optional repertoire (2026-12-01)". Before it, the review and hardening of the synth extraction and platform layer (2026-11-30). Before that, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
+Last updated: 2026-12-01, synth timbre, mapping-clarity and piano-roll corrections (synth-only, FileScape unaffected); see "Synth timbre, mapping and zoom corrections (2026-12-01)". Before it, synth 0.6 in FileScape: Expressive instrument voicing by default, reversible in Settings (AD-105), pinned to the final synth 0.6 commit `757f53c`; see "Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)". Before it, general music import, live tempo and optional repertoire (synth 0.5.0, AD-104); see "Music import and optional repertoire (2026-12-01)". Before it, the review and hardening of the synth extraction and platform layer (2026-11-30). Before that, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
 
 Publication preparation update (2026-11-25): the normal checkout now tracks the cleaned public GitHub
 history. Candidate `e07392560983` is freshly exported and packaged with MIT, third-party notices, and .NET 10.0.15;
@@ -16,6 +16,20 @@ The [screenshot brief](briefs/screenshot-capture.md) is implemented: see "Screen
 Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.
+
+## Synth timbre, mapping and zoom corrections (2026-12-01)
+
+[Brief](briefs/synth-timbre-mapping-zoom-corrections.md); delivery record with every requirement, evidence and David's
+decisions: [checklist](briefs/synth-timbre-mapping-zoom-corrections-checklist.md). Synth `review/tm-before` (8787af8) →
+`review/tm-after` (a4c1c10, pushed). Evidence: `%LOCALAPPDATA%\FileScape\evidence\2026-12-01-timbre\` (nobody listened).
+
+- **Demonstrated:** the one bell→saw substitution (Expanded GM 94 Pad 6 metallic) now plays a held glass; imported
+  bells keep Classic brightness at typical MIDI velocities under Expressive (performer-side centring); mapping and
+  voicing are labelled and reported apart without release numbers; the stale "Expanded is louder" doc claim is replaced
+  by measurements (−0.8…+1.1 LU, limiter never engaged); the piano-roll time zoom keeps its anchor with a 2 % edge
+  margin and no double follow (unit tests; smoke 92/0 on the exported player).
+- **FileScape:** no change needed. The synth engine and bank are byte-identical, so the pin (`757f53c`), golden file and
+  builds stand; the MIDI performer and player are not used by the game.
 
 ## Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)
 
