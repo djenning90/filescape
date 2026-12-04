@@ -9,7 +9,7 @@ namespace FileScape.App;
 /// The overview's part of <c>planets-celestial</c> (CMOT-2..4, CMOT-6, CMOT-8..10, CMOT-15): what the rings do with the view
 /// at rest (stills at 0, 2, 5, 10 and 40 minutes from one camera), that everything drawn agrees with the worlds and the worlds
 /// with the model, that a selection, a pan and the setting move nothing by a jump, and that a long stay ends where you
-/// stood. Minutes pass by <c>AdvanceCelestial</c> ([direct]); what happens between two frames is checked at real speed. Each
+/// stood. A world that comes close to the still camera shrinks out of its way. Minutes pass by <c>AdvanceCelestial</c> ([direct]); what happens between two frames is checked at real speed. Each
 /// part starts and ends on the Starter Sky's surface.
 /// </summary>
 public partial class PlanetsProbe
@@ -36,6 +36,7 @@ public partial class PlanetsProbe
         await OverviewSpeeds();
         await OverviewNames();
         await OverviewPick();
+        await OverviewClose(home);
         await OverviewPan(home);
         P.SelectInUniverse(home); // [direct] the sample's worlds in view again after the pan
         await Seconds(2);
@@ -184,6 +185,51 @@ public partial class PlanetsProbe
         Check(still < OverviewStillPixels && moved > OverviewNoticedPixels, F($"five minutes on, the selected world has moved {still:0.00} px and the others up to {moved:0} px"));
         await OverviewAgreement("on the selected world");
         await Shot("celestial-overview-selected-05min");
+    }
+
+    /// <summary>How large a world may be drawn as it passes the still camera, as its radius over its distance: 10° from middle to edge (<see cref="OverviewFraming.NearScale"/>).</summary>
+    private const float OverviewPassingShare = 0.176f;
+
+    /// <summary>
+    /// CMOT-4: the closest pass of all. Of every world of the sample selected in turn and left alone for an hour, the one where
+    /// another comes nearest to the camera: followed for ten minutes on either side, it grows to a limit and shrinks away.
+    /// </summary>
+    private async Task OverviewClose(int home)
+    {
+        bool Under(int id)
+        {
+            for (; id >= 0; id = Tree[id].ParentId) if (id == home) return true;
+            return false;
+        }
+
+        var ours = P.UniverseIds.Where(Under).ToList();
+        var pass = P.UniverseClosestPass(ours, minutes: 60);
+        var name = $"{Tree.DisplayName(pass.Passing)} past the camera at {Tree.DisplayName(pass.Selected)}";
+        Log(F($"  of {ours.Count} worlds looked at for an hour the closest pass is {name}, {pass.Seconds / 60:0.0} min on, {pass.Radii:0.00} of its radii from the camera (under 1: the camera is inside it)"));
+        P.SelectInUniverse(pass.Selected); // [direct]
+        await CelestialTo(pass.Seconds / 60 - 10);
+        await Seconds(3); // the camera has gone over
+        var (largest, at, nearest, step, last) = (0f, 0.0, float.PositiveInfinity, 0f, float.NaN);
+        for (var t = pass.Seconds - 600; t <= pass.Seconds + 600; t += 4)
+        {
+            P.AdvanceCelestial(TimeSpan.FromSeconds(t - P.CelestialTime.Seconds)); // [direct]
+            await Frames(1);
+            if (P.UniverseNear(pass.Passing) is not { } near) continue;
+            var share = near.DrawnShare / near.CameraRadii;
+            if (share > largest) (largest, at) = (share, t);
+            nearest = MathF.Min(nearest, near.CameraRadii);
+            if (!float.IsNaN(last)) step = MathF.Max(step, MathF.Abs(share - last));
+            last = share;
+        }
+
+        Check(largest > 0 && largest < OverviewPassingShare && step < 0.01f, F($"{name}: as near as {nearest:0.0} of its radii, drawn at most {Mathf.RadToDeg(MathF.Atan(largest)):0.0}° from middle to edge and never with a jump (the largest step in 4 s of motion is {Mathf.RadToDeg(step):0.00}°)"));
+        await CelestialTo(at / 60);
+        await Seconds(0.7);
+        await Shot("celestial-overview-passing-largest");
+        await CelestialTo(pass.Seconds / 60);
+        await Seconds(0.7);
+        await Shot("celestial-overview-passing-closest");
+        await CelestialTo(40); // as the stills left it
     }
 
     /// <summary>CMOT-6, CMOT-9: panning away changes the world the view rides on, and no world takes a step for it.</summary>

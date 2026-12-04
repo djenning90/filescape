@@ -79,9 +79,17 @@ public partial class PlanetsProbe
             }
         }
 
-        Check(worlds == 0 || (worst < CelestialAngleDegrees && lift < 0.01f && spread < 0.02f && Mathf.Abs(model) <= limit + 1e-3f),
+        Check(P.GroundTransform == Transform3D.Identity, $"{when}: the world you stand on has not moved");
+        var (ground, sky) = P.ShadowCasters;
+        Check(sky == 0 && ground > 0, $"  its {ground} parts with shadows are the only ones: nothing in the sky casts one ({sky})");
+        if (worlds == 0)
+        {
+            Log($"  {when}: it has no worlds of its own in its sky");
+            return;
+        }
+
+        Check((worst < CelestialAngleDegrees && lift < 0.01f && spread < 0.02f && Mathf.Abs(model) <= limit + 1e-3f),
             F($"{when}: at t {P.CelestialNow / 60:0.00} min the crown's {worlds} worlds have turned {model:+0.00;-0.00;0.00}° (of ±{limit:0}°), all within {worst:0.000}°; heights within {lift * 1000:0.0} mm, the distances between them within {spread * 1000:0.0} mm of the composed ones"));
-        Check(P.GroundTransform == Transform3D.Identity, "  and the world you stand on has not moved");
     }
 
     /// <summary>The names over worlds stand on them, and a click at each world's centre would pick that world.</summary>
@@ -108,7 +116,8 @@ public partial class PlanetsProbe
         }
 
         if (names > 0 || namesExpected) Check(names > 0 && offName <= CelestialNamePixels, F($"{when}: {names} worlds are named, the names within {offName:0.00} px of their worlds"));
-        Check(missed.Count == 0, $"{when}: a click at the centre of each of {picks} worlds in view picks it{(missed.Count > 0 ? " — not: " + string.Join(", ", missed) : "")}");
+        if (picks == 0) Log($"  {when}: no world in view to click");
+        else Check(missed.Count == 0, $"{when}: a click at the centre of each of {picks} worlds in view picks it{(missed.Count > 0 ? " — not: " + string.Join(", ", missed) : "")}");
     }
 
     // ------------------------------------------------------------------ flights
@@ -131,6 +140,18 @@ public partial class PlanetsProbe
             await Seconds(1.5);
             CelestialCrownCheck($"after landing on {name}");
             Check(P.LargestRouteEndGapMetres is >= 0 and < CelestialRouteEndMetres, F($"  the remembered route ends {P.LargestRouteEndGapMetres * 100:0.0} cm from the touchdown point, at t {P.CelestialNow / 60:0.00} min"));
+            if (to == target)
+            {
+                // The world above is still in full here, large and close: its trees' shadows crossed this meadow once.
+                await Until(() => P.CameraSettled, 8);
+                foreach (var minutes in new[] { 0, 3 })
+                {
+                    P.AdvanceCelestial(TimeSpan.FromMinutes(minutes)); // [direct]
+                    await Frames(30);
+                    await Shot($"celestial-after-a-flight-{minutes}min");
+                }
+            }
+
             var before = P.LargestRouteEndGapMetres;
             P.AdvanceCelestial(TimeSpan.FromMinutes(7)); // [direct]
             await Frames(2);
@@ -160,6 +181,18 @@ public partial class PlanetsProbe
         await CelestialTo(3);
         var shift = at0.Select(w => P.WorldOnScreen(w.Key).Centre.DistanceTo(w.Value) * scale).Order().ToList();
         Check(shift[^1] >= CelestialNoticeablePixels, F($"after three minutes they have moved {shift[0]:0}–{shift[^1]:0} px (median {shift[shift.Count / 2]:0})"));
+
+        // That was from time zero, where a swing is at its fastest. At each end of it the sky rests.
+        var track = new List<Dictionary<int, Vector2>>();
+        for (var minute = 0; minute <= 45; minute++)
+        {
+            await CelestialTo(minute);
+            track.Add(at0.Keys.ToDictionary(id => id, id => P.WorldOnScreen(id).Centre));
+        }
+
+        var threes = Enumerable.Range(0, track.Count - 3).Select(m => (From: m, Pixels: at0.Keys.Max(id => track[m + 3][id].DistanceTo(track[m][id]) * scale))).ToList();
+        var (fast, slow) = (threes.MaxBy(w => w.Pixels), threes.MinBy(w => w.Pixels));
+        Log(F($"over 45 minutes the farthest a world moves in three of them is {fast.Pixels:0} px (from minute {fast.From}) and {slow.Pixels:0} px (from minute {slow.From}, the end of a swing); under {CelestialNoticeablePixels:0} px in {threes.Count(w => w.Pixels < CelestialNoticeablePixels)} of {threes.Count} such spans"));
 
         foreach (var minutes in new[] { 0, 2, 5, 10 })
         {
@@ -214,7 +247,7 @@ public partial class PlanetsProbe
 
     // ------------------------------------------------------------------ the other kinds of world
 
-    /// <summary>CMOT-9, CMOT-13, CMOT-18: a crowded world with a belt, a repository, hazard worlds and a nested one, at 0 and 5 minutes.</summary>
+    /// <summary>CMOT-9, CMOT-13, CMOT-18: a crowded world with a belt, a repository, hazard worlds (one nested) and an ordinary nested one, at 0 and 5 minutes.</summary>
     private async Task CelestialOtherWorlds(int root)
     {
         (string Path, Func<Task>? Then)[] worlds =
@@ -223,7 +256,7 @@ public partial class PlanetsProbe
             ("Lantern Workshop", CelestialRearranged),
             ("Event Horizon", null),
             (@"Event Horizon\Debris Field", null),
-            (@"Star Archive\2025", null),
+            (@"Long Way Down\Meadow Gate", null),
         ];
         foreach (var (path, then) in worlds)
         {
@@ -304,23 +337,32 @@ public partial class PlanetsProbe
         return NVector3.Normalize(to - up * NVector3.Dot(to, up));
     }
 
-    /// <summary>The belt of small moons, half a turn on: each moon in view is picked where it is drawn, by a click too, and named there.</summary>
+    /// <summary>
+    /// The belt of small moons, eight minutes on: each moon in view is picked where it is drawn, by a click too, and named
+    /// there. Where it is drawn is read back from the drawn belt (<c>BeltMoonDrawn</c>), not from the model picking uses. Then
+    /// the same belt from a world below, where it hangs large and close: how fast its moons pass (CMOT-4).
+    /// </summary>
     private async Task CelestialBelt()
     {
         var c = P.Composition!;
         var moons = c.SkyBodies.Where(k => k.InBelt).ToList();
         if (!Check(moons.Count > 0, $"Constellations has a belt ({moons.Count} moons)")) return;
-        await CelestialTo(100); // a turn takes 3 to 4.5 hours
+        await CelestialTo(8); // near the end of the first swing, where it has moved most
+        var here = App.Navigator.Current;
+        Vector3 Drawn(int id) => P.BeltMoonDrawn(here, id) ?? default;
+        var apart = moons.Max(m => Drawn(m.TargetId).DistanceTo(P.SkyPlaces(m.TargetId)!.Value.Now));
+        var carried = moons.Min(m => Drawn(m.TargetId).DistanceTo(P.SkyPlaces(m.TargetId)!.Value.Composed));
+        Check(apart < 0.01f && carried > 0.5f, F($"the {moons.Count} moons are drawn where they are picked and named (within {apart * 1000:0.0} mm), and all have moved {carried:0.0} m or more from their usual places"));
         // Look at the moon that stands highest, where the planet and the pads are out of the way.
-        var high = moons.MaxBy(m => P.SkyPlaces(m.TargetId)!.Value.Now.Y)!;
-        P.AimCameraAlong(FlatTowards(P.SkyPlaces(high.TargetId)!.Value.Now));
+        var high = moons.MaxBy(m => Drawn(m.TargetId).Y)!;
+        P.AimCameraAlong(FlatTowards(Drawn(high.TargetId)));
         await Until(() => P.CameraSettled, 4);
         await Seconds(1.0);
         var view = App.GetViewport().GetVisibleRect().Grow(-60);
         var (seen, missed, clicked) = (0, 0, -1);
         foreach (var m in moons)
         {
-            var (composed, now) = P.SkyPlaces(m.TargetId)!.Value;
+            var now = Drawn(m.TargetId);
             if (P.Camera.IsPositionBehind(now)) continue;
             var at = P.Camera.UnprojectPosition(now);
             if (!view.HasPoint(at)) continue;
@@ -328,26 +370,71 @@ public partial class PlanetsProbe
             if (hit.Id < 0) continue; // behind the ground
             seen++;
             if (hit.Id != m.TargetId) missed++;
-            else if (clicked < 0 && composed.DistanceTo(now) > 10 && at.Y > 200) clicked = m.TargetId; // well under the bars, where its name has room
+            else if (clicked < 0 && at.Y > 200) clicked = m.TargetId; // well under the bars, where its name has room
         }
 
-        Check(missed == 0 && seen > 0, $"{seen} belt moons are in view 100 minutes on; {missed} are not picked where they are drawn");
-        await Shot("celestial-constellations-belt-100min");
+        Check(missed == 0 && seen > 0, $"{seen} belt moons are in view eight minutes on; {missed} are not picked where they are drawn");
+        await Shot("celestial-constellations-belt-08min");
         if (clicked < 0)
         {
             Log("SKIP the click on a moon: none in view");
+            await CelestialBeltFromBelow(here, moons.Select(m => m.TargetId).ToList());
             return;
         }
 
-        await ClickWorldAt(P.Camera.UnprojectPosition(P.SkyPlaces(clicked)!.Value.Now));
-        P.ProbePointer = P.Camera.UnprojectPosition(P.SkyPlaces(clicked)!.Value.Now); // [direct] the pointer rests on it
+        await ClickWorldAt(P.Camera.UnprojectPosition(Drawn(clicked)));
+        P.ProbePointer = P.Camera.UnprojectPosition(Drawn(clicked)); // [direct] the pointer rests on it
         await Frames(3);
-        var drawn = P.Camera.UnprojectPosition(P.SkyPlaces(clicked)!.Value.Now);
+        var drawn = P.Camera.UnprojectPosition(Drawn(clicked));
         var named = App.Signs.ShownAnchors.TryGetValue(clicked, out var name);
         await Shot("celestial-constellations-moon-named");
         Check(App.Selection.Selected == clicked && named && name.DistanceTo(drawn) < 40, F($"a click selects {Tree.DisplayName(clicked)}, and its name stands {(named ? name.DistanceTo(drawn) : -1):0} px from it (over its rim)"));
         P.ProbePointer = null;
         App.Selection.Select(-1, recordHistory: false); // [direct]
+        await CelestialBeltFromBelow(here, moons.Select(m => m.TargetId).ToList());
+    }
+
+    /// <summary>Down to The Teacup by a flight, which keeps the world you left in full with its belt: how fast the moons in view move there, then home again.</summary>
+    private async Task CelestialBeltFromBelow(int belted, List<int> moons)
+    {
+        var child = Child(belted, "The Teacup");
+        if (!Check(child >= 0, "Constellations has The Teacup")) return;
+        App.Selection.Select(child); // [direct] the selection a click makes
+        await Frames(2);
+        await Fly(Godot.Key.G, child, "The Teacup");
+        await CelestialStand();
+        await CelestialTo(0); // the swing at its fastest
+        CelestialCrownCheck("The Teacup, reached by a flight");
+        var (up, eye) = (P.Walker.Up, Planets.PlanetWorld.Nv(P.Camera.GlobalPosition));
+        var (fastest, seen, shot) = (0f, 0, false);
+        var view = App.GetViewport().GetVisibleRect();
+        foreach (var moon in moons)
+        {
+            if (P.BeltMoonDrawn(belted, moon) is not { } at) continue;
+            var to = Planets.PlanetWorld.Nv(at) - eye;
+            if (NVector3.Dot(NVector3.Normalize(to), up) is < -0.2f or > 0.97f) continue; // under the horizon, or straight overhead
+            P.AimCameraAlong(FlatTowards(at));
+            await Until(() => P.CameraSettled, 4);
+            await Frames(10);
+            if (P.Camera.IsPositionBehind(P.BeltMoonDrawn(belted, moon)!.Value)) continue;
+            var from = P.Camera.UnprojectPosition(P.BeltMoonDrawn(belted, moon)!.Value);
+            if (!view.HasPoint(from) || P.Pick(from) is { Id: >= 0, Sky: false }) continue; // out of the view or behind something here
+            P.AdvanceCelestial(TimeSpan.FromSeconds(10)); // [direct]
+            await Frames(2);
+            seen++;
+            fastest = Mathf.Max(fastest, P.Camera.UnprojectPosition(P.BeltMoonDrawn(belted, moon)!.Value).DistanceTo(from) / 10 * 900 / view.Size.Y);
+            await CelestialTo(0);
+            if (shot) continue;
+            shot = true;
+            await Shot("celestial-teacup-moons-0min");
+            await CelestialTo(5);
+            await Shot("celestial-teacup-moons-5min");
+            await CelestialTo(0);
+        }
+
+        if (seen == 0) Log("SKIP the moons seen from below: none in view");
+        else Check(fastest <= CelestialSurfaceLimitPxPerSecond, F($"from a world below, {seen} moons of the world above were looked at: the fastest moves {fastest:0.00} px/s at its swing's fastest"));
+        await Fly(Godot.Key.Backspace, belted, "Constellations");
     }
 
     /// <summary>

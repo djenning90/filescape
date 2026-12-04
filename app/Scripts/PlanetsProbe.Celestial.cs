@@ -13,9 +13,10 @@ namespace FileScape.App;
 /// <c>PlanetsProbe.CelestialSurface.cs</c> and <c>PlanetsProbe.CelestialOverview.cs</c>.
 /// <para>
 /// <c>--celestial-part=</c> chooses what runs: <c>all</c> (the default: settings, surface, overview, views), <c>settings</c>,
-/// <c>surface</c>, <c>overview</c>, <c>views</c> (both views of five worlds in one frame), or one clip for <c>--write-movie … --fixed-fps 30</c>: <c>clip-surface</c>,
-/// <c>clip-overview</c>, <c>clip-flight</c>. A clip never skips time: what it shows is what a player would see, at
-/// <c>--test-celestial-rate=K</c> times the speed.
+/// <c>surface</c>, <c>overview</c>, <c>views</c> (both views of six worlds in one frame), or one clip for <c>--write-movie … --fixed-fps 30</c>: <c>clip-surface</c>,
+/// <c>clip-overview</c>, <c>clip-flight</c>. A clip never skips time: what it shows is what a player would see, with
+/// the worlds, the stars and the overview's globes at <c>--test-celestial-rate=K</c> times their speed and everything else (the
+/// traveller, a flight, the scenery's and the overview's own animation) at its real one.
 /// </para>
 /// <para>
 /// What a change must preserve: each part leaves the game as it found it (the Starter Sky's surface, Settings closed,
@@ -65,7 +66,7 @@ public partial class PlanetsProbe
     private const double CelestialViewsDegrees = 0.1;
 
     /// <summary>
-    /// CMOT-8, CMOT-18: the same systems at the same time in both views, on five worlds. The sky is placed also while the
+    /// CMOT-8, CMOT-18: the same systems at the same time in both views, on six worlds (two of them nested). The sky is placed also while the
     /// overview is open, so both are measured in one frame: the angle by which the overview's ring has carried the folder's
     /// worlds gives the swing their places in the folder's own sky must have, and the angle of the parent's ring the one the
     /// world above must have. The stills are of each world's overview at 0 and 5 minutes.
@@ -73,7 +74,7 @@ public partial class PlanetsProbe
     private async Task CelestialBothViews()
     {
         var root = App.Navigator.Current;
-        foreach (var path in new[] { "", "Constellations", "Lantern Workshop", "Event Horizon", @"Star Archive\2025" })
+        foreach (var path in new[] { "", "Constellations", "Lantern Workshop", "Event Horizon", @"Event Horizon\Debris Field", @"Long Way Down\Meadow Gate" })
         {
             if (path.Length > 0)
             {
@@ -133,9 +134,12 @@ public partial class PlanetsProbe
         // The world above: how far it has swung is read from where it hangs, as this world's place seen from there.
         if (aboveAtZero is not { } rest || P.SkyTransform(parent) is not { } now || P.UniverseTurnedDegrees(here) is not { } parentRing) return;
         var seen = TurnAboutPole(rest, now.AffineInverse().Origin);
-        // Its own sky is as crowded as its folder is: the swing must be one of the two the tuning has for that ring's angle.
-        var off = Math.Min(Math.Abs(seen - SwingFor(parentRing, P.Celestial.Tuning.SkySwing.Value)), Math.Abs(seen - SwingFor(parentRing, P.Celestial.Tuning.CrowdedSkySwing.Value)));
-        Check(off < CelestialViewsDegrees || Math.Abs(seen) < 1e-3, F($"{when}: the ring of the world above has turned {parentRing:0.00}° and that world has swung {seen:+0.00;-0.00;0.00}° in this sky, within {off:0.000}°{(Math.Abs(seen) < 1e-3 ? " (a world above that does not list this one stands still)" : "")}"));
+        // What it should be is worked out from the folder above itself: whether its sky hangs this world at all (not in its
+        // belt), and how crowded that sky is.
+        var theirs = P.NeighbourComposition(parent)!;
+        var hangs = theirs.SkyBodies.Any(k => k.TargetId == here && !k.InBelt && !k.IsParent);
+        var asked = hangs ? SwingFor(parentRing, P.Celestial.SkySwingOf(CelestialSky.ChildPads(theirs)).Value) : 0;
+        Check(Math.Abs(seen - asked) < CelestialViewsDegrees, F($"{when}: the ring of the world above has turned {parentRing:0.00}° and that world has swung {seen:+0.00;-0.00;0.00}° in this sky, within {Math.Abs(seen - asked):0.000}°{(hangs ? "" : " (its sky does not hang this world, so it stands still)")}"));
     }
 
     // ------------------------------------------------------------------ the setting, the focus, the clock
@@ -153,6 +157,57 @@ public partial class PlanetsProbe
 
         await CelestialFocusSteps();
         await CelestialClockSteps();
+        if (Arg("test-celestial") == null) await CelestialOffTravel();
+    }
+
+    /// <summary>
+    /// CMOT-15: Off chosen in the middle of a session, with the worlds away from their usual places: a flight out, the way
+    /// back and the overview work as ever, and nothing in the sky has moved meanwhile.
+    /// </summary>
+    private async Task CelestialOffTravel()
+    {
+        var root = App.Navigator.Current;
+        var target = Child(root, "Garden Photos");
+        if (!Check(target >= 0, "the Starter Sky has Garden Photos")) return;
+        P.AdvanceCelestial(TimeSpan.FromMinutes(7)); // [direct]
+        App.SetPreferences(App.Preferences with { CelestialMotion = CelestialMotionSetting.Off }); // [direct] what the Settings row does
+        await Until(() => P.CelestialTime.Rate == 0, 4);
+        await Frames(2);
+        var t = P.CelestialTime.Seconds;
+        var sky = P.ChildWorldIds.ToDictionary(id => id, id => P.SkyTransform(id)!.Value);
+        var away = sky.Max(w => P.SkyPlaces(w.Key) is { } at ? at.Composed.DistanceTo(at.Now) : 0);
+        Check(P.CelestialTime.Rate == 0 && away > 1, F($"Off in the middle of a session: stopped at {t / 60:0.0} min, the worlds up to {away:0.0} m from their usual places"));
+        _recording = true; // the landing's step on screen (PlanetsProbe.cs)
+        App.Selection.Select(target); // [direct] the selection a click makes
+        await Frames(2);
+        foreach (var (key, to, name) in new[] { (Godot.Key.G, target, "Garden Photos"), (Godot.Key.Backspace, root, "the Starter Sky") })
+        {
+            await Fly(key, to, name);
+            Check(P.LastLandingUpError < 2f && P.LargestRouteEndGapMetres is >= 0 and < CelestialRouteEndMetres, F($"  with Off: feet first ({P.LastLandingUpError:0.00}°), the route's end {P.LargestRouteEndGapMetres * 100:0.0} cm from the touchdown point"));
+            await Seconds(1.5);
+        }
+
+        _recording = false;
+        var feet = P.Walker.Feet;
+        await Key(Godot.Key.T);
+        await Until(() => P.UniverseOpen && !P.Busy, 4);
+        await Seconds(2);
+        var (at0, anchor) = (P.UniverseOnScreen().Select(w => w.Id).ToDictionary(id => id, id => P.UniverseLocal(id) ?? default), P.UniverseAnchor);
+        await Seconds(1);
+        var still = at0.Max(w => (P.UniverseLocal(w.Key) ?? default).DistanceTo(w.Value));
+        Check(P.UniverseAnchor != anchor || still < 1e-4f, F($"with Off: the overview's {at0.Count} worlds in view stand still ({still * 1000:0.00} mm in a second)"));
+        await Key(Godot.Key.Escape);
+        await Until(() => !P.UniverseOpen, 10);
+        await Until(() => !P.Busy && P.CameraSettled, 8);
+        var moved = System.Numerics.Vector3.Distance(feet, P.Walker.Feet);
+        var skyMoved = sky.Max(w => P.SkyTransform(w.Key) is { } now ? now.Origin.DistanceTo(w.Value.Origin) : 999);
+        Check(App.Navigator.Current == root && moved < 1e-3f && P.CelestialTime.Seconds == t && skyMoved < 0.001f,
+            F($"with Off: back from the overview you stand where you stood ({moved * 1000:0.00} mm away), the time is the same and the {sky.Count} worlds hang where they were ({skyMoved * 1000:0.00} mm)"));
+        App.SetPreferences(App.Preferences.ResetToDefaults());
+        await Until(() => P.CelestialTime.Rate == 1, 4);
+        Check(P.CelestialTime.Rate == 1 && P.CelestialTime.Seconds >= t, "…and Subtle goes on from there");
+        P.AdvanceCelestial(TimeSpan.FromMinutes(-7));
+        await Frames(2);
     }
 
     /// <summary>CMOT-14, CMOT-15: the row fits, works by mouse and by keys, is saved as a choice only when chosen, and eases the motion without a jump.</summary>
@@ -294,6 +349,7 @@ public partial class PlanetsProbe
     private async Task CelestialClockSteps()
     {
         var t0 = P.CelestialTime.Seconds;
+        var stars = P.SkyTurnDegrees;
         var from = ClockSeconds;
         await Key(Godot.Key.T);
         await Until(() => P.UniverseOpen, 4);
@@ -308,6 +364,10 @@ public partial class PlanetsProbe
         // Real frames longer than the long-frame limit are not caught up, so it may be behind the clock, never ahead (a frame's slack).
         Check(P.CelestialTime.Setting == CelestialMotionSetting.Off ? moved == 0 : inside > t0 && moved > passed * 0.5 && moved < passed + 0.05,
             F($"the overview opened and closed in {passed:0.00} s: celestial time went on by {moved:0.00} s, with no reset"));
+
+        // A time-lapse must show the worlds and the stars as they go together in the game.
+        var starMinutes = Mathf.PosMod(P.SkyTurnDegrees - stars, 360f) / PlanetWorld.SkyTurnDegreesPerMinute / App.CelestialInstrumentRate;
+        Check(Math.Abs(starMinutes * 60 - passed) < passed * 0.1 + 0.05, F($"the stars turned {starMinutes * 60:0.00} s' worth in the same time{(App.CelestialInstrumentRate == 1 ? "" : F($", both at {App.CelestialInstrumentRate:0} times the speed"))}"));
 
         var before = (P.CelestialTime.Seconds, P.SkyTurnDegrees);
         P.AdvanceCelestial(TimeSpan.FromMinutes(5)); // [direct]
