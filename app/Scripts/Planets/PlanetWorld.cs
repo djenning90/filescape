@@ -854,6 +854,7 @@ public partial class PlanetWorld : Node3D
             Seat(_parent, ease: _parent == keep || (sameWorld && _parent == shown));
         }
 
+        if (keep != null && keep.EaseSeconds < ResettleSeconds) LandingResettles++;
         foreach (var gone in reusable.Values) FreeBody(gone);
         // Kept worlds whose look changed since they were made: composed again in the background, swapped in by a slice.
         foreach (var id in Neighbourhood.Stale(tree, NeighboursShown())) RequestCompose(id);

@@ -45,6 +45,9 @@ public partial class PlanetWorld
     /// <summary>Seats changed with an ease in this session (probes: a landing starts none, a listing that rearranges the sky may).</summary>
     public int SkyResettles { get; private set; }
 
+    /// <summary>Those of them that a landing asked of the world you left, which must be none: it is drawn where its seat is.</summary>
+    public int LandingResettles { get; private set; }
+
     /// <summary>The last of them: which folder's world, how far it goes and how its size changes (probes, the log).</summary>
     public string LastSkyResettle { get; private set; } = "";
 
