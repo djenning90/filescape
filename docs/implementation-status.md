@@ -65,6 +65,24 @@ at): `%LOCALAPPDATA%\FileScape\evidence\2026-12-03-celestial\README.txt`.
   tile, also where the light does not reach: the shade term lacks `ATTENUATION` for lamps. A Hazard World's caution text
   stays over the overview, and over the next world, if you leave within seconds of arriving.
 
+## Exports run optimised (2026-12-04)
+
+Every export before this one ran `FileScape.Core` (with the synth inside it, later beside it) and the platform adapter with the JIT's
+optimiser off: Godot builds referenced projects as `ExportRelease`, which the SDK does not optimise. The local copy of the published
+`v0.1.0-playtest` candidate (`e07392560983`) has the same fault; the published download keeps it until a new release is made,
+which needs David's approval.
+
+- **Fix:** `Directory.Build.props` optimises every configuration but the debug ones; synth pin `757f53c` → `416c679` does the same
+  for the engine and bank (and fixes a crash with very bright glass). The staged build's smoke launch now fails if any
+  FileScape assembly is unoptimised (demonstrated: it refused a build with the old synth).
+- **Sound and behaviour unchanged (demonstrated, WSL):** golden audio and the behaviour baseline identical before and after.
+- **Speed (demonstrated, WSL, the two exports' own libraries run alternately on a loaded machine, medians):** one second of hub
+  music 9.0-9.9 → 3.6-5.5 ms; overview layout of 1,381 worlds 2.6-3.2 → 0.9-1.1 ms; composing a 30-folder world 5.4-6.8 → 3.1-3.5 ms.
+- **Frame times: no difference shown.** `planets-stalls` at 60 Hz with vsync gave a p50 of 16-17 ms for both builds; the long
+  frames varied with other work on the machine. CPU times recorded from older exports are higher than a fixed build's.
+- **Tests:** WSL Core 1212 passed, 23 skipped; Windows Core 1210 passed, 25 skipped; 0 failed. Staged, not promoted: `d4839ae0cd19` at
+  `%LOCALAPPDATA%\FileScape\staging-20261204-071617-2051732`. Evidence: `%LOCALAPPDATA%\FileScape\evidence\2026-12-04-optimized\`.
+
 ## Synth timbre, mapping and zoom corrections (2026-12-01)
 
 [Brief](briefs/synth-timbre-mapping-zoom-corrections.md); delivery record with every requirement, evidence and David's

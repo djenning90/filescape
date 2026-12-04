@@ -160,7 +160,7 @@ launch() {
 #   --area=A[,B] (test-area, test-wsl-area): the classes of those areas (tests/FileScape.Core.Tests/areas.txt), no Perf/Report
 # Any other arguments are passed to one plain `dotnet test` as before (e.g. --filter 'FullyQualifiedName~PlaceTests').
 # Every run prints the build's and the tests' seconds, then where the time went (tools/test-times.py over its TRX).
-# Configuration: Release (the JIT optimises, as in the exported game: Godot's --export-release), except --perf, which
+# Configuration: Release (the JIT optimises, as in the exported game: Directory.Build.props optimises its ExportRelease), except --perf, which
 # stays Debug because its bounds were measured on Debug builds ("6 % of one core, Debug"). Release halves the DSP- and
 # simulation-heavy tests (WSL, 2026-11-20: 142 s -> 76 s under the same load) and changes no assertion.
 CORE_KINDS_ORDINARY='Kind!=Perf&Kind!=Report'

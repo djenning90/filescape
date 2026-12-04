@@ -20,7 +20,8 @@ namespace FileScape.Synth;
 // - With no override set and no note shape, Enqueue does exactly what it did (the _shaping switch is off): every golden
 //   line is unchanged. With only a note's own shape, the 0.5 arithmetic (SynthEngine.Scores.cs, Shaped).
 // - The precedence (docs/envelopes.md's table): instrument preset < instrument override < the note's own shape < lane
-//   override; a value left null falls through to the next one down.
+//   override; a value left null falls through to the next one down. The one value that combines instead is
+//   BrightnessScale: every shape's scale multiplies the brightness in force (NoteShape.EffectiveBrightness).
 // - Struck voices (no hold: they end by themselves) never take a sustain, so no shape can make a self-ending voice sound
 //   forever; transient layers (NoteSpec.Transient) never take a decay or sustain.
 // - An override applies to notes queued after it is set (a sounding note keeps its envelope); the sequence's lookahead

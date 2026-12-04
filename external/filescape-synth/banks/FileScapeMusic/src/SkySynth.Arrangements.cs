@@ -424,7 +424,7 @@ public sealed partial class SkySynth
             (from, to, gain, attack) = (700f, 1300f, 0.022f, 0.3f);
         }
 
-        ReadOnlySpan<int> tones = [0, 2, 4];
+        ReadOnlySpan<sbyte> tones = [0, 2, 4];
         for (var i = 0; i < tones.Length; i++)
         {
             var midi = p.Root + 12 + ScaleNote(p.Scale, chord + tones[i]);
@@ -552,7 +552,7 @@ public sealed partial class SkySynth
             Attack = 0.2f, Decay = 2f, Sustain = 0.85f, Hold = hold, Release = pause ? release : 0.8f * tails, Gain = 0.03f * (0.5f + 0.5f * dyn), Pan = 0.45f, Send = 0.45f, Group = d.Group,
         }));
         if (dyn < 0.8f) return;
-        foreach (var tone in (ReadOnlySpan<int>)[2, 4])
+        foreach (var tone in (ReadOnlySpan<sbyte>)[2, 4])
         {
             Enqueue(MusicLayer.Harmony, frame, VoicedLead(Lead.Horn, MidiHz(p.Root + ScaleNote(p.Scale, chord + tone)), hold) with { Attack = 0.25f, Gain = 0.018f * dyn, Pan = 0.25f, Group = d.Group, Release = pause ? release : 0.45f * tails });
         }
@@ -572,7 +572,7 @@ public sealed partial class SkySynth
         if (bar < 2 && inBar % 2 == 0)
         {
             // Under the woodwind's motif the strings play pizzicato: plucked chord tones on the pulse's eighths.
-            ReadOnlySpan<int> pizz = [0, 2, 1, 2, 0, 2, 1, 2];
+            ReadOnlySpan<sbyte> pizz = [0, 2, 1, 2, 0, 2, 1, 2];
             var midi = p.Root + ScaleNote(p.Scale, LadderDegree(p, chord, pizz[inBar / 2]));
             Enqueue(MusicLayer.Harmony, frame, OrchestraPlucked(NoteSpec.Saw(MidiHz(midi), 1, 0f, 3500f) with
             {
@@ -581,7 +581,7 @@ public sealed partial class SkySynth
         }
         else if (bar >= 2 && (bar != CycleBars - 1 || inBar < 8) && !(bar == OrchestraClimaxBar - 1 && inBar >= OrchestraPauseSixteenth))
         {
-            ReadOnlySpan<int> rungs = [0, 2, 1, 2, 0, 2, 1, 2, 0, 2, 1, 2, 0, 3, 2, 1];
+            ReadOnlySpan<sbyte> rungs = [0, 2, 1, 2, 0, 2, 1, 2, 0, 2, 1, 2, 0, 3, 2, 1];
             var midi = p.Root + ScaleNote(p.Scale, LadderDegree(p, chord, rungs[inBar]));
             var accent = inBar % 4 == 0 ? 1f : 0.7f;
             // Spiccato: the bow's bite (the filter starts bright and closes within 80 ms), then a short ring.
@@ -631,7 +631,7 @@ public sealed partial class SkySynth
     private void StringTremolo(Deck d, long frame, int chord, int inBar, float vel)
     {
         var p = d.Profile;
-        ReadOnlySpan<int> rungs = [2, 1];
+        ReadOnlySpan<sbyte> rungs = [2, 1];
         for (var k = 0; k < 2; k++)
         {
             var midi = p.Root + 12 + ScaleNote(p.Scale, LadderDegree(p, chord, rungs[(inBar + k) % 2]));
@@ -871,7 +871,7 @@ public sealed partial class SkySynth
     private void DrumAndBassPad(Deck d, int chord, float hold, long frame)
     {
         var p = d.Profile;
-        ReadOnlySpan<int> tones = [0, 2, 4];
+        ReadOnlySpan<sbyte> tones = [0, 2, 4];
         for (var i = 0; i < tones.Length; i++)
         {
             var midi = p.Root + 12 + ScaleNote(p.Scale, chord + tones[i]);

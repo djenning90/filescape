@@ -131,7 +131,7 @@ public sealed partial class SkySynth
     /// <summary>The climb's string tremolo: a bright, bitten sixteenth on the chord's tones two octaves up, swelling with <paramref name="vel"/>.</summary>
     private void Tremolo(Deck d, long at, int chord, int inBar, float vel)
     {
-        ReadOnlySpan<int> rungs = [0, 2, 1, 2];
+        ReadOnlySpan<sbyte> rungs = [0, 2, 1, 2];
         var p = d.Profile;
         var midi = p.Root + 12 + ScaleNote(p.Scale, LadderDegree(p, chord, rungs[inBar % 4]));
         Enqueue(MusicLayer.Harmony, at, NoteSpec.Saw(MidiHz(midi), 2, 7f, 3200f) with
@@ -225,7 +225,7 @@ public sealed partial class SkySynth
         if (bar < EscapeBreakBar)
         {
             var lift = (bar - 8) / 2; // the second phrase a step higher
-            foreach (var start in (ReadOnlySpan<int>)[0, 16])
+            foreach (var start in (ReadOnlySpan<sbyte>)[0, 16])
             {
                 var up = lift + (start == 16 ? 1 : 0);
                 var last = start == 16 ? 0 : 1;
