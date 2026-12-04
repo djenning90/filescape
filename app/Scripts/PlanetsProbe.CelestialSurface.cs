@@ -198,10 +198,14 @@ public partial class PlanetsProbe
         var target = P.TelescopeTargetId;
         var before = P.TelescopeAimErrorDegrees;
         var pixels = P.WorldOnScreen(target).Centre;
+        var seen = P.WorldsInView().Contains(target);
+        await Shot("celestial-telescope-open");
         P.AdvanceCelestial(TimeSpan.FromMinutes(10)); // [direct]
         await Seconds(1.0);
         Check(target >= 0 && P.TelescopeTargetId == target && P.TelescopeAimErrorDegrees is >= 0 and < 4f,
             F($"the telescope keeps {Tree.DisplayName(target)} framed over ten minutes: {before:0.0}° off before, {P.TelescopeAimErrorDegrees:0.0}° after; on screen it stands {pixels.DistanceTo(P.WorldOnScreen(target).Centre):0} px from where it was"));
+        // The overlook is away from the pole the worlds turn about, so a world low over its horizon can rise or set while you look.
+        Log($"  the planet {(seen ? "does not hide" : "hides")} the middle of {Tree.DisplayName(target)} as the view opens, and {(P.WorldsInView().Contains(target) ? "does not hide" : "hides")} it ten minutes on");
         await Shot("celestial-telescope-10min-on");
         await Key(Godot.Key.Escape);
         await Until(() => !P.TelescopeViewOpen, 2);
