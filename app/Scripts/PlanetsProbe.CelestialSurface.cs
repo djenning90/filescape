@@ -144,6 +144,7 @@ public partial class PlanetsProbe
             {
                 // The world above is still in full here, large and close: its trees' shadows crossed this meadow once.
                 await Until(() => P.CameraSettled, 8);
+                await Seconds(5); // the arrival's title has gone
                 foreach (var minutes in new[] { 0, 3 })
                 {
                     P.AdvanceCelestial(TimeSpan.FromMinutes(minutes)); // [direct]
@@ -370,7 +371,7 @@ public partial class PlanetsProbe
             if (hit.Id < 0) continue; // behind the ground
             seen++;
             if (hit.Id != m.TargetId) missed++;
-            else if (clicked < 0 && at.Y > 200) clicked = m.TargetId; // well under the bars, where its name has room
+            else if (clicked < 0 && at.Y > 200 && at.X < view.Size.X * 0.7f) clicked = m.TargetId; // clear of the bars and the card, where its name has room
         }
 
         Check(missed == 0 && seen > 0, $"{seen} belt moons are in view eight minutes on; {missed} are not picked where they are drawn");
@@ -405,35 +406,52 @@ public partial class PlanetsProbe
         await CelestialStand();
         await CelestialTo(0); // the swing at its fastest
         CelestialCrownCheck("The Teacup, reached by a flight");
-        var (up, eye) = (P.Walker.Up, Planets.PlanetWorld.Nv(P.Camera.GlobalPosition));
-        var (fastest, seen, shot) = (0f, 0, false);
+        var (fastest, seen, where, best) = (0f, new HashSet<int>(), default(Vector2), (Facing: default(NVector3), Moons: 0));
         var view = App.GetViewport().GetVisibleRect();
-        foreach (var moon in moons)
+        var around = P.Walker.Facing;
+        for (var quarter = 0; quarter < 4; quarter++, around = NVector3.Cross(P.Walker.Up, around))
         {
-            if (P.BeltMoonDrawn(belted, moon) is not { } at) continue;
-            var to = Planets.PlanetWorld.Nv(at) - eye;
-            if (NVector3.Dot(NVector3.Normalize(to), up) is < -0.2f or > 0.97f) continue; // under the horizon, or straight overhead
-            P.AimCameraAlong(FlatTowards(at));
+            P.AimCameraAlong(around);
             await Until(() => P.CameraSettled, 4);
             await Frames(10);
-            if (P.Camera.IsPositionBehind(P.BeltMoonDrawn(belted, moon)!.Value)) continue;
-            var from = P.Camera.UnprojectPosition(P.BeltMoonDrawn(belted, moon)!.Value);
-            if (!view.HasPoint(from) || P.Pick(from) is { Id: >= 0, Sky: false }) continue; // out of the view or behind something here
+            // Seen: in the view, with neither this world nor the one above in front, nor a thing on this one.
+            var before = new Dictionary<int, Vector3>();
+            foreach (var moon in moons)
+            {
+                if (P.BeltMoonDrawn(belted, moon) is { } at && !P.Camera.IsPositionBehind(at) && view.HasPoint(P.Camera.UnprojectPosition(at)) && P.Pick(P.Camera.UnprojectPosition(at)) is { Id: < 0 } or { Sky: true } && !P.HiddenByWorlds(at)) before[moon] = at;
+            }
+
             P.AdvanceCelestial(TimeSpan.FromSeconds(10)); // [direct]
             await Frames(2);
-            seen++;
-            fastest = Mathf.Max(fastest, P.Camera.UnprojectPosition(P.BeltMoonDrawn(belted, moon)!.Value).DistanceTo(from) / 10 * 900 / view.Size.Y);
-            await CelestialTo(0);
-            if (shot) continue;
-            shot = true;
-            await Shot("celestial-teacup-moons-0min");
-            await CelestialTo(5);
-            await Shot("celestial-teacup-moons-5min");
+            foreach (var (moon, from) in before)
+            {
+                var at = P.Camera.UnprojectPosition(from); // both places through one camera: it may still be settling
+                var rate = P.Camera.UnprojectPosition(P.BeltMoonDrawn(belted, moon)!.Value).DistanceTo(at) / 10 * 900 / view.Size.Y;
+                if (rate > fastest) (fastest, where) = (rate, at);
+                seen.Add(moon);
+            }
+
+            if (before.Count > best.Moons) best = (around, before.Count);
             await CelestialTo(0);
         }
 
-        if (seen == 0) Log("SKIP the moons seen from below: none in view");
-        else Check(fastest <= CelestialSurfaceLimitPxPerSecond, F($"from a world below, {seen} moons of the world above were looked at: the fastest moves {fastest:0.00} px/s at its swing's fastest"));
+        if (seen.Count == 0)
+        {
+            Log("SKIP the moons seen from below: none in view");
+        }
+        else
+        {
+            Check(fastest <= CelestialSurfaceLimitPxPerSecond, F($"from a world below, {seen.Count} moons of the world above are in view round the traveller: the fastest moves {fastest:0.00} px/s at its swing's fastest, at ({where.X:0},{where.Y:0})"));
+            P.AimCameraAlong(best.Facing);
+            await Until(() => P.CameraSettled, 4);
+            await Seconds(5); // the arrival's title has gone
+            foreach (var minutes in new[] { 0, 5 })
+            {
+                await CelestialTo(minutes);
+                await Shot($"celestial-teacup-moons-{minutes}min");
+            }
+        }
+
         await Fly(Godot.Key.Backspace, belted, "Constellations");
     }
 

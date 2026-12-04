@@ -228,6 +228,19 @@ public partial class PlanetWorld
     /// <summary>Parts that cast a shadow: of the world you stand on, and of every world in its sky (which must be none, CMOT-4).</summary>
     public (int Ground, int Sky) ShadowCasters => (_current?.Visual?.ShadowCasters ?? 0, _children.Values.Append(_parent).OfType<Body>().Sum(b => b.Visual?.ShadowCasters ?? 0));
 
+    /// <summary>Whether the world you stand on or the one above, taken as smooth balls, stands between the camera and a point.</summary>
+    public bool HiddenByWorlds(Godot.Vector3 at)
+    {
+        var (eye, to) = (_camera.GlobalPosition, at - _camera.GlobalPosition);
+        bool Hides(Body b)
+        {
+            var toLocal = b.Node.Transform.AffineInverse();
+            return RayPlanet(toLocal * eye, (toLocal.Basis * to).Normalized(), b.Comp.Shape.Radius) is { } hit && b.Node.Transform.Basis.Scale.X * hit < to.Length();
+        }
+
+        return _current != null && Hides(_current) || _parent != null && Hides(_parent);
+    }
+
     /// <summary>The current world's own transform (the identity: the ground you stand on is not moved).</summary>
     public Transform3D GroundTransform => _current?.Node.Transform ?? Transform3D.Identity;
 

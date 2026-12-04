@@ -187,8 +187,8 @@ public partial class PlanetsProbe
         await Shot("celestial-overview-selected-05min");
     }
 
-    /// <summary>How large a world may be drawn as it passes the still camera, as its radius over its distance: 10° from middle to edge (<see cref="OverviewFraming.NearScale"/>).</summary>
-    private const float OverviewPassingShare = 0.176f;
+    /// <summary>How large a world may be drawn as it passes the still camera, as its radius over its distance: 10.5° from middle to edge, the rule's 9.8° and its ease (<see cref="OverviewFraming.NearScale"/>).</summary>
+    private const float OverviewPassingShare = 0.185f;
 
     /// <summary>
     /// CMOT-4: the closest pass of all. Of every world of the sample selected in turn and left alone for an hour, the one where
@@ -213,7 +213,7 @@ public partial class PlanetsProbe
         for (var t = pass.Seconds - 600; t <= pass.Seconds + 600; t += 4)
         {
             P.AdvanceCelestial(TimeSpan.FromSeconds(t - P.CelestialTime.Seconds)); // [direct]
-            await Frames(1);
+            await Frames(4); // the shrinking is eased over real time (a tenth of a second behind); here four seconds pass in a few frames
             if (P.UniverseNear(pass.Passing) is not { } near) continue;
             var share = near.DrawnShare / near.CameraRadii;
             if (share > largest) (largest, at) = (share, t);
