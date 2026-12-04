@@ -2738,7 +2738,7 @@ as FileScape while naming remains open.
   worlds) has one period, 60 to 90 minutes by a hash of the folder's id, and the whole ring turns by one angle about its
   own axis. A child's own system is carried by its parent's turn but not turned by it, so angular speeds do not add up with
   depth and the layout's room between systems holds at every moment. At time zero every world is where the layout put it.
-- **Decision, the two views:** the overview's rings go all the way round. The surface's worlds swing together by at most 8°
+- **Decision, the two views:** the overview's rings go all the way round. The surface's worlds swing together by at most 5°
   to each side about the arrival pole (4° in a world with more than 13 child pads), because a full turn would carry a world
   away from the pad that launches to it. The swing is the same system's phase, A·sin(2·orbit angle), so both views agree on
   the clock, the phase and the sense of the turn, not on the geometry: **during half of each swing the surface moves against
@@ -2752,12 +2752,31 @@ as FileScape while naming remains open.
   changing another setting does not pick it. Until then the system's wish for less animation (Godot's
   `DisplayServer.AccessibilityShouldReduceAnimation`, documented as 1 yes, 0 no, −1 unknown) means Off, and else the game's
   default. FileScape had no reduced-motion preference of its own. It is read once, at the start, and never under `--automate`.
+- **Decision, the overview's frame:** one world, the **anchor** (the one you opened from, selected, or panned and zoomed
+  nearest to), is held exactly still and the rest is composed round it in double precision (`OrbitingUniverse`), so the
+  camera needs no following and time alone never moves your view or changes what is opened. The anchor is the same world
+  the level of detail treats as approached. Beyond 8 km from the origin the universe is moved back under it, only where
+  the places are composed. The universe's reach is the sum of ring radii (`OrbitingUniverse.ReachMetres`, in place of
+  `OverviewFraming.Extent`), so the zoom limit and the clips hold at every time.
+- **Decision, the overview's clips:** the near clip rises with the far one (at most 10 % of the camera's distance). Beyond
+  about 3×10⁷ times the near clip Godot loses the far plane and draws nothing, which already happened before this work in
+  very deep folder chains (names but no worlds, seen 16 levels down the vast fixture) and would have come a level earlier.
+- **Decision, the surface's seats:** each world in the sky has one seat (its composed place and what moves it), placed once
+  a frame (`PlanetWorld.CelestialSky`). Only centres turn, never a world's basis. A listing that hangs a world elsewhere
+  moves it there over 1.2 s round the planet. The belt of small moons, which has no pads, goes all the way round.
+- **Decision, flights:** the end of a flight is read from the target as it is drawn, every frame (`FlightArc`, shared with
+  the remembered routes' beads), not predicted: it is exact for any motion, and landing expresses the same instant in the
+  new world's frame, so there is nothing to jump.
+- **Tuning record (2026-12-03):** the swing was 8° first. Measured in the app at 900 px of height it moved the worlds near
+  the view's edges at 0.53 px/s and the ground of the world above at up to 0.64 px/s (limit 0.45), and after ten minutes
+  Lantern Workshop's world hung over Star Archive's pad. At 5° the same measurements give 0.33 and 0.40 px/s, and 28–59 px
+  after three minutes (25 asked). The periods were left alone, because they also set the overview's pace.
 - **Provisional:** Subtle as the default (`CelestialMotionSettings.GameDefault`, the one place to change it). Nobody has
   judged the motion's comfort; frames and numbers cannot.
 - **How a frame stays one moment:** `PlanetWorld.Tick` reads the clock once, first thing, into `CelestialNow`, and everything
   that places a world uses it. A screenshot's frozen frame runs no Tick, so it cannot move.
 - **Instruments:** `--test-celestial=off|subtle`, `--test-celestial-minutes=N`, `--test-celestial-rate=K`; the journey
-  `planets-celestial` (`--celestial-part=`); the state file's `celestial`; the `celestial` column of `--diag-frames`.
+  `planets-celestial` (`--celestial-part=`; its part `views` measures both views in one frame); the state file's `celestial`; the `celestial` column of `--diag-frames`.
 - **Alternatives:** N-body gravity (asked against, and it would not keep the layout); each world on its own circle or at its
   own speed (computed on real layouts: worlds of one sky meet in 12 of 652 worlds and 42 of 1505 bodies sink partly below
   the horizon); turning a whole subtree with its parent (distant descendants would sweep fast); a true orbit on the surface (a

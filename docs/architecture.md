@@ -164,6 +164,9 @@ FileScape.Core/Planets: PlanetShape (height field shared by mesh and walker), Su
 FileScape.Core/Planets, celestial motion (AD-106): CelestialTuning (every value), CelestialMotion (folder + celestial time →
   angle; stateless), CelestialClock (that time; eases to a stop), CelestialMotionSetting(s) (Subtle / Off); in the app
   PlanetWorld.Celestial owns the clock and reads it once a frame into CelestialNow, which every placement uses
+  OrbitingUniverse (the overview's places at a time, round one world held still), CelestialSky (a sky world's and a belt
+  moon's place), FlightArc (a flight's curve and its remembered beads); in the app PlanetWorld.Universe composes before the
+  camera and draws after it, PlanetWorld.CelestialSky places every neighbour once a frame, before anything reads it
 FileScape.Core/Movement: JumpModel (shared by Walker and SphereWalker)
 FileScape.Core/Platform: PlatformServices (the OS services, composed once by AppPlatform in Main._Ready), PlatformChoice
   (falls back to PortableServices if the adapter cannot be loaded), PortableServices, ILocationProvider, IStandardFolders,

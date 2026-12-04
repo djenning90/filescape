@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-01, synth timbre, mapping-clarity and piano-roll corrections (synth-only, FileScape unaffected); see "Synth timbre, mapping and zoom corrections (2026-12-01)". Before it, synth 0.6 in FileScape: Expressive instrument voicing by default, reversible in Settings (AD-105), pinned to the final synth 0.6 commit `757f53c`; see "Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)". Before it, general music import, live tempo and optional repertoire (synth 0.5.0, AD-104); see "Music import and optional repertoire (2026-12-01)". Before it, the review and hardening of the synth extraction and platform layer (2026-11-30). Before that, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
+Last updated: 2026-12-04, the worlds move: celestial motion on the surface and in the overview, Subtle by default (AD-106, provisional until David judges it); see "Celestial motion (2026-12-03)". Before it, synth timbre, mapping-clarity and piano-roll corrections (synth-only, FileScape unaffected); see "Synth timbre, mapping and zoom corrections (2026-12-01)". Before it, synth 0.6 in FileScape: Expressive instrument voicing by default, reversible in Settings (AD-105), pinned to the final synth 0.6 commit `757f53c`; see "Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)". Before it, general music import, live tempo and optional repertoire (synth 0.5.0, AD-104); see "Music import and optional repertoire (2026-12-01)". Before it, the review and hardening of the synth extraction and platform layer (2026-11-30). Before that, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
 
 Publication preparation update (2026-11-25): the normal checkout now tracks the cleaned public GitHub
 history. Candidate `e07392560983` is freshly exported and packaged with MIT, third-party notices, and .NET 10.0.15;
@@ -16,6 +16,43 @@ The [screenshot brief](briefs/screenshot-capture.md) is implemented: see "Screen
 Claude has standing authorization to push completed, verified assignment work to origin.
 
 Vocabulary: **Demonstrated** = observed with recorded evidence; **Provisional** = works in limited conditions; **Failed** = observed not working; **Unknown** = not established.
+
+## Celestial motion (2026-12-03)
+
+Workstream B of the [brief](briefs/player-usability-celestial-motion.md). Every requirement with its status:
+[requirements.md](requirements.md), CMOT-1..21; the decisions: AD-106; what to try:
+[planets-playthrough.md](planets-playthrough.md), "The worlds move". Evidence (clips, stills, performance, what was looked
+at): `%LOCALAPPDATA%\FileScape\evidence\2026-12-03-celestial\README.txt`.
+
+- **Demonstrated:** one clock and one model move both views. On the surface the worlds in the sky swing together, up to 5°
+  to each side (4° in a crowded world); in the overview each ring turns once in 60 to 90 minutes. In one frame, on five
+  worlds, both views show the same phase (within 0.001°). The ground, your feet and your view are not moved.
+- **Demonstrated:** flights, landings, returns, the telescope, names, picking, remembered routes, discovery and screenshots
+  work with the worlds moving; Settings → Display → Celestial motion stops and resumes them without a jump, and a window in
+  the background holds them. Someone whose system asks for less animation starts with Off (the rule is tested in Core; such
+  a system was not tried).
+- **Changed on inspection:** the swing was 8° and broke its own speed limit (0.53 px/s, limit 0.45); at 5° the fastest world
+  moves 0.33 px/s and has moved 28–59 px after three minutes.
+- **Fixed on the way:** in very deep folder chains the overview drew names but no worlds (Godot loses the far plane when it
+  is too far out for the near one; seen 16 levels down the vast fixture, also before this work).
+- **Performance (demonstrated, quiet machine):** at the overview's budget of 6,000 worlds 0 to 0.7 ms a frame over the build
+  before (spread between rounds 0.5 ms); walking at most 0.29 ms, median 0.04–0.09 ms.
+- **Tests:** WSL Core 1282 passed, 23 skipped; Windows Core 1283 passed, 23 skipped; 0 failed. Behaviour baseline
+  byte-identical with main `bcddbdf`. Smoke tier: 13 journeys, 0 failures; 14 more journeys on the same build, 0 failures.
+  planets-screenshot failed once in five runs of the merged branch on a check this work does not touch ("Hide quick
+  controls", 2026-12-04 07:28 UTC, beside another journey); the cause is **unknown** and it has not come back. Another
+  failure, of its music check, was the new capture step's place in the journey, since moved.
+- **Staged build (not promoted):** `1c8f8775970f` at
+  `C:\Users\David\AppData\Local\FileScape\staging-20261204-075331-2159901\FileScape.exe`.
+- **Provisional:** Subtle as the default. **Unknown:** whether the motion is comfortable and beautiful (only stills and
+  single frames of clips were looked at), a really minimised window.
+- **For David:** is Subtle comfortable, above all the large world above; do you miss the overview as a fixed map (its order,
+  tilts and distances stay, its rings turn 40–60° in ten minutes); is it right that the surface swings there and back while
+  the overview goes round, so for half of each swing they move in opposite senses.
+- **Known limits:** a world low over the overlook's horizon can set while the telescope is open, and its list is made when it
+  opens. The far scatter of unnamed worlds stays still. A world above with the fastest possible ring would move its ground
+  at about 0.48 px/s (computed). Clouds and atmosphere do not turn: the atmosphere has no features to show it, and new
+  cloud art was not made. The stars keep their own turn under Off, as before.
 
 ## Synth timbre, mapping and zoom corrections (2026-12-01)
 

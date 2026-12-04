@@ -40,6 +40,11 @@ All angles are **degrees** (`Degrees`); radians appear only at a trigonometry or
 - **Frame time:** Godot hands `_Process` a `double` of seconds. Convert it with `Durations.FromSeconds(delta)`, which **rounds** to the nearest 100 ns tick. Do not use `TimeSpan.FromSeconds` for computed values: it truncates (1/60 s → 166,666 ticks), and the deficit accumulates, so a 120 Hz integrator fed 60 Hz frames lags a full step. The golden behaviour test caught exactly this.
 - **Inner loops** may work in `float` seconds for speed; such variables end in `Seconds` (`dtSeconds`, `_accumulatorSeconds`). Convert at the boundary with `ToSecondsF()`, once if possible (`Walker` caches its parameter durations).
 
+**Celestial time** (AD-106) is its own clock: seconds in `double` since the start, with the worlds at their composed places
+at 0. It is not wall or frame time (it stops with Off and in the background, and a long frame adds at most 0.1 s), so never
+mix it with either. `CelestialTuning` holds the periods as `TimeSpan` and the swings as `Degrees`; `CelestialMotion` returns
+radians, right-handed about a system's own axis.
+
 ## Rates and smoothing
 
 | Quantity | Type | Example |

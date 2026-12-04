@@ -334,3 +334,27 @@ This computer (or, for a check, a fixture with `--test-root-look=windows`).
 4. **One panel over another:** J, then F4, then Esc: Settings closes and typing lands in the list's filter again.
 5. **Judge by feel:** whether a drag beside Destinations should close it too, and whether ↓ is as quick as the second
    twirl was.
+
+## The worlds move (2026-12-03, CMOT-1..21, AD-106)
+
+Nothing new to press; this is to look at. Started as a person starts it, the worlds move from the beginning.
+
+1. **The sky.** Stand on the Starter Sky's meadow and look at the light blue world over its pad. Watch it for ten seconds:
+   it should seem still. Do something else for three minutes (read a README, walk a round) and come back to the same spot:
+   the worlds have moved together by a few finger widths. The ground, your view and the pads have not.
+2. **The world above.** On Lantern Workshop, turn round and drag up to look at the Starter Sky filling the view. This is the
+   largest moving thing in the game: does it feel comfortable?
+3. **The overview.** Press **T** and leave it for a few minutes. The ring round your world turns; the order of the worlds
+   on it, its tilt and the distances stay. Click a world: that one now holds still and the rest moves round it. The long
+   lines up to the folders above sweep across the view.
+4. **Fly there and back.** **G** to a world and **Backspace**: you arrive on your feet, and the trail of beads ends at the
+   world, also minutes later.
+5. **Off.** F4, Display, **Celestial motion**: Off slows everything to a stop in two seconds, where it is; Subtle goes on
+   from there. The stars keep their slow turn either way.
+
+To see an hour in a minute (only a test): start with `-- --test-celestial-rate=60`. To compare with the still sky: start with
+`-- --test-celestial=off`.
+
+**To judge:** is Subtle comfortable enough to be the default; do the worlds still belong to their pads; do you miss the
+overview as a fixed map; does the surface swinging (a few degrees there and back) while the overview goes all the way round
+bother you?

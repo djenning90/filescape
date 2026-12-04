@@ -242,6 +242,12 @@ The probe log has each route's p50/p95/p99/max and counts over 33/100/300 ms; th
 of reports). `--tier=functional` turns the walk into the stall guard (no frame over `--stalls-limit-ms`, default 250, and
 no world in the sky composed on the main thread); `check journeys planets-stalls` runs that on the vast fixture.
 
+## Looking at a recording
+
+`--write-movie X.avi --fixed-fps 30` (an engine argument, before `--`) records a probe; `planets-celestial` has clips for it
+(`--celestial-part=clip-surface|clip-overview|clip-flight`). No video tool is installed: `tools/avi-frames.py X.avi OUT 1 8 24`
+cuts out the frames at those seconds as JPEG files.
+
 ## Launching and closing (AD-28, AD-76)
 
 - **`FileScape.exe`** is a window program: cmd and PowerShell return to their prompt at once. Since AD-76 it writes nothing into a terminal that did not wait for it (Godot attaches to the terminal in native start-up; FileScape lets go at once, and the engine header is off), so the prompt stays the last line and is usable while FileScape runs and after X. Its log is in `%APPDATA%\Godot\app_userdata\FileScape\logs`.
