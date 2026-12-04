@@ -317,12 +317,12 @@ public partial class PlanetsProbe
         Check(!System.IO.Directory.Exists(_shotFolder), "the folder does not exist before the first capture (created then)");
 
         await SingleCapture();
-        await CaptureMovingWorlds();
         await FrozenWhileWalking();
         await InputReplay();
         await BurstCapture();
         await CaptureWithPanels();
         await CaptureInViews();
+        await CaptureMovingWorlds(); // after the walk's check that the music plays on: the overview has music of its own
         await CaptureFailures();
         await CaptureRefusedByModal();
         await CaptureRefusedByViewer();

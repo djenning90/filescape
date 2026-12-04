@@ -37,6 +37,8 @@ public partial class PlanetsProbe
         await OverviewNames();
         await OverviewPick();
         await OverviewPan(home);
+        P.SelectInUniverse(home); // [direct] the sample's worlds in view again after the pan
+        await Seconds(2);
         await OverviewSetting();
 
         // CMOT-10: a long stay, then down again: where you stood, and the surface's first frames without a step.
@@ -244,7 +246,7 @@ public partial class PlanetsProbe
                 }
             }
 
-            Check(P.CelestialTime.Rate == rate && worst < CelestialJumpLimitPixels, F($"{CelestialMotionSettings.Title(setting)} in the overview: the rate is {P.CelestialTime.Rate:0.00} and no world moved more than {worst:0.000} px in a frame"));
+            Check(last.Count > 0 && P.CelestialTime.Rate == rate && worst < CelestialJumpLimitPixels, F($"{CelestialMotionSettings.Title(setting)} in the overview: the rate is {P.CelestialTime.Rate:0.00} and none of {last.Count} worlds in view moved more than {worst:0.000} px in a frame"));
         }
 
         App.SetPreferences(App.Preferences.ResetToDefaults());
