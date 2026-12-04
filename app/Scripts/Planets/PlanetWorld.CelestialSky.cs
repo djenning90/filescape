@@ -45,6 +45,9 @@ public partial class PlanetWorld
     /// <summary>Seats changed with an ease in this session (probes: a landing starts none, a listing that rearranges the sky may).</summary>
     public int SkyResettles { get; private set; }
 
+    /// <summary>The last of them: which folder's world, how far it goes and how its size changes (probes, the log).</summary>
+    public string LastSkyResettle { get; private set; } = "";
+
     /// <summary>A seat's place at a celestial time, in the current world's frame.</summary>
     private Transform3D PlaceAt(SkySeat seat, double tSeconds)
     {
@@ -96,6 +99,8 @@ public partial class PlanetWorld
             body.EaseFrom = drawn;
             body.EaseSeconds = 0;
             SkyResettles++;
+            LastSkyResettle = FormattableString.Invariant($"{_s.Tree?.DisplayName(body.FolderId)}{(body == _parent ? " (the world above)" : "")} goes {drawn.Origin.DistanceTo(place.Origin):0.00} m, size ×{place.Basis.Scale.X / drawn.Basis.Scale.X:0.000}, t {CelestialNow:0.0} s");
+            FrameDiag.Note($"resettle {LastSkyResettle}");
         }
 
         PlaceInSky(body, 0);
@@ -192,6 +197,16 @@ public partial class PlanetWorld
     /// <summary>Where the current world's composition hangs a destination at rest and where it is now (both in its frame), or null.</summary>
     public (Godot.Vector3 Composed, Godot.Vector3 Now)? SkyPlaces(int targetId) =>
         _current?.Comp.SkyBodies.FirstOrDefault(k => k.TargetId == targetId && !k.IsParent) is { } sky ? (Gd(sky.Position), SkyPlaceNow(sky)) : null;
+
+    /// <summary>The point of a neighbour (in its own frame) that is drawn at a place on the screen, taken as a smooth ball; null when it is not there.</summary>
+    public Godot.Vector3? WorldPointAt(int folderId, Vector2 screen)
+    {
+        if (Neighbour(folderId) is not { } b) return null;
+        var toLocal = b.Node.Transform.AffineInverse();
+        var o = toLocal * _camera.ProjectRayOrigin(screen);
+        var d = (toLocal.Basis * _camera.ProjectRayNormal(screen)).Normalized();
+        return RayPlanet(o, d, b.Comp.Shape.Radius) is { } t ? o + d * t : null;
+    }
 
     /// <summary>The current world's own transform (the identity: the ground you stand on is not moved).</summary>
     public Transform3D GroundTransform => _current?.Node.Transform ?? Transform3D.Identity;

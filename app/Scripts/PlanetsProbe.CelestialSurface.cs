@@ -125,7 +125,7 @@ public partial class PlanetsProbe
             await Frames(2);
             var resettles = P.SkyResettles;
             await Fly(key, to, name);
-            Check(P.SkyResettles == resettles, $"  no world is drawn anywhere else after the landing ({P.SkyResettles - resettles} went to another place)");
+            Check(P.SkyResettles == resettles, $"  no world is drawn anywhere else after the landing ({P.SkyResettles - resettles} went to another place{(P.SkyResettles > resettles ? ": " + P.LastSkyResettle : "")})");
             Check(P.LastLandingUpError < 2f, F($"  feet first: the flight's up is {P.LastLandingUpError:0.00}° from the ground's at touchdown"));
             await Seconds(1.5);
             CelestialCrownCheck($"after landing on {name}");
@@ -183,8 +183,11 @@ public partial class PlanetsProbe
     {
         if (!await ClimbToTelescope()) return;
         await CelestialTo(7);
+        // Towards the world nearest to the overlook, so worlds whose pads are out of view carry their own names.
+        var near = P.ChildWorldIds.MinBy(id => P.SkyTransform(id)!.Value.Origin.DistanceTo(Planets.PlanetWorld.Gd(P.Walker.Feet)));
+        P.AimCameraAlong(FlatTowards(P.SkyTransform(near)!.Value.Origin));
         await Until(() => P.CameraSettled, 4);
-        await Seconds(1.5); // the overlook's view rises
+        await Seconds(2.5); // the overlook's view rises again
         CelestialNamesAndPicks("from the overlook, 7 min", namesExpected: true);
         await Shot("celestial-overlook-07min");
         App.Selection.Select(-1, recordHistory: false); // [direct]
@@ -254,11 +257,25 @@ public partial class PlanetsProbe
         P.AimCameraAlong(FlatTowards(rest.Origin));
         await Until(() => P.CameraSettled, 4);
         await Seconds(0.5);
-        var (from, radius) = P.WorldOnScreen(parent);
+        // Its centre is far off screen and it fills much of the view, so what is followed is its ground: points of it under a
+        // grid over the window, ten seconds on. Its near side passes faster than its centre turns.
+        var view = App.GetViewport().GetVisibleRect().Size;
+        var spots = new List<(Vector3 Local, Vector2 From)>();
+        for (var i = 1; i < 16; i++)
+        {
+            for (var j = 1; j < 9; j++)
+            {
+                var at = new Vector2(view.X * i / 16, view.Y * j / 9);
+                if (P.Pick(at).Id == parent && P.WorldPointAt(parent, at) is { } local) spots.Add((local, at));
+            }
+        }
+
         P.AdvanceCelestial(TimeSpan.FromSeconds(10));
         await Frames(2);
-        var perSecond = P.WorldOnScreen(parent).Centre.DistanceTo(from) / 10;
-        Log(F($"{path}: the world above is {2 * radius:0} px wide and moves {perSecond:0.00} px/s at its fastest (its centre on screen: {App.GetViewport().GetVisibleRect().HasPoint(from)})"));
+        var now = P.SkyTransform(parent)!.Value;
+        var rates = spots.Select(q => P.Camera.UnprojectPosition(now * q.Local).DistanceTo(q.From) / 10 * 900 / view.Y).Order().ToList();
+        if (rates.Count > 0) Log(F($"{path}: the world above covers {spots.Count} of 120 spots of the view; its ground moves {rates[0]:0.00}–{rates[^1]:0.00} px/s (median {rates[rates.Count / 2]:0.00}) at its fastest; its ring turns in {P.Celestial.OrbitPeriod(parent).TotalMinutes:0} min"));
+        else Log($"{path}: the world above is not in this view");
         foreach (var minutes in new[] { 0, 5 })
         {
             await CelestialTo(minutes);
@@ -298,7 +315,7 @@ public partial class PlanetsProbe
             if (hit.Id < 0) continue; // behind the ground
             seen++;
             if (hit.Id != m.TargetId) missed++;
-            else if (clicked < 0 && composed.DistanceTo(now) > 10) clicked = m.TargetId;
+            else if (clicked < 0 && composed.DistanceTo(now) > 10 && at.Y > 200) clicked = m.TargetId; // well under the bars, where its name has room
         }
 
         Check(missed == 0 && seen > 0, $"{seen} belt moons are in view 100 minutes on; {missed} are not picked where they are drawn");
@@ -310,9 +327,10 @@ public partial class PlanetsProbe
         }
 
         await ClickWorldAt(P.Camera.UnprojectPosition(P.SkyPlaces(clicked)!.Value.Now));
-        await Frames(6);
+        await Seconds(0.5); // the pointer rests on it: its name comes up
         var drawn = P.Camera.UnprojectPosition(P.SkyPlaces(clicked)!.Value.Now);
         var named = App.Signs.ShownAnchors.TryGetValue(clicked, out var name);
+        Log($"selected {App.Selection.Selected}, clicked {clicked}; the names shown: {string.Join(", ", App.Signs.ShownText.Select(t => t.Key + "=" + t.Value.Replace('\n', ' ')).Take(30))}");
         Check(App.Selection.Selected == clicked && named && name.DistanceTo(drawn) < 40, F($"a click selects {Tree.DisplayName(clicked)}, and its name stands {(named ? name.DistanceTo(drawn) : -1):0} px from it (over its rim)"));
         App.Selection.Select(-1, recordHistory: false); // [direct]
     }
