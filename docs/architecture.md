@@ -161,6 +161,9 @@ What varies between the walking worlds          Places                         P
 FileScape.Core/Planets: PlanetShape (height field shared by mesh and walker), SurfaceObstacle, PlanetSurface,
   SphereWalker, PlanetComposer → PlanetComposition (theme, shape, surface, arrival, landmark, overlook + steps,
   launchers, sky bodies + belt, items + piles in groves, decorations, signs, paths, signature)
+FileScape.Core/Planets, celestial motion (AD-106): CelestialTuning (every value), CelestialMotion (folder + celestial time →
+  angle; stateless), CelestialClock (that time; eases to a stop), CelestialMotionSetting(s) (Subtle / Off); in the app
+  PlanetWorld.Celestial owns the clock and reads it once a frame into CelestialNow, which every placement uses
 FileScape.Core/Movement: JumpModel (shared by Walker and SphereWalker)
 FileScape.Core/Platform: PlatformServices (the OS services, composed once by AppPlatform in Main._Ready), PlatformChoice
   (falls back to PortableServices if the adapter cannot be loaded), PortableServices, ILocationProvider, IStandardFolders,

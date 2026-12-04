@@ -2726,3 +2726,43 @@ as FileScape while naming remains open.
   game plays); no preference at all (the change would not be reversible for a player who prefers the old sound).
 - **Revisit if:** David's listening rejects parts of Expressive (the synth then changes the voicing upstream and
   FileScape re-pins), a third voicing appears, or the preference proves unused and David wants it removed.
+
+## AD-106 The worlds move by one celestial clock and one rotation per system; the overview orbits, the surface swings (2026-12-03, CMOT-1..21 of the [brief](briefs/player-usability-celestial-motion.md))
+
+- **Context:** David wants the sky to feel alive from the surface and the overview to feel like a living universe:
+  almost imperceptible over seconds, noticeable over a few minutes, comfortable underfoot, and with both views showing the
+  same moving systems. The overview (`UniverseLayout`) already hangs each folder's child worlds on one tilted ring; the
+  surface hangs them above their pads, in name order round the arrival. The two arrangements are unrelated and stay so.
+- **Decision, the model:** one clock (`CelestialClock`) gives celestial time, one stateless model (`CelestialMotion`) turns
+  a folder and a time into an angle, and `CelestialTuning` holds every value. A **system** (a folder and its ring of child
+  worlds) has one period, 60 to 90 minutes by a hash of the folder's id, and the whole ring turns by one angle about its
+  own axis. A child's own system is carried by its parent's turn but not turned by it, so angular speeds do not add up with
+  depth and the layout's room between systems holds at every moment. At time zero every world is where the layout put it.
+- **Decision, the two views:** the overview's rings go all the way round. The surface's worlds swing together by at most 8°
+  to each side about the arrival pole (4° in a world with more than 13 child pads), because a full turn would carry a world
+  away from the pad that launches to it. The swing is the same system's phase, A·sin(2·orbit angle), so both views agree on
+  the clock, the phase and the sense of the turn, not on the geometry: **during half of each swing the surface moves against
+  the overview's sense.** Walkable ground never turns; decorative spin is a separate function, used only for the overview's
+  miniature globes.
+- **Decision, stopping and starting:** Settings → Display → Celestial motion: Subtle or Off. A change eases over 2 s and
+  never moves the time, so Off stops the worlds where they are and Subtle goes on from there; a launch with Off is the
+  stationary sky. The window in the background holds the time; dialogs do not, so Settings shows what the choice does. A
+  long frame adds at most 0.1 s. The stars keep their own slow turn (PLANET-60) under Off, as before this work.
+- **Decision, who has not chosen:** the preference is null until someone picks a row (`celestialMotion` is then written), and
+  changing another setting does not pick it. Until then the system's wish for less animation (Godot's
+  `DisplayServer.AccessibilityShouldReduceAnimation`, documented as 1 yes, 0 no, −1 unknown) means Off, and else the game's
+  default. FileScape had no reduced-motion preference of its own. It is read once, at the start, and never under `--automate`.
+- **Provisional:** Subtle as the default (`CelestialMotionSettings.GameDefault`, the one place to change it). Nobody has
+  judged the motion's comfort; frames and numbers cannot.
+- **How a frame stays one moment:** `PlanetWorld.Tick` reads the clock once, first thing, into `CelestialNow`, and everything
+  that places a world uses it. A screenshot's frozen frame runs no Tick, so it cannot move.
+- **Instruments:** `--test-celestial=off|subtle`, `--test-celestial-minutes=N`, `--test-celestial-rate=K`; the journey
+  `planets-celestial` (`--celestial-part=`); the state file's `celestial`; the `celestial` column of `--diag-frames`.
+- **Alternatives:** N-body gravity (asked against, and it would not keep the layout); each world on its own circle or at its
+  own speed (computed on real layouts: worlds of one sky meet in 12 of 652 worlds and 42 of 1505 bodies sink partly below
+  the horizon); turning a whole subtree with its parent (distant descendants would sweep fast); a true orbit on the surface (a
+  world leaves its pad's bearing in about ten minutes and later hides behind the planet); a yes/no preference with a saved
+  default (a person who never chose could not be told from one who did, so the system's wish could not count).
+- **Revisit if:** David finds the default uncomfortable or too still (in this order: a smaller swing, longer periods, one
+  part at zero, default Off), dislikes that the overview is no longer a fixed map (it can use the surface's bounded swing),
+  or another view of the worlds is added (it must use `CelestialNow` and the model).
