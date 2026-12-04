@@ -2,7 +2,6 @@ using System.Numerics;
 using FileScape.Core.Model;
 using FileScape.Core.Planets;
 using FileScape.Core.Scanning;
-using FileScape.Core.Units;
 using Xunit.Abstractions;
 
 namespace FileScape.Core.Tests;
@@ -63,18 +62,18 @@ public sealed class CelestialSkyTests(SampleSkyFixture sky, ITestOutputHelper ou
     }
 
     [Theory]
-    [InlineData(5, 8)]
-    [InlineData(13, 8)]
-    [InlineData(14, 4)]
-    [InlineData(40, 4)]
-    public void The_swing_depends_on_the_pads_that_lead_down(int folders, int degrees)
+    [InlineData(5, false)]
+    [InlineData(13, false)]
+    [InlineData(14, true)]
+    [InlineData(40, true)]
+    public void The_swing_depends_on_the_pads_that_lead_down(int folders, bool crowded)
     {
         var tree = new Spec("above").Dir(Spec.WithDirs("here", folders)).Build();
         var c = PlanetComposer.Compose(tree, tree.Find("here").Id);
         var pads = CelestialSky.ChildPads(c);
         pads.Should().Be(c.Launchers.Count - 1, "the way back does not count");
         if (folders <= 14) pads.Should().Be(folders);
-        Motion.SkySwingOf(pads).Should().Be(Degrees.Of(degrees));
+        Motion.SkySwingOf(pads).Should().Be(crowded ? Motion.Tuning.CrowdedSkySwing : Motion.Tuning.SkySwing);
     }
 
     [Fact]
@@ -86,6 +85,8 @@ public sealed class CelestialSkyTests(SampleSkyFixture sky, ITestOutputHelper ou
         {
             c.BeltNormal.Length().Should().BeApproximately(1, 1e-5f);
             var moons = c.SkyBodies.Where(k => k.InBelt).Select(k => k.Position).ToList();
+            // Beyond the crown at every moment (that too turns at a constant distance), so a moon never meets a world.
+            moons[0].Length().Should().BeGreaterThan(Crown(c).Max(k => k.Position.Length() + k.Radius) + 2);
             foreach (var m in moons) Math.Abs(Vector3.Dot(m, c.BeltNormal)).Should().BeLessThan(1e-3f * m.Length(), "the normal is the composed ring's");
             // One place on: every moon stands where its neighbour was (the moons are evenly spaced), so the ring is the same ring.
             var step = 2 * Math.PI / moons.Count;

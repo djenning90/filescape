@@ -257,8 +257,8 @@ public partial class PlanetsProbe
         await CelestialTo(0);
         P.AimCameraAlong(FlatTowards(rest.Origin));
         await Until(() => P.CameraSettled, 4);
+        var pitch = P.ChosenPitchDegrees;
         await DragCamera(new Vector2(0, -400)); // look up at it, as far as the camera goes
-        if (P.ViewPitchDegrees < -10) await DragCamera(new Vector2(0, 900));
         await Seconds(1.0);
         // Its centre is far off screen and it fills much of the view, so what is followed is its ground: points of it under a
         // grid over the window, ten seconds on. Its near side passes faster than its centre turns.
@@ -283,6 +283,12 @@ public partial class PlanetsProbe
         {
             await CelestialTo(minutes);
             await Shot($"celestial-{name}-parent-{minutes}min");
+        }
+
+        for (var i = 0; i < 4 && Mathf.Abs(P.ChosenPitchDegrees - pitch) > 0.5f; i++)
+        {
+            await DragCamera(new Vector2(0, (pitch - P.ChosenPitchDegrees) / DragDegreesPerPixel)); // back down
+            await Frames(10);
         }
     }
 
