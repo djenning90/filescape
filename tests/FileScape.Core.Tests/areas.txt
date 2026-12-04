@@ -6,12 +6,12 @@
 music: SkySynth MusicActivity MusicVoicing SoundPreference SynthSnapshot WorldMusic
 hazard: Hazard SphereWalker JumpModel
 walking: SphereWalker JumpModel Walk OverlookSteps BenchJump LookLeveling NavigationAndConsistency UsabilityPass Horizon
-overview: Overview UniverseLayout TelescopeSurvey
+overview: Overview UniverseLayout TelescopeSurvey Celestial
 gallery: Gallery MediaWorld ThumbnailPlan ShellThumbnail
 places: Place PlanetComposer PlanetRelief ArrivalComposition ConnectedPlace RootMark ProminenceAndProject ProjectBench BenchJump WorldCharacter WorldLayout LayoutAndInteraction SampleSky
 panels: PanelOwnership SelectionActions ReaderActions FaceToggle LessonText Markdown DeveloperActions FileAction HubAndLocation PlayCommands PanelFit IntegrationFix
 input: PanelOwnership SelectionActions FaceToggle DeveloperActions NavigationAndConsistency UsabilityPass PlayCommands ScreenshotRestore
-navigation: Departure DestinationTree Traversal HubAndLocation WorldExplorer ListAhead NavigationAndConsistency TravelRoutes SurfaceResume
+navigation: Departure DestinationTree Traversal HubAndLocation WorldExplorer ListAhead NavigationAndConsistency TravelRoutes SurfaceResume Celestial
 scanning: WindowsScanner SyntheticAndModel WindowsWorld WorldExplorer ListAhead Traversal
 baseline: BehaviourBaseline GoldenBehaviour Quantity TestArea
 text: UiText LiteralText PanelFit LessonText Markdown HelpSheet IntegrationFix
