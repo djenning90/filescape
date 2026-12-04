@@ -546,6 +546,9 @@ public partial class PlanetWorld
 
     /// <summary>What the mouse points at this frame (a node id, or −1).</summary>
     public int HoveredNodeId => _hovered;
+
+    /// <summary>[direct] Where the names take the pointer to be, viewport units (probes: the engine answers with the desktop's own cursor, which a journey does not move); null in the game.</summary>
+    public Vector2? ProbePointer { get; set; }
     private readonly List<SignCandidate> _signs = [];
 
     // ---- names (AD-45; by eye unless stated)
@@ -603,7 +606,7 @@ public partial class PlanetWorld
         var camPos = _camera.GlobalPosition;
         var camFwd = -_camera.GlobalBasis.Z;
         var screenUp = _camera.GlobalBasis.Y;
-        var mouse = GetViewport().GetMousePosition();
+        var mouse = ProbePointer ?? GetViewport().GetMousePosition();
         _hovered = -1;
         if (!_s.Hud.BlockingRects.Any(r => r.HasPoint(mouse)) && !OverOverlay(mouse) && !_orbiting)
         {

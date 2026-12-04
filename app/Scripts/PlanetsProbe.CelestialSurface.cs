@@ -336,14 +336,13 @@ public partial class PlanetsProbe
         }
 
         await ClickWorldAt(P.Camera.UnprojectPosition(P.SkyPlaces(clicked)!.Value.Now));
-        var rest = ToWindow(P.Camera.UnprojectPosition(P.SkyPlaces(clicked)!.Value.Now));
-        Inject(new InputEventMouseMotion { Position = rest, GlobalPosition = rest }); // the pointer rests on it (a click's end puts it back to the window's middle)
+        P.ProbePointer = P.Camera.UnprojectPosition(P.SkyPlaces(clicked)!.Value.Now); // [direct] the pointer rests on it
         await Frames(3);
         var drawn = P.Camera.UnprojectPosition(P.SkyPlaces(clicked)!.Value.Now);
         var named = App.Signs.ShownAnchors.TryGetValue(clicked, out var name);
         await Shot("celestial-constellations-moon-named");
-        Log($"the pointer is over {(P.HoveredNodeId >= 0 ? Tree.DisplayName(P.HoveredNodeId) : "nothing")}, the moon at {drawn}");
         Check(App.Selection.Selected == clicked && named && name.DistanceTo(drawn) < 40, F($"a click selects {Tree.DisplayName(clicked)}, and its name stands {(named ? name.DistanceTo(drawn) : -1):0} px from it (over its rim)"));
+        P.ProbePointer = null;
         App.Selection.Select(-1, recordHistory: false); // [direct]
     }
 
