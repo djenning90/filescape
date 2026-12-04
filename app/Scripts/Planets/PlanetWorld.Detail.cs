@@ -353,6 +353,76 @@ public partial class PlanetWorld
     /// <summary>The world the camera is zoomed toward, as the level of detail last saw it (probes).</summary>
     public int UniverseApproached => _uniApproached;
 
+    /// <summary>The world the view rides on, held still (probes; −1 while the overview is closed).</summary>
+    public int UniverseAnchor => _uniAnchor;
+
+    /// <summary>
+    /// How far a world has turned round its parent since rest, degrees [0, 360), measured from the places drawn (not from the
+    /// model), or null for the root and worlds not laid out (probes, CMOT-8).
+    /// </summary>
+    public float? UniverseTurnedDegrees(int id)
+    {
+        if (!_uniIndex.TryGetValue(id, out var i) || _uniOrbits.Parent[i] is not (>= 0 and var p)) return null;
+        var rest = Gd(_uniBodies[i].Body.Offset);
+        return Mathf.PosMod(Mathf.RadToDeg(rest.SignedAngleTo(_uniLocal[i] - _uniLocal[p], Gd(_uniBodies[p].Body.OrbitNormal))), 360f);
+    }
+
+    /// <summary>The world a click at this point picks, or −1 (probes).</summary>
+    public int UniverseAtForProbe(Vector2 screen) => PickUniverse(screen);
+
+    /// <summary>The way from one world to another through the systems between them, metres: up the ring radii to where they meet
+    /// and down again. No turn can move one against the other faster than this times the fastest ring's rate (probes).</summary>
+    public float UniversePathMetres(int from, int to)
+    {
+        if (!_uniIndex.TryGetValue(from, out var a) || !_uniIndex.TryGetValue(to, out var b)) return 0;
+        var (total, parents) = (_uniOrbits.ReachOf(a) + _uniOrbits.ReachOf(b), _uniOrbits.Parent);
+        while (a != b) (a, b) = a > b ? (parents[a], b) : (a, parents[b]); // a parent's index is below its children's
+        return total - 2 * _uniOrbits.ReachOf(a);
+    }
+
+    /// <summary>What a length is on screen at a world's distance from the camera, pixels (probes).</summary>
+    public float UniversePixels(int id, float metres) => _uniIndex.TryGetValue(id, out var i)
+        ? metres / MathF.Max(1e-3f, _camera.GlobalPosition.DistanceTo(_uniBodies[i].At)) * GetViewport().GetVisibleRect().Size.Y / (2f * MathF.Tan(Mathf.DegToRad(_camera.Fov) / 2f))
+        : 0;
+
+    /// <summary>
+    /// How far each world on a drawn ring is from the ring's line as uploaded, metres (probes, CMOT-9): up to the sagitta of
+    /// the circle's 64 pieces, and the same at every time when the line turns with its worlds.
+    /// </summary>
+    public Dictionary<int, float> UniverseRingGaps()
+    {
+        var gaps = new Dictionary<int, float>();
+        if (_uniRingMesh == null) return gaps;
+        var live = 0;
+        foreach (var i in _uniRingBodies)
+        {
+            if (ShowScale(i) * OpenScale(i) < LiveFadeMin) continue; // as DrawUniverse: not uploaded
+            var (b, o) = (_uniRingMesh.Buffer, live++ * _uniRingMesh.Stride);
+            Vector3 x = new(b[o], b[o + 4], b[o + 8]), z = new(b[o + 2], b[o + 6], b[o + 10]), centre = new(b[o + 3], b[o + 7], b[o + 11]);
+            for (var c = 0; c < _uniLocal.Count; c++)
+            {
+                if (_uniOrbits.Parent[c] != i) continue;
+                var d = _uniLocal[c] - centre;
+                var step = Mathf.Tau / OrbitSegments;
+                var k = MathF.Floor(MathF.Atan2(d.Dot(z), d.Dot(x)) / step);
+                Vector3 On(float n) => x * MathF.Cos(n * step) + z * MathF.Sin(n * step);
+                gaps[_uniBodies[c].Body.NodeId] = d.DistanceTo(Geometry3D.GetClosestPointToSegment(d, On(k), On(k + 1)));
+            }
+        }
+
+        return gaps;
+    }
+
+    /// <summary>The farthest the selection ring, the beacon where you stand and the visited rings are from the worlds they mark, metres (probes, CMOT-9).</summary>
+    public float UniverseMarksOff()
+    {
+        var off = 0f;
+        if (_uniSelectRing is { Visible: true } ring && _uniIndex.TryGetValue(_uniSelected, out var si)) off = ring.GlobalPosition.DistanceTo(_uniBodies[si].At);
+        if (_uniHalo != null && _uniHere >= 0) off = MathF.Max(off, _uniHalo.Position.DistanceTo(_uniLocal[_uniHere]));
+        for (var k = 0; k < _uniVisited.Count; k++) off = MathF.Max(off, _uniVisitedMesh!.GetInstanceTransform(k).Origin.DistanceTo(_uniLocal[_uniVisited[k]]));
+        return off;
+    }
+
     /// <summary>A world is drawn in the overview now (probes).</summary>
     public bool UniverseDrawn(int id) => _uniIndex.TryGetValue(id, out var i) && Drawn(i);
 
