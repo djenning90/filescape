@@ -8,7 +8,8 @@ namespace FileScape.App.Planets;
 /// The overview's discovery (PLANET-76..78, AD-71): while the overview (T) is open it lists the worlds it draws that are
 /// known only by name, breadth-first and the selected or zoomed-toward world's subtree first
 /// (<see cref="OverviewDiscovery"/> decides; the session's explorer lists, through <see cref="Core.Scanning.WorldExplorer.Discover"/>),
-/// and the overview grows as the listings arrive (<see cref="ApplyUniverseLayout"/> glides it, so nothing jumps). A
+/// and the overview grows as the listings arrive (<see cref="ApplyUniverseLayout"/> glides it round the world the view
+/// rides on, so nothing jumps). A
 /// small indicator above the prompt says it is going on and has a Pause button; X does the same. What is learned is the
 /// session's tree, so it stays after the overview closes and is what a visit would have listed (a later visit of a
 /// discovered folder lists nothing again). While the overview is closed it goes on more quietly at the play pace (PLANET-90, below), and nothing at all is listed without a
@@ -275,7 +276,7 @@ public partial class PlanetWorld
         }
     }
 
-    /// <summary>The layout has not changed what is drawn (same worlds, places, sizes and states): nothing to rebuild.</summary>
+    /// <summary>The layout has not changed what is drawn (same worlds, places at rest, sizes and states): nothing to rebuild.</summary>
     private bool SameLayout(IReadOnlyList<UniverseBody> bodies)
     {
         if (bodies.Count != _uniBodies.Count) return false;
@@ -288,23 +289,12 @@ public partial class PlanetWorld
         return true;
     }
 
-    /// <summary>The world the camera is zoomed toward: the drawn world nearest the point it looks at (−1 when none).</summary>
-    private int ZoomedToward()
-    {
-        var best = -1;
-        var bestD = float.MaxValue;
-        foreach (var (b, at) in _uniBodies)
-        {
-            var d = at.DistanceSquaredTo(_uniFocusTarget);
-            if (d < bestD)
-            {
-                bestD = d;
-                best = b.NodeId;
-            }
-        }
-
-        return best;
-    }
+    /// <summary>
+    /// The world the camera is zoomed toward (−1 when none): the one the view rides on (<see cref="RideOn"/>). One concept
+    /// since AD-106: the nearest world to the camera's focus, taken afresh, would change with celestial time under a still
+    /// camera, and each change asks attention for a relayout.
+    /// </summary>
+    private int ZoomedToward() => _uniAnchor;
 
     /// <summary>A spinner for the indicator while discovery runs (one step every quarter second).</summary>
     private static readonly string[] DiscoverySpinner = ["◐", "◓", "◑", "◒"];

@@ -116,8 +116,7 @@ public partial class PlanetWorld
     {
         var id = PickUniverse(screen);
         if (id < 0 || !_uniIndex.TryGetValue(id, out var i)) return;
-        var to = UniverseOrigin + _uniMotion[i].To;
-        _uniFocusTarget = _uniFocusTarget.Lerp(to, OverviewControls.WheelTowardShareFor(fast));
+        _uniFocusTarget = _uniFocusTarget.Lerp(_uniBodies[i].At, OverviewControls.WheelTowardShareFor(fast));
     }
 
     /// <summary>[ or ]: the previous or next world round the selected world's ring (wrapping), selected and framed.</summary>

@@ -1,3 +1,4 @@
+using FileScape.Core.Interaction;
 using FileScape.Core.Model;
 using FileScape.Core.Planets;
 using Godot;
@@ -19,7 +20,8 @@ namespace FileScape.App;
 /// <item><c>--automate=planets-overview-bodies</c> (no <c>--test-broad</c>: the visit's background traversal lists the whole
 /// fixture): the renderer's cost against the number of laid-out worlds (PLANET-108): for each budget in
 /// <c>--budgets=1500,5000,20000,46000</c>, the overview opened, orbiting for 4 s with every world drawn
-/// (the level of detail off) and with the level of detail on; frame times (run with <c>--no-vsync</c>), draw calls, and the
+/// (the level of detail off) and with the level of detail on, each with celestial motion off and subtle (CMOT-19; the
+/// places are composed every frame either way, so compare with a build from before it for that cost); frame times (run with <c>--no-vsync</c>), draw calls, and the
 /// main-thread cost of a relayout.</item>
 /// </list>
 /// </summary>
@@ -181,6 +183,10 @@ public partial class PlanetsProbe
         }
 
         await Shot("attention-4-passage-14");
+        // The engine draws the worlds, not only the names (which the app places itself): 16 levels down the universe is so large
+        // that the view's far plane was lost and nothing passed the culling (OverviewFraming.MaxFarToNear).
+        var rendered = RenderingServer.ViewportGetRenderInfo(App.GetViewport().GetViewportRid(), RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.ObjectsInFrame);
+        Check(rendered >= 3, F($"the worlds and their rings are rendered 16 levels down: {rendered} objects in the 3D view, clips {P.Camera.Near:0.00}..{P.Camera.Far:0} m, the universe {P.UniverseExtentMetres:0} m"));
 
         // ---- return: Backspace to the arrival, then the first branch again
         await Key(Godot.Key.Escape);
@@ -277,9 +283,10 @@ public partial class PlanetsProbe
             await Key(Godot.Key.T);
             await Until(() => P.UniverseOpen, 10);
             await Seconds(3); // the opening pull-back
-            foreach (var detail in new[] { false, true })
+            foreach (var (detail, celestial) in new[] { (false, CelestialMotionSetting.Off), (false, CelestialMotionSetting.Subtle), (true, CelestialMotionSetting.Off), (true, CelestialMotionSetting.Subtle) })
             {
                 P.OverviewDetailEnabled = detail;
+                P.SetCelestialMotion(celestial, snap: true); // [direct]
                 await Seconds(0.5);
                 var frames = new List<double>();
                 var draws = new List<long>();
@@ -297,7 +304,7 @@ public partial class PlanetsProbe
 
                 Key1(Godot.Key.Left, false);
                 var (drawn, folded) = P.UniverseDetailCounts();
-                Log(F($"perf bodies {P.UniverseBodyCount} (budget {budget}), detail {(detail ? "on" : "off")}: {drawn} drawn, {folded} folded; {FrameStats(frames)}; draw calls p50 {draws.OrderBy(x => x).ElementAt(draws.Count / 2)}"));
+                Log(F($"perf bodies {P.UniverseBodyCount} (budget {budget}), detail {(detail ? "on" : "off")}, celestial {CelestialMotionSettings.Key(P.CelestialTime.Setting)}: {drawn} drawn, {folded} folded; {FrameStats(frames)}; draw calls p50 {draws.OrderBy(x => x).ElementAt(draws.Count / 2)}"));
             }
 
             var relayouts = new List<(double Layout, double Scene)>();
@@ -315,6 +322,7 @@ public partial class PlanetsProbe
         }
 
         P.OverviewDetailEnabled = detail0;
+        P.SetCelestialMotion(App.Preferences.CelestialMotion ?? CelestialMotionSettings.GameDefault, snap: true);
         Check(true, "measured (the numbers are the result)");
     }
 }
