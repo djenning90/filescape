@@ -14,7 +14,7 @@ namespace FileScape.App.Planets;
 /// fades worlds in and out; folded systems wear a haze (<c>overview_haze.gdshader</c>) and say how many worlds they hold.
 /// Nothing here changes the layout or what discovery lists: discovery still works from every laid-out world.
 /// <para>
-/// Preserve: per-frame work stays linear in the bodies (≤ 1,500) and allocation-free except at the detail steps; the
+/// Preserve: per-frame work stays linear in the bodies (the budget is 6,000, <see cref="OverviewAttention.DefaultBudget"/>) and allocation-free except at the detail steps; the
 /// level of detail never moves a world (only its drawn scale and the haze change), so it cannot cause a jump; the selected
 /// world and the way to it are always drawn. Main thread only.
 /// </para>
@@ -82,7 +82,8 @@ public partial class PlanetWorld
         _uniPpm = new float[n];
         _uniMinPx = new float[n];
         Array.Fill(_uniMinPx, MinDrawnRadiusPixels);
-        // Per layout: the places only glide between layouts (PLANET-108: made once, not every decision).
+        // Per layout (PLANET-108: made once, not every decision): the distances between siblings and the rings' normals hold
+        // while the rings turn (OrbitingUniverse).
         _uniDetailLayout = OverviewDetail.Prepare(bodies);
         _uniChords = _uniDetailLayout.MinChord;
         _uniBodyList = bodies;
@@ -99,7 +100,7 @@ public partial class PlanetWorld
     }
 
     /// <summary>
-    /// Every frame from <see cref="PlaceUniverse"/>, after the bodies' places: decides the level of detail every
+    /// Every frame from <see cref="DrawUniverse"/>, after the bodies' places: decides the level of detail every
     /// <see cref="DetailIntervalSeconds"/> and moves the fades toward it.
     /// </summary>
     private void UpdateUniverseDetail(float dt)

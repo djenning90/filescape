@@ -6,6 +6,7 @@ using FileScape.Core.Model;
 using FileScape.Core.Places;
 using FileScape.Core.Planets;
 using Godot;
+using NVector3 = System.Numerics.Vector3;
 
 namespace FileScape.App.Planets;
 
@@ -18,6 +19,18 @@ namespace FileScape.App.Planets;
 /// to select it (the shared selection: its card shows it) and zoom in on it; Enter or a double-click lands there, through
 /// the navigator, so history and Backspace work as everywhere; Esc or T flies back down to where you stood (PLANET-111,
 /// <see cref="BeginUniverseReturn"/>). Shift speeds up pan, keyboard orbit and the wheel (PLANET-110, <see cref="OverviewControls"/>).
+/// <para>
+/// The systems turn slowly with celestial time (CMOT-1..3, AD-106; <see cref="OrbitingUniverse"/>). One world, the
+/// <b>anchor</b>, is held exactly still and the rest is composed round it: the world you opened on, selected, are landing
+/// on or returning to, or the one nearest to where you panned or zoomed (<see cref="RideOn"/>, <see cref="RideNearest"/>).
+/// So the camera looks at still things and celestial motion never carries or turns it.
+/// </para>
+/// <para>
+/// What a change must preserve: a frame is one composition. <see cref="ComposeUniverse"/> comes first in
+/// <see cref="UpdateUniverse"/>, then the camera, then <see cref="DrawUniverse"/> and everything that reads the places
+/// (hover, the selection ring, names), and all of them read <see cref="_uniBodies"/> or <see cref="_uniLocal"/>. Time alone
+/// never changes the anchor. An input handler never changes a place: a screenshot may freeze the frame right after it.
+/// </para>
 /// </summary>
 public partial class PlanetWorld
 {
@@ -67,7 +80,7 @@ public partial class PlanetWorld
     // The closest and farthest the wheel goes: OverviewFraming (PLANET-192, AD-98). The farthest is derived from the focus's
     // neighbourhood and the universe's extent (UniverseMaxZoomMetres), never less than the 6,000 m it was fixed at before.
 
-    /// <summary>The universe's extent from its root, metres, as last laid out (<see cref="OverviewFraming.Extent"/>).</summary>
+    /// <summary>The universe's extent from its root, metres, at every celestial time (<see cref="OrbitingUniverse.ReachMetres"/>).</summary>
     private float _uniExtent;
 
     /// <summary>
@@ -80,7 +93,7 @@ public partial class PlanetWorld
         if (!_uniIndex.TryGetValue(focus, out var i) || _uniBodies.Count == 0) return OverviewFraming.FloorMetres;
         var b = _uniBodies[i].Body;
         UniverseBody? parent = _uniIndex.TryGetValue(b.ParentId, out var pi) ? _uniBodies[pi].Body : null;
-        return OverviewFraming.MaxDistance(OverviewFraming.NeighbourhoodSize(b, parent), _uniExtent, System.Numerics.Vector3.Distance(b.Position, _uniBodies[0].Body.Position));
+        return OverviewFraming.MaxDistance(OverviewFraming.NeighbourhoodSize(b, parent), _uniExtent, _uniOrbits.ReachOf(i));
     }
 
     /// <summary>The universe's extent from its root, metres (probes: the wheel reaches <see cref="UniverseMaxZoomMetres"/>).</summary>
@@ -118,7 +131,7 @@ public partial class PlanetWorld
     private Node3D? _universe;
 
     /// <summary>The drawn bodies' batches and the indices (into <see cref="_uniBodies"/>) in each, in instance order
-    /// (re-placed and re-scaled every frame, see DrawnRadius and <see cref="PlaceUniverse"/>).</summary>
+    /// (re-placed and re-scaled every frame, see DrawnRadius and <see cref="DrawUniverse"/>).</summary>
     /// <para>PLANET-108 (AD-81): each batch draws only the worlds shown now (<see cref="LiveMultiMesh"/>), with each world's
     /// colour and custom data kept here per batch entry; one engine call per laid-out world, every frame, was most of a
     /// frame at tens of thousands of worlds while a few hundred were drawn.</para>
@@ -138,7 +151,7 @@ public partial class PlanetWorld
     /// <summary>
     /// A body's drawn radius now, metres: its real radius, or at least <see cref="MinDrawnRadiusPixels"/> on screen at its
     /// distance from the camera (pixels per radian = view height / (2 tan(fov/2))). A world that has just been discovered
-    /// grows into it (<see cref="AppearScale"/>, applied by <see cref="PlaceUniverse"/>).
+    /// grows into it (<see cref="AppearScale"/>, applied by <see cref="DrawUniverse"/>).
     /// </summary>
     private float DrawnRadius(UniverseBody b, Vector3 at) => DrawnRadius(b.Radius, at, _uniIndex.TryGetValue(b.NodeId, out var i) ? MinPixelsAt(i) : MinDrawnRadiusPixels);
 
@@ -153,16 +166,33 @@ public partial class PlanetWorld
     private readonly List<(UniverseBody Body, Vector3 At)> _uniBodies = [];
     private readonly Dictionary<int, int> _uniIndex = [];
 
-    // ---- incremental growth while the overview is open (PLANET-77, AD-71): a relayout never cuts. Every body glides from
-    // where it is drawn to its new place over UniverseGrowSeconds; a newly discovered world grows out of its parent; and
-    // the whole picture is shifted so the anchor (the selected world, else the root) keeps its place, so the camera,
-    // which looks at the anchor, sees its own system unfold rather than the map jump.
-    /// <summary>Each body's motion for the current growth step, in the universe node's frame (metres): from, to, and its
-    /// radius, ring radius and appear scale at the start (the end values are the layout's).</summary>
-    private readonly List<(Vector3 From, Vector3 To, float RadiusFrom, float OrbitFrom, float AppearFrom)> _uniMotion = [];
+    // ---- the worlds' places (CMOT-1..3, AD-106), and incremental growth while the overview is open (PLANET-77, AD-71): a
+    // relayout never cuts. Every body glides from where it is drawn to its new place over UniverseGrowSeconds, a newly
+    // discovered world grows out of its parent, and the anchor keeps its place, so the camera sees its system unfold rather
+    // than the map jump.
+    /// <summary>The layout's worlds as they turn and glide: the one source of every place in the overview.</summary>
+    private OrbitingUniverse _uniOrbits = OrbitingUniverse.Of([], new CelestialMotion(CelestialTuning.Default));
 
-    /// <summary>Each body's place this frame (universe frame), from <see cref="_uniMotion"/>.</summary>
+    /// <summary>The world held still (a folder id, −1 while the overview is closed): also the approached world of the level
+    /// of detail and of attention (<see cref="ZoomedToward"/>). See the class header for who sets it.</summary>
+    private int _uniAnchor = -1;
+
+    /// <summary>Where the anchor stands, universe frame, metres. Only <see cref="ComposeUniverse"/>'s rebase moves it, with the camera.</summary>
+    private NVector3 _uniAnchorPlace;
+
+    /// <summary>
+    /// An anchor farther than this from the universe node's origin, metres, is brought back to it together with the camera
+    /// and everything else. Far out a float's step shows as jitter: at the origin's height of 40 km it is 4 mm anyway, so
+    /// nearer rebases gain nothing. The Starter Sky's universe (0.4 km) and a drive's (about 3 km) never rebase.
+    /// </summary>
+    private const float RebaseMetres = 8000f;
+
+    /// <summary>Each body's radius, ring radius and appear scale when the current growth step began (metres; the end values are the layout's).</summary>
+    private readonly List<(float RadiusFrom, float OrbitFrom, float AppearFrom)> _uniMotion = [];
+
+    /// <summary>Each body's place this frame (universe frame, metres), from <see cref="_uniOrbits"/>; <see cref="_uniPlaces"/> is the same, as Core writes it.</summary>
     private readonly List<Vector3> _uniLocal = [];
+    private NVector3[] _uniPlaces = [];
 
     /// <summary>Seconds into the current growth step (≥ <see cref="UniverseGrowSeconds"/>: settled).</summary>
     private float _uniGrowT = float.MaxValue;
@@ -172,9 +202,6 @@ public partial class PlanetWorld
     /// enough to be over before the next relayout (<see cref="UniverseRelayoutSeconds"/>). By eye; DJ to judge.
     /// </summary>
     private const float UniverseGrowSeconds = 1.2f;
-
-    /// <summary>The offset added to every layout position (metres, layout frame) so the anchor stays where it was drawn.</summary>
-    private System.Numerics.Vector3 _uniShift;
 
     /// <summary>Systems drawn with a ring (two or more drawn children) and chains (a parent with one drawn child), by body index.</summary>
     private readonly List<int> _uniRingBodies = [];
@@ -243,7 +270,6 @@ public partial class PlanetWorld
         if (bodies.Count == 0) return;
         _universe = new Node3D { Name = "Universe", Position = UniverseOrigin };
         AddChild(_universe);
-        _uniShift = System.Numerics.Vector3.Zero;
         ApplyUniverseLayout(tree, bodies, animate: false);
         // Start close to where you stand and pull back: the zoom out is the transition.
         var here = _uniIndex.TryGetValue(_current.FolderId, out var hi) ? _uniBodies[hi] : _uniBodies[0];
@@ -254,6 +280,7 @@ public partial class PlanetWorld
         var shared = _s.Selection.Selected;
         if (shared >= 0 && shared != _current.FolderId && _uniIndex.ContainsKey(shared)) _uniSelected = shared;
         _uniSharedSeen = shared;
+        RideOn(here.Body.NodeId); // where you stand, also when another world is selected: the opening looks at it
         _uniFocus = _uniFocusTarget = here.At;
         _uniDistance = here.Body.Radius * OpenStartRadii;
         _uniDistanceTarget = Mathf.Clamp(SystemSize(here.Body) * OpenFrameSystems, OpenMinMetres, OpenMaxMetres);
@@ -291,78 +318,86 @@ public partial class PlanetWorld
     private static float SystemSize(UniverseBody b) => OverviewFraming.SystemSize(b);
 
     /// <summary>
-    /// Takes a layout into the scene. The first one (<paramref name="animate"/> false) is drawn where it lies. Later ones
-    /// (discovery, a listing that arrived) glide: each body from where it is drawn now, a new one from its parent, all
-    /// shifted so the anchor — the selected world if it is still shown, else the root — stays where it was headed.
+    /// Takes a layout into the scene. The first one (<paramref name="animate"/> false) is drawn where it lies, with where
+    /// you stand as the anchor. Later ones (discovery, a listing that arrived) glide: each body from where it is drawn now,
+    /// a new one out of its parent, round the anchor, which keeps its place.
     /// </summary>
     private void ApplyUniverseLayout(FsTree tree, IReadOnlyList<UniverseBody> bodies, bool animate)
     {
         var oldIndex = new Dictionary<int, int>(_uniIndex);
         var oldBodies = _uniBodies.Select(b => b.Body).ToList();
-        var oldLocal = new List<Vector3>(_uniLocal);
-        var oldMotion = new List<(Vector3 From, Vector3 To, float RadiusFrom, float OrbitFrom, float AppearFrom)>(_uniMotion);
+        var oldMotion = new List<(float RadiusFrom, float OrbitFrom, float AppearFrom)>(_uniMotion);
         var oldProgress = GrowEase();
-        var newIndex = new Dictionary<int, int>(bodies.Count);
-        for (var i = 0; i < bodies.Count; i++) newIndex[bodies[i].NodeId] = i;
-        if (animate)
+        _uniOrbits = OrbitingUniverse.Of(bodies, Celestial, animate ? _uniOrbits : null, oldProgress);
+        if (!animate)
         {
-            var anchor = _uniSelected >= 0 && oldIndex.ContainsKey(_uniSelected) && newIndex.ContainsKey(_uniSelected) ? _uniSelected
-                : oldIndex.ContainsKey(bodies[0].NodeId) ? bodies[0].NodeId : -1;
-            if (anchor >= 0)
-            {
-                // Where the anchor was headed stays where it is headed: the new layout is shifted onto it.
-                var was = oldMotion[oldIndex[anchor]].To;
-                var now = Gd(bodies[newIndex[anchor]].Position);
-                var shift = was - now;
-                _uniShift = new System.Numerics.Vector3(shift.X, shift.Y, shift.Z);
-            }
+            var here = _uniOrbits.Index.GetValueOrDefault(_current!.FolderId, 0);
+            _uniAnchor = bodies[here].NodeId;
+            _uniAnchorPlace = bodies[here].Position.Length() > RebaseMetres ? NVector3.Zero : bodies[here].Position;
+        }
+        else
+        {
+            // An anchor that left the layout hands over to its nearest ancestor still in it, where that one is drawn. (The
+            // root is in every layout, so the walk ends.)
+            var heir = _uniAnchor;
+            while (!_uniOrbits.Index.ContainsKey(heir) && oldIndex.TryGetValue(heir, out var gone)) heir = oldBodies[gone].ParentId;
+            if (heir != _uniAnchor) RideOn(heir);
         }
 
         _uniBodies.Clear();
         _uniIndex.Clear();
         _uniMotion.Clear();
         _uniLocal.Clear();
-        _uniExtent = bodies.Count > 0 ? OverviewFraming.Extent(bodies, bodies[0].Position) : 0f; // PLANET-192: the wheel's reach and the far clip
+        _uniPlaces = new NVector3[bodies.Count];
+        _uniExtent = _uniOrbits.ReachMetres; // PLANET-192: the wheel's reach and the far clip
         foreach (var b in bodies)
         {
-            var to = Gd(b.Position + _uniShift);
-            var motion = (From: to, To: to, RadiusFrom: b.Radius, OrbitFrom: b.OrbitRadius, AppearFrom: 1f);
+            var motion = (RadiusFrom: b.Radius, OrbitFrom: b.OrbitRadius, AppearFrom: 1f);
             if (animate)
             {
-                if (oldIndex.TryGetValue(b.NodeId, out var oi))
-                {
-                    // From where it is drawn now (mid-glide too), with the size it has now.
-                    var om = oldMotion[oi];
-                    var ob = oldBodies[oi];
-                    motion = (oldLocal[oi], to, Mathf.Lerp(om.RadiusFrom, ob.Radius, oldProgress), Mathf.Lerp(om.OrbitFrom, ob.OrbitRadius, oldProgress), Mathf.Lerp(om.AppearFrom, 1f, oldProgress));
-                }
-                else
-                {
-                    // New: out of its parent (where the parent is drawn now, or will be).
-                    var from = oldIndex.TryGetValue(b.ParentId, out var pi) ? oldLocal[pi] : newIndex.TryGetValue(b.ParentId, out var np) ? Gd(bodies[np].Position + _uniShift) : to;
-                    motion = (from, to, b.Radius, 0f, 0f);
-                }
+                // With the size it has now, mid-glide too; a new world grows from nothing.
+                motion = oldIndex.TryGetValue(b.NodeId, out var oi)
+                    ? (Mathf.Lerp(oldMotion[oi].RadiusFrom, oldBodies[oi].Radius, oldProgress), Mathf.Lerp(oldMotion[oi].OrbitFrom, oldBodies[oi].OrbitRadius, oldProgress), Mathf.Lerp(oldMotion[oi].AppearFrom, 1f, oldProgress))
+                    : (b.Radius, 0f, 0f);
             }
 
             _uniIndex[b.NodeId] = _uniBodies.Count;
-            _uniBodies.Add((b, UniverseOrigin + motion.From));
+            _uniBodies.Add((b, UniverseOrigin));
             _uniMotion.Add(motion);
-            _uniLocal.Add(motion.From);
+            _uniLocal.Add(Vector3.Zero);
         }
 
-        if (animate && _uniFrame is { } frame && newIndex.TryGetValue(frame.Id, out var fi))
+        _uniGrowT = animate ? 0f : float.MaxValue;
+        ComposeUniverse(0f);
+        if (animate && _uniFrame is { } frame && _uniIndex.TryGetValue(frame.Id, out var fi))
         {
             // Keep the framed system framed as it grows (not a reset: only the distance follows, at the zoom's own ease).
             _uniDistanceTarget = Mathf.Clamp(SystemSize(bodies[fi]) * frame.Systems, frame.MinMetres, frame.MaxMetres);
-            _uniFocusTarget = UniverseOrigin + _uniMotion[fi].To;
+            _uniFocusTarget = _uniBodies[fi].At;
         }
 
         RemapDetail(oldIndex, bodies, first: !animate); // PlanetWorld.Detail.cs (PLANET-91): fades carried by node id
-        _uniGrowT = animate ? 0f : float.MaxValue;
         _uniLayoutVersion = tree.Version;
         _uniLayoutAt = _s.Now;
         BuildUniverseScene(tree, bodies);
-        PlaceUniverse(0f);
+        DrawUniverse(0f);
+    }
+
+    /// <summary>Holds this world still from now on, where it is drawn now, so nothing jumps (a world not laid out is ignored).</summary>
+    private void RideOn(int id)
+    {
+        if (!_uniIndex.TryGetValue(id, out var i)) return;
+        _uniAnchor = id;
+        _uniAnchorPlace = _uniPlaces[i];
+    }
+
+    /// <summary>The player moved the view (a pan, a wheel notch): hold the world nearest to what it is heading to look at
+    /// (<see cref="OrbitingUniverse.Nearest"/>). Not during a landing or the way back, which hold their destination.</summary>
+    private void RideNearest()
+    {
+        if (_uniLanding != null || _uniReturn != null) return;
+        var i = OrbitingUniverse.Nearest(_uniPlaces, Nv(_uniFocusTarget - UniverseOrigin), _uniIndex.GetValueOrDefault(_uniAnchor, -1));
+        if (i >= 0) RideOn(_uniBodies[i].Body.NodeId);
     }
 
     /// <summary>The current growth step's progress, 0…1, eased in and out (smoothstep); 1 when settled.</summary>
@@ -379,7 +414,7 @@ public partial class PlanetWorld
     /// <summary>
     /// Builds the overview's scene objects for a layout: one batch of solid worlds and one of ghosts (colours fixed per
     /// layout), the orbit rings and chains as instances of a unit circle and a unit segment, the visited rings, the beacon
-    /// where you stand. Their transforms are set every frame by <see cref="PlaceUniverse"/>, so a relayout glides.
+    /// where you stand. Their transforms are set every frame by <see cref="DrawUniverse"/>, so a relayout glides.
     /// </summary>
     private void BuildUniverseScene(FsTree tree, IReadOnlyList<UniverseBody> bodies)
     {
@@ -505,28 +540,49 @@ public partial class PlanetWorld
     }
 
     /// <summary>
-    /// Advances the growth glide by <paramref name="dt"/> and sets every drawn transform from it: bodies (at their drawn
-    /// radius, see DrawnRadius), rings, chains, visited rings and the beacon (≤ 1,500 bodies plus their rings a frame).
+    /// The frame's one composition: advances the growth glide by <paramref name="dt"/> and works out where every world is at
+    /// <see cref="CelestialNow"/> (<see cref="_uniLocal"/>, <see cref="_uniBodies"/>). Draws nothing.
     /// </summary>
-    private void PlaceUniverse(float dt)
+    private void ComposeUniverse(float dt)
     {
-        if (_universe == null) return;
+        if (_universe == null || _uniBodies.Count == 0 || !_uniIndex.TryGetValue(_uniAnchor, out var anchor)) return;
         if (_uniGrowT < UniverseGrowSeconds) _uniGrowT += dt;
-        var e = GrowEase();
-        for (var i = 0; i < _uniMotion.Count; i++)
+        if (_uniAnchorPlace.Length() > RebaseMetres)
         {
-            var m = _uniMotion[i];
-            var p = e >= 1f ? m.To : m.From.Lerp(m.To, e);
+            // Everything in the universe's frame moves together, so nothing moves on screen. Only here: in an input handler
+            // the camera would move before the worlds, and a screenshot could freeze the frame between them.
+            var shift = Gd(_uniAnchorPlace);
+            _uniFocus -= shift;
+            _uniFocusTarget -= shift;
+            _camera.GlobalPosition -= shift;
+            _uniAnchorPlace = NVector3.Zero;
+        }
+
+        _uniOrbits.Compose(CelestialNow, GrowEase(), anchor, _uniAnchorPlace, _uniPlaces);
+        for (var i = 0; i < _uniPlaces.Length; i++)
+        {
+            var p = Gd(_uniPlaces[i]);
             _uniLocal[i] = p;
             _uniBodies[i] = (_uniBodies[i].Body, UniverseOrigin + p);
         }
+    }
 
+    /// <summary>
+    /// Sets every drawn transform from the composed places: bodies (at their drawn radius, see DrawnRadius), rings, chains,
+    /// visited rings and the beacon. Linear in the laid-out worlds (the budget is 6,000,
+    /// <see cref="OverviewAttention.DefaultBudget"/>); only the shown ones are uploaded.
+    /// </summary>
+    private void DrawUniverse(float dt)
+    {
+        if (_universe == null) return;
+        var e = GrowEase();
         UpdateUniverseDetail(dt); // PlanetWorld.Detail.cs (PLANET-91): which systems are open at this distance
         var cam = _camera.GlobalPosition;
         var pixelsPerRadian = GetViewport().GetVisibleRect().Size.Y / (2f * MathF.Tan(Mathf.DegToRad(_camera.Fov) / 2f));
         foreach (var (live, list, baseColors, customs) in _uniBatches)
         {
             live.Begin();
+            var spins = live.Stride > 16; // worlds with a pattern to see turning (PLANET-92); ghosts are plain discs
             for (var k = 0; k < list.Count; k++)
             {
                 var i = list[k];
@@ -537,9 +593,12 @@ public partial class PlanetWorld
                 var r = MathF.Max(radius, cam.DistanceTo(_uniBodies[i].At) * MinPixelsAt(i) / pixelsPerRadian) * show;
                 var o = live.Next();
                 var buf = live.Buffer;
-                LiveMultiMesh.WriteTransform(buf, o, new Vector3(r, 0, 0), new Vector3(0, r, 0), new Vector3(0, 0, r), _uniLocal[i]);
+                // The globe's own spin about the vertical (CMOT-7): decoration, only this basis. The pattern is drawn on the
+                // sphere's own points, so it turns with it.
+                var (sin, cos) = spins ? MathF.SinCos((float)Celestial.SpinRadians(_uniBodies[i].Body.NodeId, CelestialNow)) : (0f, 1f);
+                LiveMultiMesh.WriteTransform(buf, o, new Vector3(r * cos, 0, -r * sin), new Vector3(0, r, 0), new Vector3(r * sin, 0, r * cos), _uniLocal[i]);
                 LiveMultiMesh.WriteColor(buf, o + 12, baseColors[k]);
-                if (live.Stride > 16) LiveMultiMesh.WriteColor(buf, o + 16, customs[k]);
+                if (spins) LiveMultiMesh.WriteColor(buf, o + 16, customs[k]);
             }
 
             live.End();
@@ -558,6 +617,10 @@ public partial class PlanetWorld
                 var n = Gd(b.OrbitNormal);
                 var a = n.Cross(MathF.Abs(n.X) < 0.9f ? Vector3.Right : Vector3.Back).Normalized();
                 var c = n.Cross(a);
+                // Turned with its worlds (CMOT-9): the circle is drawn as 64 straight pieces, which lie up to 3 m inside a
+                // 2.5 km ring, so worlds sliding along a still one would bob on and off the line.
+                var (sin, cos) = MathF.SinCos((float)_uniOrbits.TurnRadians(i));
+                (a, c) = (a * cos + c * sin, c * cos - a * sin);
                 var r = Mathf.Lerp(_uniMotion[i].OrbitFrom, b.OrbitRadius, e);
                 var o = _uniRingMesh.Next();
                 LiveMultiMesh.WriteTransform(_uniRingMesh.Buffer, o, a * r, n * r, c * r, _uniLocal[i]);
@@ -613,6 +676,11 @@ public partial class PlanetWorld
         _uniIndex.Clear();
         _uniMotion.Clear();
         _uniLocal.Clear();
+        _uniPlaces = [];
+        _uniAnchor = -1;
+        _uniAnchorPlace = NVector3.Zero;
+        _uniNamedNear.Clear();
+        _uniNamedFolded.Clear();
         _uniRingBodies.Clear();
         _uniChains.Clear();
         _uniVisited.Clear();
@@ -650,6 +718,7 @@ public partial class PlanetWorld
             if (shared >= 0 && shared != _uniSelected && _uniLanding == null && _uniIndex.ContainsKey(shared)) SelectInUniverse(shared);
         }
 
+        ComposeUniverse(dt); // this frame's places: everything below reads them (a relayout in StepDiscovery composes again)
         if (_uniLanding is { } landing)
         {
             // Flying into the chosen world before landing on it.
@@ -670,7 +739,7 @@ public partial class PlanetWorld
             _uniReturn = back with { T = t };
             var progress = Mathf.Clamp(t / back.Seconds, 0f, 1f);
             var view = back.Path.At(back.Path.Length * OverviewReturn.Ease(progress));
-            _uniFocus = _uniFocusTarget = Gd(view.Focus);
+            _uniFocus = _uniFocusTarget = _uniBodies[_uniHere].At + Gd(view.Focus); // the path is relative to your world
             _uniDistance = _uniDistanceTarget = view.DistanceMetres;
             if (progress >= 1f)
             {
@@ -694,6 +763,7 @@ public partial class PlanetWorld
             {
                 _uniFocusTarget += move.LimitLength() * _uniDistance * KeyPanDistancesPerSecond * OverviewControls.SpeedFactor(OverviewMove.KeyPan, fast) * dt;
                 _uniFrame = null; // the player took the camera: growth no longer reframes it
+                RideNearest();
             }
         }
 
@@ -708,7 +778,7 @@ public partial class PlanetWorld
         _uniDistance = Mathf.Lerp(_uniDistance, _uniDistanceTarget, 1 - Mathf.Exp(-dt * ZoomFollowRatePerSecond));
         PlaceUniverseCamera();
         if (_uniReturn == null) StepDiscovery(tree); // PlanetWorld.Discovery.cs: ask for more listings, relayout when the tree has grown (not on the way back: nothing may move under it)
-        PlaceUniverse(dt);
+        DrawUniverse(dt);
 
         var mouse = GetViewport().GetMousePosition();
         // PLANET-194: over a name, the world it names is the one pointed at (not the world under the name); it is not promoted
@@ -734,25 +804,32 @@ public partial class PlanetWorld
         var camPos = _camera.GlobalPosition;
         var camFwd = -_camera.GlobalBasis.Z;
         var pixelsPerRadian = GetViewport().GetVisibleRect().Size.Y / (2f * MathF.Tan(Mathf.DegToRad(_camera.Fov) / 2f)); // a world's drawn radius on screen
-        // Only drawn worlds are measured (PLANET-108: at tens of thousands laid out, most are folded away).
-        var nearby = _uniBodies
+        // Only drawn worlds are measured (PLANET-108: at tens of thousands laid out, most are folded away). A world named in
+        // the last frame stays named a little longer (NameKeep…): the worlds move, and names at the edge of the choice would
+        // come and go with a still camera (29 changes in ten minutes were computed without this).
+        var near = _uniBodies
             .Select((b, i) => (b, i))
             .Where(x => Drawn(x.i))
-            .Select(x => (x.b, x.i, d: x.b.At.DistanceTo(camPos), look: camFwd.Dot((x.b.At - camPos).Normalized())))
-            .Where(x => x.look > 0.94f && x.d < _uniDistance * 1.6f)
-            .OrderBy(x => x.d)
-            .Take(10)
-            .Select(x => x.b.Body.NodeId)
-            .ToHashSet();
+            .Select(x => (Id: x.b.Body.NodeId, D: x.b.At.DistanceTo(camPos), Look: camFwd.Dot((x.b.At - camPos).Normalized()), Kept: _uniNamedNear.Contains(x.b.Body.NodeId)))
+            .Where(x => x.Look > (x.Kept ? NameKeepCone : NameCone) && x.D < _uniDistance * (x.Kept ? NameKeepReach : NameReach))
+            .OrderBy(x => x.Kept ? x.D / NameKeepAdvantage : x.D)
+            .Take(NearbyNames)
+            .Select(x => x.Id)
+            .ToList();
+        _uniNamedNear.Clear();
+        _uniNamedNear.UnionWith(near);
         // The biggest folded systems in view are named too, with what they hold (PLANET-91: a clear indication).
-        foreach (var id in _uniBodies
-                     .Select((b, i) => (b, i))
-                     .Where(x => Drawn(x.i) && FoldedAt(x.i) >= FoldedLabelMin)
-                     .Select(x => (x.b, x.i, look: camFwd.Dot((x.b.At - camPos).Normalized())))
-                     .Where(x => x.look > 0.85f)
-                     .OrderByDescending(x => FoldedAt(x.i))
-                     .Take(FoldedLabels)
-                     .Select(x => x.b.Body.NodeId)) nearby.Add(id);
+        var largest = _uniBodies
+            .Select((b, i) => (b, i))
+            .Where(x => Drawn(x.i) && FoldedAt(x.i) >= FoldedLabelMin)
+            .Select(x => (Id: x.b.Body.NodeId, x.i, Look: camFwd.Dot((x.b.At - camPos).Normalized())))
+            .Where(x => x.Look > (_uniNamedFolded.Contains(x.Id) ? FoldedKeepCone : FoldedCone))
+            .OrderByDescending(x => FoldedAt(x.i))
+            .Take(FoldedLabels)
+            .Select(x => x.Id)
+            .ToList();
+        _uniNamedFolded.Clear();
+        _uniNamedFolded.UnionWith(largest);
         for (var bi = 0; bi < _uniBodies.Count; bi++)
         {
             var (b, at) = _uniBodies[bi];
@@ -760,7 +837,7 @@ public partial class PlanetWorld
             var id = b.NodeId;
             var here = id == _current?.FolderId;
             var focus = id == _uniSelected || id == _uniHovered && !_uniHoverOnName || here;
-            if (!focus && b.ParentId >= 0 && !nearby.Contains(id)) continue;
+            if (!focus && b.ParentId >= 0 && !_uniNamedNear.Contains(id) && !_uniNamedFolded.Contains(id)) continue;
             var n = tree[id];
             var name = (here ? "★ " : "") + tree.DisplayName(id);
             var detail = here ? "you are here" : b.Discovery switch
@@ -790,6 +867,21 @@ public partial class PlanetWorld
             $"{_uniBodies.Count:N0} known folders: {listed:N0} listed (solid) · {partial:N0} partly · {unknown:N0} not listed yet (pale) · {visitedCount:N0} visited (ringed)   —   {K("Shift")}: faster · {K("X")}: pause discovery · {K("Esc")} or {K("T")}: back down · {K("F1")}: every control");
         UpdateUniverseHint(dt); // PlanetWorld.UniverseNav.cs
     }
+
+    /// <summary>How many of the nearest worlds in the middle of the view are named.</summary>
+    private const int NearbyNames = 10;
+
+    /// <summary>A world is named when it is within this of the view's centre (a cosine: 20°) and within this many camera distances…</summary>
+    private const float NameCone = 0.94f, NameReach = 1.6f;
+
+    /// <summary>…and stays named within these slightly wider limits (21.6°), ranked as if this many times nearer than it is.</summary>
+    private const float NameKeepCone = 0.93f, NameKeepReach = 1.75f, NameKeepAdvantage = 1.2f;
+
+    /// <summary>A large folded system is named within this of the view's centre (a cosine: 31.8°), and stays named within the second (32.9°).</summary>
+    private const float FoldedCone = 0.85f, FoldedKeepCone = 0.84f;
+
+    /// <summary>The worlds named last frame for being near and for what they hold folded (folder ids).</summary>
+    private readonly HashSet<int> _uniNamedNear = [], _uniNamedFolded = [];
 
     /// <summary>The overview camera from its orbit: <see cref="_uniDistance"/> from <see cref="_uniFocus"/> at the orbit's angles.</summary>
     private void PlaceUniverseCamera()
@@ -854,7 +946,8 @@ public partial class PlanetWorld
     /// <summary>A click this close to a world's centre picks it however small it is drawn, pixels.</summary>
     private const float PickMinPixels = 8f;
 
-    /// <summary>Esc's way back in progress (PLANET-111): the path, seconds into it, and its length in seconds.</summary>
+    /// <summary>Esc's way back in progress (PLANET-111): the path (its focus relative to your world, so it holds wherever that
+    /// stands), seconds into it, and its length in seconds.</summary>
     private (ZoomPanPath Path, float T, float Seconds)? _uniReturn;
 
     /// <summary>On the way back down from the overview (probes).</summary>
@@ -889,9 +982,10 @@ public partial class PlanetWorld
         EndOrbit();
         _uniPanning = false;
         _uniFrame = null;
+        RideOn(_current.FolderId); // your world holds still while you fly to it
         var here = _uniBodies[_uniHere];
-        var to = new OverviewView(Nv(here.At), here.Body.Radius * OverviewReturn.CloseRadii);
-        var path = new ZoomPanPath(new OverviewView(Nv(_uniFocus), _uniDistance), to);
+        var to = new OverviewView(NVector3.Zero, here.Body.Radius * OverviewReturn.CloseRadii);
+        var path = new ZoomPanPath(new OverviewView(Nv(_uniFocus - here.At), _uniDistance), to);
         _uniReturn = (path, 0f, (float)OverviewReturn.Duration(path).TotalSeconds);
         UniverseReturns++;
     }
@@ -1019,7 +1113,8 @@ public partial class PlanetWorld
         NoteSelectionForAttention(id); // PlanetWorld.Attention.cs: its neighbourhood unfolds at the next relayout
         _s.Select(id);
         _audio.Select();
-        _uniFocusTarget = UniverseOrigin + _uniMotion[i].To; // where it is headed if a relayout is gliding it
+        RideOn(id);
+        _uniFocusTarget = _uniBodies[i].At; // it holds still there, also when a relayout is gliding the rest
         _uniDistanceTarget = Mathf.Clamp(SystemSize(_uniBodies[i].Body) * SelectFrameSystems, SelectMinMetres, SelectMaxMetres);
         _uniFrame = (id, SelectFrameSystems, SelectMinMetres, SelectMaxMetres);
         NoteUniverseControl(UniverseControl.Select);
@@ -1058,7 +1153,8 @@ public partial class PlanetWorld
         var i = _uniIndex[id];
         var seconds = _audio.AlignToSixteenth(LandingSeconds, maxShiftSeconds: LandingBeatShiftSeconds); // ends on the beat (AD-42)
         _uniLanding = (id, 0f, seconds);
-        _uniFocusTarget = UniverseOrigin + _uniMotion[i].To;
+        RideOn(id); // the flight aims at a still world
+        _uniFocusTarget = _uniBodies[i].At;
         _uniDistanceTarget = _uniBodies[i].Body.Radius * LandingCloseRadii;
         _uniFrame = null;
         _audio.WindUp(seconds);
@@ -1129,6 +1225,7 @@ public partial class PlanetWorld
                 _uniFocusTarget -= (right * mm.ScreenRelative.X - up * mm.ScreenRelative.Y) * _uniDistance * PanDistancesPerPixel
                     * OverviewControls.SpeedFactor(OverviewMove.DragPan, mm.ShiftPressed);
                 _uniFrame = null;
+                RideNearest();
                 return true;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel when !OverHud(wheel.Position):
                 // Shift: a notch counts as two (PLANET-110).
@@ -1136,6 +1233,7 @@ public partial class PlanetWorld
                 _uniDistanceTarget = OverviewFraming.WheelDistance(_uniDistanceTarget, OverviewControls.WheelDistanceFactor(wheel.ButtonIndex == MouseButton.WheelUp, wheel.ShiftPressed), UniverseMaxZoomMetres());
                 if (wheel.ButtonIndex == MouseButton.WheelUp) ZoomTowardPointer(wheel.Position, wheel.ShiftPressed); // PlanetWorld.UniverseNav.cs (PLANET-93)
                 _uniFrame = null;
+                RideNearest();
                 NoteUniverseControl(UniverseControl.Wheel);
                 return true;
         }
