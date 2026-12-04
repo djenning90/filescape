@@ -82,8 +82,8 @@ public class CelestialMotionTests
     }
 
     [Theory]
-    [InlineData(1, 8)]
-    [InlineData(13, 8)]
+    [InlineData(1, 5)]
+    [InlineData(13, 5)]
     [InlineData(14, 4)]
     [InlineData(60, 4)]
     public void The_skys_swing_is_bounded_reaches_both_sides_and_stays_slow(int childPads, float degrees)
@@ -95,7 +95,7 @@ public class CelestialMotionTests
             at.Max().Should().BeInRange(degrees * 0.999, degrees + 1e-4);
             at.Min().Should().BeInRange(-degrees - 1e-4, -degrees * 0.999);
             // The fastest at any moment, degrees a minute (10 s steps).
-            at.Zip(at.Skip(1), (a, b) => Math.Abs(b - a) * 6).Max().Should().BeLessThan(1.75);
+            at.Zip(at.Skip(1), (a, b) => Math.Abs(b - a) * 6).Max().Should().BeLessThan(1.1, "the stars' own pace is 1");
         }
     }
 
@@ -104,7 +104,7 @@ public class CelestialMotionTests
     public void The_swing_is_a_rendering_of_the_orbits_own_phase()
     {
         for (var t = 0.0; t < 3 * Hour; t += 137)
-            Motion.SkySwingRadians(17, 5, t).Should().BeApproximately(8 * Math.PI / 180 * Math.Sin(2 * Motion.OrbitRadians(17, t)), 1e-7);
+            Motion.SkySwingRadians(17, 5, t).Should().BeApproximately(Motion.Tuning.SkySwing.Value * Math.PI / 180 * Math.Sin(2 * Motion.OrbitRadians(17, t)), 1e-7);
     }
 
     [Fact]

@@ -13,7 +13,7 @@ public sealed class CelestialFlightTests
     private static readonly Vector3 ToUp = Vector3.Normalize(new Vector3(0.3f, -0.4f, 0.8f));
     private static readonly TimeSpan Flight = TimeSpan.FromSeconds(1.8);
 
-    /// <summary>The destination's landing point, carried round the pole. <paramref name="radiansPerSecond"/> 5e-4 is the fastest swing (1.7° a minute); 60 times that is the time-lapse.</summary>
+    /// <summary>The destination's landing point, carried round the pole. <paramref name="radiansPerSecond"/> 5e-4 (1.7° a minute) is above the fastest swing; 60 times that is above the time-lapse.</summary>
     private static Vector3 To(float seconds, float radiansPerSecond) => CelestialSky.Centre(new Vector3(30, 35, -40), seconds * radiansPerSecond);
 
     [Fact]

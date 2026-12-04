@@ -125,6 +125,9 @@ public partial class PlanetWorld
         }
     }
 
+    /// <summary>The last bead of the first trail as the renderer has it, in the current frame, or null without a trail (probes: what a picture shows).</summary>
+    public Transform3D? LastBeadDrawn => _routeBeads?.Multimesh is { } mm && _routeTrails.Count > 0 ? mm.GetInstanceTransform(_routeTrails[0].FirstBead + _routeTrails[0].Beads - 1) : null;
+
     /// <summary>The largest distance between a trail's end as drawn and where you would touch down now, metres (probes; −1 without a trail).</summary>
     public float LargestRouteEndGapMetres => _routeTrails.Count == 0 ? -1 : _routeTrails.Max(t => TouchdownOn(t.Target).At.DistanceTo(t.End));
 }

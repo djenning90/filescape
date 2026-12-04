@@ -7,7 +7,7 @@ namespace FileScape.App;
 
 /// <summary>
 /// The overview's part of <c>planets-celestial</c> (CMOT-2..4, CMOT-6, CMOT-8..10, CMOT-15): what the rings do with the view
-/// at rest (stills at 0, 2, 5 and 10 minutes from one camera), that everything drawn agrees with the worlds and the worlds
+/// at rest (stills at 0, 2, 5, 10 and 40 minutes from one camera), that everything drawn agrees with the worlds and the worlds
 /// with the model, that a selection, a pan and the setting move nothing by a jump, and that a long stay ends where you
 /// stood. Minutes pass by <c>AdvanceCelestial</c> ([direct]); what happens between two frames is checked at real speed. Each
 /// part starts and ends on the Starter Sky's surface.
@@ -32,7 +32,7 @@ public partial class PlanetsProbe
         await Until(() => P.UniverseOpen, 4);
         await OverviewGrown();
         await OverviewStills(home);
-        await OverviewAgreement("after 10 min");
+        await OverviewAgreement("after 40 min");
         await OverviewSpeeds();
         await OverviewNames();
         await OverviewPick();
@@ -72,7 +72,7 @@ public partial class PlanetsProbe
         Log(F($"  the overview: {P.UniverseBodyCount} worlds, {P.UniverseOnScreen().Count} drawn in view, {P.UniverseExtentMetres:0} m from its root at most"));
     }
 
-    /// <summary>CMOT-2, 4, 6: 0, 2, 5 and 10 minutes from one camera, without a touch.</summary>
+    /// <summary>CMOT-2, 4, 6: 0, 2, 5, 10 and 40 minutes from one camera, without a touch (40: most of a turn, to see whether the rings stay orderly).</summary>
     private async Task OverviewStills(int home)
     {
         await Until(() => MathF.Abs(P.UniverseZoom.Now - P.UniverseZoom.Target) < 1e-3f, 10); // the pull-back eases to its end without ever quite reaching it
@@ -83,7 +83,7 @@ public partial class PlanetsProbe
         var anchor = P.UniverseScreen(P.UniverseAnchor) ?? default;
         Check(P.UniverseAnchor == home, "the overview opens riding on the world you stand on");
         var minutes = 0;
-        foreach (var at in new[] { 0, 2, 5, 10 })
+        foreach (var at in new[] { 0, 2, 5, 10, 40 })
         {
             P.AdvanceCelestial(TimeSpan.FromMinutes(at - minutes)); // [direct]
             minutes = at;

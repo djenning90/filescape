@@ -1256,7 +1256,8 @@ public partial class PlanetWorld
     private bool OverHud(Vector2 p) => _s.Hud.BlockingRects.Any(r => r.HasPoint(p)) || OverOverlay(p);
 
     // Distant worlds: the folders around the neighbourhood (siblings of the parent's folders, children of the worlds in
-    // the sky) drawn far off and small, so the space beyond reads as more of the same tree; never labelled.
+    // the sky) drawn far off and small, so the space beyond reads as more of the same tree; never labelled. They stand still
+    // while the worlds you can fly to move (AD-106): their places are scattered, not a layout's, so there is no orbit to show.
     private Node3D? _distantWorlds;
 
     private void BuildDistantWorlds(FsTree tree, int parentId)

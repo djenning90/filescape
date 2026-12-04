@@ -17,6 +17,8 @@ namespace FileScape.App;
 /// draws itself (canvas cull mask 0) and not the frame with the interface; the cull mask at acquisition was 0; the
 /// feedback was hidden while the capture was frozen and outstanding, then says saved and copied; the recorded clipboard
 /// holds the same size and PNG hash as the file. Then the camera button.</item>
+/// <item>The moving worlds (CMOT-17): with a remembered route in the sky, the celestial time, a world, its route's end and its
+/// place in the overview are bit-equal at the request and at the read, on the surface and in the overview.</item>
 /// <item>Walking with W held: the feet, camera heading and camera position at the clean frame equal those at the request
 /// (the freeze), the held W walks on after it, music keeps rendering (the synth's frame counter advances) with no new
 /// skips and the same piece.</item>
@@ -87,14 +89,20 @@ public partial class PlanetsProbe
     private Action? _shotDuringFreeze;
 
     /// <summary>The world at one of a capture's two moments (Main.ScreenshotProbePhase); Buffered: input held for the replay then.</summary>
-    private sealed record ShotPhase(long Seq, bool Acquired, NVector3 Feet, float Heading, Vector3 Camera, long AudioFrames, bool FeedbackVisible, uint CullMask, ulong Frame, int Buffered);
+    private sealed record ShotPhase(long Seq, bool Acquired, NVector3 Feet, float Heading, Vector3 Camera, long AudioFrames, bool FeedbackVisible, uint CullMask, ulong Frame, int Buffered, ShotSky? Sky);
+
+    /// <summary>The moving worlds at that moment (CMOT-17): celestial time, the followed world's place in the surface's sky, a route's last bead, and that world's place in the overview; null where there is none.</summary>
+    private sealed record ShotSky(double Seconds, Transform3D? World, Transform3D? Bead, Vector3? InOverview);
+
+    /// <summary>The folder whose world <see cref="ShotSky"/> follows; −1: none is followed.</summary>
+    private int _shotWorld = -1;
 
     private void OnShotPhase(long seq, bool acquired)
     {
         var planets = App.Experience == Experience.Planets;
         _shotPhases.Add(new ShotPhase(seq, acquired,
             planets ? P.Walker.Feet : default, planets ? P.CameraHeadingDegrees() : 0, planets ? P.Camera.GlobalPosition : default,
-            P.Audio.Synth.FramesRendered, App.ScreenshotFeedbackVisible, App.GetViewport().CanvasCullMask, Engine.GetProcessFrames(), App.ScreenshotBufferedInputs));
+            P.Audio.Synth.FramesRendered, App.ScreenshotFeedbackVisible, App.GetViewport().CanvasCullMask, Engine.GetProcessFrames(), App.ScreenshotBufferedInputs, planets && _shotWorld >= 0 ? ShotSkyNow() : null));
         // The freeze began (this may be inside the engine's own input dispatch): the probe's input goes in after it, still in
         // this frame (a deferred call runs in this frame's process step, before the draw that ends the freeze).
         if (!acquired && _shotDuringFreeze is { } act)
@@ -102,6 +110,48 @@ public partial class PlanetsProbe
             _shotDuringFreeze = null;
             Callable.From(act).CallDeferred();
         }
+    }
+
+    private ShotSky ShotSkyNow() => new(P.CelestialNow, P.SkyTransform(_shotWorld), P.LastBeadDrawn, P.UniverseOpen ? P.UniverseLocal(_shotWorld) : null);
+
+    /// <summary>
+    /// CMOT-17: a picture of the moving worlds is one instant. With a remembered route in the sky, on the surface and then in
+    /// the overview: the time, the world, its route's last bead and its place in the overview are the same bits at the request
+    /// and at the read, and have moved on soon after (so the equality says something). Ends where it began.
+    /// </summary>
+    private async Task CaptureMovingWorlds()
+    {
+        var root = App.Navigator.Current;
+        var target = Child(root, "Garden Photos");
+        if (!Check(target >= 0 && P.CelestialTime.Rate >= 1, F($"the worlds move (rate {P.CelestialTime.Rate:0.00}) and the sample has Garden Photos"))) return;
+        App.Selection.Select(target); // [direct] the selection a click makes
+        await Frames(2);
+        await Fly(Godot.Key.G, target, "Garden Photos");
+        await Seconds(1);
+        await Fly(Godot.Key.Backspace, root, "the Starter Sky");
+        await CelestialStand(); // PlanetsProbe.CelestialSurface.cs: the meadow again, for the checks after this one
+        _shotWorld = target;
+        await MovingWorldsPicture("on the surface", s => s is { World: not null, Bead: not null }, "the world's place and its route's last bead");
+        await Key(Godot.Key.T);
+        await Until(() => P.UniverseOpen && !P.Busy, 10);
+        await Seconds(2);
+        await MovingWorldsPicture("in the overview", s => s is { World: not null, InOverview: not null }, "the world's places in the sky and in the overview");
+        _shotWorld = -1;
+        await Key(Godot.Key.Escape);
+        await Until(() => !P.UniverseOpen && !P.Busy, 10);
+        await Until(() => P.CameraSettled, 8);
+    }
+
+    private async Task MovingWorldsPicture(string where, Func<ShotSky, bool> complete, string what)
+    {
+        var files = await CaptureByKey(_shotFolder);
+        var seq = App.ScreenshotLedger.LatestAccepted;
+        var (begin, read) = (PhaseOf(seq, false)?.Sky, PhaseOf(seq, true)?.Sky);
+        await Seconds(1);
+        var later = ShotSkyNow();
+        // Records compare their members for equality, and those compare every component exactly.
+        Check(files.Count == 1 && begin != null && complete(begin) && begin == read, F($"F12 {where} while the worlds move: celestial time {begin?.Seconds:0.000000} s at the request and {read?.Seconds:0.000000} s at the read; {what} are the same bits"));
+        Check(begin != null && later.Seconds > begin.Seconds && later.World != begin.World && (begin.InOverview == null || later.InOverview != begin.InOverview), F($"…and {later.Seconds - begin?.Seconds:0.00} s later they have moved on"));
     }
 
     private ShotPhase? PhaseOf(long seq, bool acquired) => _shotPhases.LastOrDefault(p => p.Seq == seq && p.Acquired == acquired);
@@ -267,6 +317,7 @@ public partial class PlanetsProbe
         Check(!System.IO.Directory.Exists(_shotFolder), "the folder does not exist before the first capture (created then)");
 
         await SingleCapture();
+        await CaptureMovingWorlds();
         await FrozenWhileWalking();
         await InputReplay();
         await BurstCapture();

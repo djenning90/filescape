@@ -281,7 +281,7 @@ public partial class PlanetsProbe
         await Frames(2);
         var now = P.SkyTransform(parent)!.Value;
         var rates = spots.Select(q => P.Camera.UnprojectPosition(now * q.Local).DistanceTo(q.From) / 10 * 900 / view.Y).Order().ToList();
-        if (rates.Count > 0) Log(F($"{path}: the world above covers {spots.Count} of 120 spots of the view; its ground moves {rates[0]:0.00}–{rates[^1]:0.00} px/s (median {rates[rates.Count / 2]:0.00}) at its fastest; its ring turns in {P.Celestial.OrbitPeriod(parent).TotalMinutes:0} min; view {P.ViewPitchDegrees:+0;-0}°"));
+        if (rates.Count > 0) Check(rates[^1] <= CelestialSurfaceLimitPxPerSecond, F($"{path}: the world above covers {spots.Count} of 120 spots of the view; its ground moves {rates[0]:0.00}–{rates[^1]:0.00} px/s (median {rates[rates.Count / 2]:0.00}) at its fastest; its ring turns in {P.Celestial.OrbitPeriod(parent).TotalMinutes:0} min; view {P.ViewPitchDegrees:+0;-0}°"));
         else Log(F($"{path}: the world above is not in this view ({P.ViewPitchDegrees:+0;-0}°)"));
         foreach (var minutes in new[] { 0, 5 })
         {

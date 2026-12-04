@@ -36,10 +36,12 @@ public sealed record CelestialTuning
 
     /// <summary>
     /// How far the worlds in a surface's sky swing to each side of their usual place. With <see cref="SkySwingsPerOrbit"/>
-    /// its fastest is 1.1 to 1.7° a minute, about the stars' own 1° (PlanetWorld.Sky). It is bounded because a world has
-    /// to stay near the bearing of the pad that launches to it; larger swings carry it over a neighbour's pad.
+    /// its fastest is 0.7 to 1.05° a minute, about the stars' own 1° (PlanetWorld.Sky), which keeps the worlds in view under
+    /// 0.45 px/s in a 900 px tall window (CMOT-4). 8° was tried first (2026-12-03): 0.53 px/s near the view's edges, 0.64 for
+    /// the ground of the world above, and after ten minutes a world could hang over its neighbour's pad. It is bounded because
+    /// a world has to stay near the bearing of the pad that launches to it.
     /// </summary>
-    public Degrees SkySwing { get; init; } = Degrees.Of(8);
+    public Degrees SkySwing { get; init; } = Degrees.Of(5);
 
     /// <summary>A world with more child pads than this is crowded: its pads stand close together, so it uses <see cref="CrowdedSkySwing"/>.</summary>
     public int CrowdedPads { get; init; } = 13;
