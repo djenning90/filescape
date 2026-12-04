@@ -1,4 +1,6 @@
+using FileScape.Core.Model;
 using FileScape.Core.Planets;
+using FileScape.Core.Scanning;
 using Godot;
 using NVector3 = System.Numerics.Vector3;
 
@@ -83,7 +85,7 @@ public partial class PlanetsProbe
     }
 
     /// <summary>The names over worlds stand on them, and a click at each world's centre would pick that world.</summary>
-    private void CelestialNamesAndPicks(string when)
+    private void CelestialNamesAndPicks(string when, bool namesExpected = false)
     {
         var (names, offName, picks, missed) = (0, 0f, 0, new List<string>());
         var view = App.GetViewport().GetVisibleRect();
@@ -105,7 +107,7 @@ public partial class PlanetsProbe
             if (hit.Id != id && (hit.Id < 0 || hit.Sky)) missed.Add($"{Tree.DisplayName(id)} → {(hit.Id < 0 ? "nothing" : Tree.DisplayName(hit.Id))}");
         }
 
-        Check(offName <= CelestialNamePixels, F($"{when}: {names} worlds are named, the names within {offName:0.00} px of their worlds"));
+        if (names > 0 || namesExpected) Check(names > 0 && offName <= CelestialNamePixels, F($"{when}: {names} worlds are named, the names within {offName:0.00} px of their worlds"));
         Check(missed.Count == 0, $"{when}: a click at the centre of each of {picks} worlds in view picks it{(missed.Count > 0 ? " — not: " + string.Join(", ", missed) : "")}");
     }
 
@@ -117,12 +119,13 @@ public partial class PlanetsProbe
         var target = Child(root, "Garden Photos");
         if (!Check(target >= 0, "the Starter Sky has Garden Photos")) return;
         await CelestialTo(7);
-        var resettles = P.SkyResettles;
         foreach (var (key, to, name) in new[] { (Godot.Key.G, target, "Garden Photos"), (Godot.Key.Backspace, root, "the Starter Sky") })
         {
             if (key == Godot.Key.G) App.Selection.Select(target); // [direct] the selection a click makes
             await Frames(2);
+            var resettles = P.SkyResettles;
             await Fly(key, to, name);
+            Check(P.SkyResettles == resettles, $"  no world is drawn anywhere else after the landing ({P.SkyResettles - resettles} went to another place)");
             Check(P.LastLandingUpError < 2f, F($"  feet first: the flight's up is {P.LastLandingUpError:0.00}° from the ground's at touchdown"));
             await Seconds(1.5);
             CelestialCrownCheck($"after landing on {name}");
@@ -132,8 +135,6 @@ public partial class PlanetsProbe
             await Frames(2);
             Check(P.LargestRouteEndGapMetres < CelestialRouteEndMetres && before >= 0, F($"  and {P.LargestRouteEndGapMetres * 100:0.0} cm from it seven minutes on, with the same {P.RouteBeadCount} beads"));
         }
-
-        Log(F($"worlds eased to another place during the flights: {P.SkyResettles - resettles} (a listing may ask for one; a landing must not)"));
     }
 
     // ------------------------------------------------------------------ the stills
@@ -151,7 +152,9 @@ public partial class PlanetsProbe
         var at0 = P.WorldsInView().ToDictionary(id => id, id => P.WorldOnScreen(id).Centre);
         P.AdvanceCelestial(TimeSpan.FromSeconds(10));
         await Frames(2);
-        var fastest = at0.Max(w => P.WorldOnScreen(w.Key).Centre.DistanceTo(w.Value)) / 10 * scale;
+        var rates = at0.Select(w => (World: w.Key, At: w.Value, Rate: P.WorldOnScreen(w.Key).Centre.DistanceTo(w.Value) / 10 * scale)).OrderByDescending(w => w.Rate).ToList();
+        var fastest = rates[0].Rate;
+        Log(F($"the Starter Sky's ring turns once in {P.Celestial.OrbitPeriod(App.Navigator.Current).TotalMinutes:0.0} min (60 is the fastest any ring may): {string.Join(", ", rates.Select(w => F($"{Tree.DisplayName(w.World)} at ({w.At.X:0},{w.At.Y:0}) {w.Rate:0.00} px/s")))}"));
         Check(fastest <= CelestialSurfaceLimitPxPerSecond, F($"standing on the Starter Sky the fastest of {at0.Count} worlds in view moves {fastest:0.00} px/s at its swing's fastest (a star: 0.24 px/s)"));
         await CelestialTo(3);
         var shift = at0.Select(w => P.WorldOnScreen(w.Key).Centre.DistanceTo(w.Value) * scale).Order().ToList();
@@ -179,6 +182,11 @@ public partial class PlanetsProbe
     private async Task CelestialTelescope()
     {
         if (!await ClimbToTelescope()) return;
+        await CelestialTo(7);
+        await Until(() => P.CameraSettled, 4);
+        await Seconds(1.5); // the overlook's view rises
+        CelestialNamesAndPicks("from the overlook, 7 min", namesExpected: true);
+        await Shot("celestial-overlook-07min");
         App.Selection.Select(-1, recordHistory: false); // [direct]
         await Key(Godot.Key.E);
         await Until(() => P.TelescopeViewOpen, 2);
@@ -242,9 +250,10 @@ public partial class PlanetsProbe
     {
         var parent = Tree[App.Navigator.Current].ParentId;
         if (P.SkyTransform(parent) is not { } rest) return;
-        P.FaceCameraAlong(FlatTowards(rest.Origin));
-        await Seconds(0.5);
         await CelestialTo(0);
+        P.AimCameraAlong(FlatTowards(rest.Origin));
+        await Until(() => P.CameraSettled, 4);
+        await Seconds(0.5);
         var (from, radius) = P.WorldOnScreen(parent);
         P.AdvanceCelestial(TimeSpan.FromSeconds(10));
         await Frames(2);
@@ -274,7 +283,8 @@ public partial class PlanetsProbe
         await CelestialTo(100); // a turn takes 3 to 4.5 hours
         // Look at the moon that stands highest, where the planet and the pads are out of the way.
         var high = moons.MaxBy(m => P.SkyPlaces(m.TargetId)!.Value.Now.Y)!;
-        P.FaceCameraAlong(FlatTowards(P.SkyPlaces(high.TargetId)!.Value.Now));
+        P.AimCameraAlong(FlatTowards(P.SkyPlaces(high.TargetId)!.Value.Now));
+        await Until(() => P.CameraSettled, 4);
         await Seconds(1.0);
         var view = App.GetViewport().GetVisibleRect().Grow(-60);
         var (seen, missed, clicked) = (0, 0, -1);
@@ -307,30 +317,46 @@ public partial class PlanetsProbe
         App.Selection.Select(-1, recordHistory: false); // [direct]
     }
 
-    /// <summary>CMOT-13: hidden entries shown add a world to Lantern Workshop's sky, so the others get other places: they go there without a step, and back.</summary>
+    /// <summary>
+    /// CMOT-13: a listing that takes a world out of Lantern Workshop's sky and then brings it back gives the others other
+    /// places: they go there without a step, in step with the swing. [direct] The listing marks src as hidden, in memory only.
+    /// </summary>
     private async Task CelestialRearranged()
     {
-        foreach (var show in new[] { true, false })
+        var src = Child(App.Navigator.Current, "src");
+        if (!Check(src >= 0, "Lantern Workshop has src")) return;
+        await CelestialStand();
+        foreach (var hide in new[] { true, false })
         {
             var (before, folders) = (P.SkyResettles, P.ChildWorldIds.Count());
             var last = P.ChildWorldIds.ToDictionary(id => id, id => P.SkyTransform(id)!.Value.Origin);
-            var (largest, rebuilt, from) = (0f, false, ClockSeconds);
-            await Key(Godot.Key.H);
+            var start = new Dictionary<int, Vector3>(last);
+            await Until(() => Tree.BackgroundReaders == 0, 5);
+            var batch = new ScanBatch();
+            batch.DirectoryUpdates.Add(new DirectoryUpdate(src, Tree[src].ScanState, hide ? NodeFlags.Hidden : NodeFlags.None, null, hide ? NodeFlags.None : NodeFlags.Hidden));
+            Tree.Apply(batch);
+            var (largest, shot, from) = (0f, false, ClockSeconds);
             while (ClockSeconds - from < 4)
             {
                 await Frames(1);
-                rebuilt |= P.ChildWorldIds.Count() != folders;
                 foreach (var id in P.ChildWorldIds.ToList())
                 {
                     var at = P.SkyTransform(id)!.Value.Origin;
                     if (last.TryGetValue(id, out var was)) largest = Mathf.Max(largest, at.DistanceTo(was));
                     last[id] = at;
                 }
+
+                if (!shot && hide && largest > 0.3f)
+                {
+                    shot = true;
+                    await Shot("celestial-rearranging"); // on the way
+                }
             }
 
-            // The fastest a smoothstep of 1.2 s can be at 60 frames a second is 1/48 of the way a frame: 120° round at 60 m is 2.6 m.
-            Check(App.ShowHidden == show && rebuilt && P.SkyResettles > before && largest < 3f,
-                F($"H {(show ? "shows" : "hides")} .git's world ({folders} → {P.ChildWorldIds.Count()} worlds): {P.SkyResettles - before} went to other places, the largest step in a frame {largest:0.00} m"));
+            var farthest = start.Where(w => P.SkyTransform(w.Key) != null).Max(w => w.Value.DistanceTo(last[w.Key]));
+            // A smoothstep of 1.2 s covers at most 1/48 of the way in a frame at 60 a second; the way round is at most π/2 times the straight one here.
+            Check(P.ChildWorldIds.Count() == folders + (hide ? -1 : 1) && P.SkyResettles > before && largest < farthest * 1.6f / 48 + 0.02f && farthest > 1,
+                F($"src {(hide ? "leaves" : "comes back to")} the sky ({folders} → {P.ChildWorldIds.Count()} worlds): {P.SkyResettles - before} went to other places, up to {farthest:0.0} m away, the largest step in a frame {largest:0.00} m"));
             CelestialCrownCheck("after the rearrangement");
         }
     }
@@ -340,22 +366,28 @@ public partial class PlanetsProbe
     /// <summary>A clip of the Starter Sky's surface, standing still: nothing should read as the camera drifting.</summary>
     private async Task CelestialSurfaceClip() => await Seconds(CelestialClipSeconds);
 
-    /// <summary>A clip of a flight to Garden Photos and back, with a moment on the ground before, between and after.</summary>
+    /// <summary>
+    /// A clip of a flight to Garden Photos and back, with a moment on the ground before, between and after. Each landing is
+    /// checked as in the surface part; with <c>--test-celestial-rate=60</c> the destinations move sixty times as fast (CMOT-11).
+    /// </summary>
     private async Task CelestialFlightClip()
     {
         var root = App.Navigator.Current;
         var target = Child(root, "Garden Photos");
         if (!Check(target >= 0, "the Starter Sky has Garden Photos")) return;
+        _recording = true; // the landing's step on screen (PlanetsProbe.cs)
         await Seconds(2);
         App.Selection.Select(target); // [direct] the selection a click makes
         await Frames(2);
-        await Key(Godot.Key.G);
-        await Until(() => App.Navigator.Current == target && !P.Busy, 15);
-        Check(App.Navigator.Current == target, "landed on Garden Photos");
-        await Seconds(4);
-        await Key(Godot.Key.Backspace);
-        await Until(() => App.Navigator.Current == root && !P.Busy, 15);
-        Check(App.Navigator.Current == root, "back on the Starter Sky");
-        await Seconds(4);
+        foreach (var (key, to, name) in new[] { (Godot.Key.G, target, "Garden Photos"), (Godot.Key.Backspace, root, "the Starter Sky") })
+        {
+            var from = P.CelestialNow;
+            await Fly(key, to, name);
+            Check(P.LastLandingUpError < 2f && P.LargestRouteEndGapMetres < CelestialRouteEndMetres,
+                F($"  over {P.CelestialNow - from:0} s of celestial time: feet first ({P.LastLandingUpError:0.00}°), the route's end {P.LargestRouteEndGapMetres * 100:0.0} cm from the touchdown point"));
+            await Seconds(4);
+        }
+
+        _recording = false;
     }
 }
