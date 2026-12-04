@@ -54,8 +54,8 @@ public partial class PlanetWorld
     /// overview never change the lens (a separate choice: the two need not stay equal).</summary>
     private const float OverviewFovDegrees = 62f;
 
-    // Far clip in the overview: OverviewFraming.FarClip (PLANET-192), at least 30 km and always the whole universe from where
-    // the camera is (the surface camera uses SurfaceFarMetres).
+    // Clips in the overview: OverviewFraming.Clips (PLANET-192), the far one at least 30 km and the whole universe from where the
+    // camera is, the near one raised when the universe is vast (the surface camera uses SurfaceNearMetres and SurfaceFarMetres).
 
     /// <summary>Far clip back on a planet, metres (restored when the overview closes).</summary>
     private const float SurfaceFarMetres = 4000f;
@@ -285,7 +285,6 @@ public partial class PlanetWorld
         _uniDistance = here.Body.Radius * OpenStartRadii;
         _uniDistanceTarget = Mathf.Clamp(SystemSize(here.Body) * OpenFrameSystems, OpenMinMetres, OpenMaxMetres);
         _uniFrame = (here.Body.NodeId, OpenFrameSystems, OpenMinMetres, OpenMaxMetres);
-        _camera.Far = OverviewFraming.FarClip(_uniDistanceTarget, _uniExtent); // and every frame after (PlaceUniverseCamera)
         _warpFlash = OpenFlashLevel; // a soft flash, fading as you pull back from your world
         _s.Hud.SetPlanetsOverview(open: true);
         _titleTime = MathF.Min(_titleTime, 0.3f); // the arrival title fades out of the way (it lingered over the map)
@@ -693,6 +692,7 @@ public partial class PlanetWorld
         _uniFrame = null;
         CloseDiscovery(); // PlanetWorld.Discovery.cs
         HideUniverseHint(); // PlanetWorld.UniverseNav.cs
+        _camera.Near = SurfaceNearMetres;
         _camera.Far = SurfaceFarMetres;
         _s.Signs.Clear();
         _s.Hud.SetPlanetsOverview(open: false);
@@ -891,7 +891,7 @@ public partial class PlanetWorld
         // Godot's LookAt judges a few metres "the same position" (relative tolerance) and fails (AD-81, the vast fixture).
         _camera.GlobalTransform = new Transform3D(Basis.LookingAt(-offset, Vector3.Up), _uniFocus + offset * _uniDistance);
         _camera.Fov = OverviewFovDegrees;
-        _camera.Far = OverviewFraming.FarClip(_uniDistance, _uniExtent); // PLANET-192: the whole universe from the farthest zoom
+        (_camera.Near, _camera.Far) = OverviewFraming.Clips(_uniDistance, _uniExtent, SurfaceNearMetres); // PLANET-192: the whole universe from the farthest zoom
     }
 
     /// <summary>

@@ -89,6 +89,29 @@ public sealed class OverviewFramingTests
     }
 
     [Fact]
+    public void The_clips_stay_where_the_engine_can_tell_the_far_plane_and_never_cut_into_the_focus()
+    {
+        const float Usual = 0.08f; // the walking camera's
+        OverviewFraming.Clips(100f, 400f, Usual).Should().Be((Usual, OverviewFraming.FarFloorMetres), "a small universe is as before");
+        for (var extent = 1e3f; extent < 1e12f; extent *= 1.37f)
+        {
+            foreach (var distance in new[] { 1.9f, 4f, 12f, 170f, 3000f, 2e6f })
+            {
+                var (near, far) = OverviewFraming.Clips(distance, extent, Usual);
+                // As the engine has it: single precision, and the far plane's share must survive being added to 1.
+                var plane = (far + near) / (far - near) - 1f;
+                plane.Should().BeGreaterThan(0, $"at {distance} m in a universe of {extent} m there is a far plane");
+                (2 * near / plane).Should().BeInRange(far * 0.85f, far * 1.25f);
+                near.Should().BeLessThanOrEqualTo(MathF.Max(Usual, distance * 0.1001f));
+                far.Should().BeGreaterThanOrEqualTo(MathF.Min(OverviewFraming.FarClip(distance, extent), distance * 1000) * 0.999f, "the focus and its surroundings are always drawn");
+            }
+        }
+
+        // The Starter Sky below a user's folders is 755 km at most: all of it at its usual distances.
+        OverviewFraming.Clips(170f, 755_000f, Usual).Far.Should().Be(OverviewFraming.FarClip(170f, 755_000f));
+    }
+
+    [Fact]
     public void A_selected_world_can_always_be_seen_among_its_neighbours()
     {
         var tree = Broad(22, 14);

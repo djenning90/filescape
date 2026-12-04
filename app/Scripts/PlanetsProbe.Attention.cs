@@ -183,6 +183,10 @@ public partial class PlanetsProbe
         }
 
         await Shot("attention-4-passage-14");
+        // The engine draws the worlds, not only the names (which the app places itself): 16 levels down the universe is so large
+        // that the view's far plane was lost and nothing passed the culling (OverviewFraming.MaxFarToNear).
+        var rendered = RenderingServer.ViewportGetRenderInfo(App.GetViewport().GetViewportRid(), RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.ObjectsInFrame);
+        Check(rendered >= 3, F($"the worlds and their rings are rendered 16 levels down: {rendered} objects in the 3D view, clips {P.Camera.Near:0.00}..{P.Camera.Far:0} m, the universe {P.UniverseExtentMetres:0} m"));
 
         // ---- return: Backspace to the arrival, then the first branch again
         await Key(Godot.Key.Escape);
