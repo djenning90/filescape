@@ -712,11 +712,14 @@ public partial class SynthEngine
                     var depth = fmIndex * (1f / (2f * MathF.PI));
                     var dDepth = (fmEnd - fmIndex) * (1f / (2f * MathF.PI)) / m;
                     var modInc = inc * fmRatio;
+                    // Whole cycles added so the modulated phase never goes below 0 (it indexes the table). 1 for a depth under one
+                    // cycle (an index under 2π: every instrument as voiced); a brightness of 4 takes the glass's past it.
+                    var lift = 1f + (int)depth;
                     for (; i < end; i++)
                     {
                         var t = modPhase * TableSize;
                         var j = (int)t;
-                        var f = phase + 1f + (table[j] + (table[j + 1] - table[j]) * (t - j)) * depth; // depth < 1, so f > 0
+                        var f = phase + lift + (table[j] + (table[j + 1] - table[j]) * (t - j)) * depth; // depth only falls, so f ≥ 0
                         t = (f - (int)f) * TableSize;
                         j = (int)t;
                         var x = table[j] + (table[j + 1] - table[j]) * (t - j);

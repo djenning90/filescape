@@ -9,8 +9,8 @@ no credentials, no sibling checkout and no prebuilt binaries. **Do not edit thes
 | | |
 |---|---|
 | Upstream | https://github.com/djenning90/filescape-synth |
-| Commit | `757f53c059cd5bdcc49b779f17be0959082299c6` |
-| Commit date | 2026-12-01T12:58:41-08:00 |
+| Commit | `416c67929788e92f9865ddf6206cfbaddc88dc80` |
+| Commit date | 2026-12-03T23:01:35-08:00 |
 | Version | 0.6.0 |
 | Paths | `LICENSE` `CREDITS.md` `Directory.Build.props` `src/FileScape.Synth` `banks/FileScapeMusic/src` `banks/FileScapeMusic/README.md` `godot/SynthPlayer.cs` |
 | Licence | MIT (`LICENSE`), Copyright (c) 2026 David Jennings |

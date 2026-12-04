@@ -216,11 +216,13 @@ public readonly record struct SketchNote(TimeSpan Start, TimeSpan Length, Sketch
 /// replaces (or scales) the instrument's own; each left null keeps it. A long <see cref="Attack"/> on held string chords is a
 /// swell (the crescendo of an adagio's build); a long <see cref="Release"/> lets a note ring on; <see cref="Decay"/> and
 /// <see cref="Sustain"/> make a note fall to a lower held level or stay at its peak; <see cref="Brightness"/> darkens or
-/// opens its filters and FM; <see cref="ReverbSend"/> moves it nearer or further away. docs/envelopes.md has the curves,
+/// opens its filters and FM; <see cref="BrightnessScale"/> does so on top of whatever brightness is set; <see cref="ReverbSend"/> moves it nearer or further away. docs/envelopes.md has the curves,
 /// the units and the precedence of the overrides.
 /// <para>Why it exists: velocity and pan were the only expression a host could give a note (review SA-3), and the
 /// instruments' envelopes are fixed (the string pad's attack is 0.35 s). Synth 0.6 (ART) adds decay and sustain so a host
-/// or a listener can shape the whole envelope.</para>
+/// or a listener can shape the whole envelope. <see cref="BrightnessScale"/> exists because music that adjusts its own
+/// notes (the MIDI importer's mapping and velocity correction) did it with <see cref="Brightness"/>, which hid an
+/// instrument-wide brightness and was itself lost under a track's; a scale combines with both.</para>
 /// <para>What a change must preserve: a null shape, or one with every value null, leaves every sample as it was (the
 /// golden baseline has no shapes); a shape with only the 0.5 values (attack, release, brightness, send) plays exactly as
 /// in 0.5 (decay and sustain left null change nothing); the ranges below are what <see cref="SketchScore"/>,
@@ -271,18 +273,31 @@ public sealed record NoteShape
     /// </summary>
     public TimeSpan? Release { get; init; }
 
-    /// <summary>A factor on the voices' filter cutoffs and FM depth, <see cref="MinBrightness"/>…<see cref="MaxBrightness"/> (1 or null: as voiced).</summary>
+    /// <summary>
+    /// A factor on the voices' filter cutoffs and FM depth, <see cref="MinBrightness"/>…<see cref="MaxBrightness"/> (1 or
+    /// null: as voiced). One shape's value is used, the highest in the precedence that sets it; see
+    /// <see cref="BrightnessScale"/> for a factor that combines.
+    /// </summary>
     public float? Brightness { get; init; }
+
+    /// <summary>
+    /// A second factor on the same filter cutoffs and FM depth, multiplied with the <see cref="Brightness"/> in force
+    /// instead of taking its place (1 or null: none), <see cref="MinBrightness"/>…<see cref="MaxBrightness"/>. Unlike every
+    /// other value it does not compete: the note's, the lane's and the instrument's scales all multiply, and the product
+    /// with the brightness is held to the same range (<see cref="EffectiveBrightness"/>). For a correction that belongs to
+    /// the music, so that the listener's instrument or track brightness still works on top of it: the MIDI importer's.
+    /// </summary>
+    public float? BrightnessScale { get; init; }
 
     /// <summary>The share of each voice sent into the reverb, 0 (dry) … 1 (null: the instrument's own send).</summary>
     public float? ReverbSend { get; init; }
 
     /// <summary>True when every value is null: the shape changes nothing.</summary>
-    public bool IsEmpty => Attack is null && Decay is null && Sustain is null && Release is null && Brightness is null && ReverbSend is null;
+    public bool IsEmpty => Attack is null && Decay is null && Sustain is null && Release is null && Brightness is null && BrightnessScale is null && ReverbSend is null;
 
     /// <summary>
     /// This shape over <paramref name="lower"/>, value by value: each value this shape sets wins, each it leaves null is
-    /// <paramref name="lower"/>'s (null: this shape). The engine resolves its overrides this way (docs/envelopes.md): the
+    /// <paramref name="lower"/>'s (null: this shape); the two <see cref="BrightnessScale"/>s multiply (held to their range). The engine resolves its overrides this way (docs/envelopes.md): the
     /// instrument's override under the note's own shape under the lane's override.
     /// </summary>
     public NoteShape Over(NoteShape? lower) => lower is null ? this : new NoteShape
@@ -292,8 +307,22 @@ public sealed record NoteShape
         Sustain = Sustain ?? lower.Sustain,
         Release = Release ?? lower.Release,
         Brightness = Brightness ?? lower.Brightness,
+        BrightnessScale = BrightnessScale is { } scale && lower.BrightnessScale is { } under ? Math.Clamp(scale * under, MinBrightness, MaxBrightness) : BrightnessScale ?? lower.BrightnessScale,
         ReverbSend = ReverbSend ?? lower.ReverbSend,
     };
+
+    /// <summary>
+    /// The factor the engine applies to a note's filter cutoffs and FM depth: the first brightness set of
+    /// <paramref name="lane"/>, <paramref name="note"/>, <paramref name="instrument"/> (else 1) × each one's
+    /// <see cref="BrightnessScale"/>, held to <see cref="MinBrightness"/>…<see cref="MaxBrightness"/>. Allocates nothing
+    /// (it runs on the audio thread); with no scale set it is exactly the brightness.
+    /// </summary>
+    internal static float EffectiveBrightness(NoteShape? lane, NoteShape? note, NoteShape? instrument)
+    {
+        var brightness = lane?.Brightness ?? note?.Brightness ?? instrument?.Brightness ?? 1f;
+        var scale = (lane?.BrightnessScale ?? 1f) * (note?.BrightnessScale ?? 1f) * (instrument?.BrightnessScale ?? 1f);
+        return Math.Clamp(brightness * scale, MinBrightness, MaxBrightness);
+    }
 
     /// <summary>
     /// The envelope <paramref name="preset"/> (an instrument's, from <see cref="InstrumentCatalog"/>) with this shape's
@@ -309,7 +338,7 @@ public sealed record NoteShape
 
     /// <summary>
     /// Why this shape cannot be played, or null when it can: a time outside 0 … <see cref="LongestEnvelopeSeconds"/>, a
-    /// sustain outside 0 … 1, a brightness outside its range, a send outside 0 … 1 (NaN is outside every range).
+    /// sustain outside 0 … 1, a brightness or brightness scale outside its range, a send outside 0 … 1 (NaN is outside every range).
     /// <see cref="SketchScore"/> and <see cref="Sequence"/> refuse notes with a problem; the engine's override setters
     /// refuse such shapes.
     /// </summary>
@@ -319,6 +348,7 @@ public sealed record NoteShape
         : Sustain is { } s && !(s is >= 0f and <= 1f) ? $"has a sustain of {s} (0–1)"
         : Release is { } r && !InRange(r) ? $"has a release of {r} (0…{LongestEnvelopeSeconds} s)"
         : Brightness is { } b && !(b is >= MinBrightness and <= MaxBrightness) ? $"has brightness {b} ({MinBrightness}–{MaxBrightness})"
+        : BrightnessScale is { } scale && !(scale is >= MinBrightness and <= MaxBrightness) ? $"has brightness scale {scale} ({MinBrightness}–{MaxBrightness})"
         : ReverbSend is { } send && !(send is >= 0f and <= 1f) ? $"has a reverb send of {send} (0–1)"
         : null;
 

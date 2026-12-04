@@ -196,6 +196,9 @@ public enum MusicIdentity
 /// What a change must preserve: the bus numbering (<see cref="GroupCount"/>: the engine sums buses in index order), the
 /// order of work in the hooks, the shared generator's call order (<see cref="SynthEngine.Rand01"/> in <see cref="Step"/>;
 /// one draw per started voice), and the static tables' initialisation order (scales before styles before key profiles).
+/// Constant tables written inline in the render path are <c>ReadOnlySpan&lt;sbyte&gt;</c>, not <c>int</c>: an inline span of
+/// a wider type goes through RuntimeHelpers.CreateSpan, which allocates a field handle (72 bytes) at every use wherever
+/// the JIT does not optimise (a Debug build), and Render allocates nothing in any build.
 /// </para>
 /// Time is the render cursor (<see cref="FramesRendered"/>): an effect called now starts at the next frame rendered.
 /// </summary>

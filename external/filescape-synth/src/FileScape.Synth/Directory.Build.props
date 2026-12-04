@@ -29,6 +29,13 @@
     <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)\obj.win\</BaseIntermediateOutputPath>
     <BaseOutputPath>$(MSBuildProjectDirectory)\bin.win\</BaseOutputPath>
   </PropertyGroup>
+  <!-- Every configuration but the debug ones is optimised. The SDK optimises only "Release", but a Godot export builds
+       everything the game references as "ExportRelease", so the exported player and game ran the engine with the JIT's
+       optimiser off (found 2026-12-03: several times the render cost). What a change must preserve: Debug and
+       ExportDebug stay unoptimised, for stepping through; no configuration at all means Debug. -->
+  <PropertyGroup Condition="'$(Configuration)' != '' and '$(Configuration)' != 'Debug' and '$(Configuration)' != 'ExportDebug'">
+    <Optimize>true</Optimize>
+  </PropertyGroup>
   <PropertyGroup>
     <!-- Each host must ignore the other host's generated sources. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**;obj.win/**;bin.win/**</DefaultItemExcludes>

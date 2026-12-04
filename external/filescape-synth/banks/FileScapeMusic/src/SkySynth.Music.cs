@@ -475,7 +475,7 @@ public sealed partial class SkySynth
         if (_flightTarget > FlightArpeggioFrom)
         {
             // Root, third, fifth, then the same an octave up: a six-step climb, one note per sixteenth.
-            ReadOnlySpan<int> arpBase = [0, 2, 4];
+            ReadOnlySpan<sbyte> arpBase = [0, 2, 4];
             var a = _arpCounter++ % 6;
             var arpDegree = arpBase[a % 3] + (a / 3) * len;
             var lift = _flightTarget > FlightArpeggioOctaveUpFrom ? len : 0;
@@ -659,7 +659,7 @@ public sealed partial class SkySynth
         if (inBar == 0) d.RestBar = d.Rng.NextDouble() < p.RestChance;
         if (inBar % 2 != 0 || d.RestBar || d.Rng.NextDouble() >= p.MelodyDensity * densityScale * (inBar % 4 == 0 ? 1.2 : 0.7)) return;
         // Mostly steps, sometimes a skip or a repeat; the walk reflects off the bottom and two octaves up.
-        ReadOnlySpan<int> moves = [-2, -1, -1, 0, 1, 1, 2];
+        ReadOnlySpan<sbyte> moves = [-2, -1, -1, 0, 1, 1, 2];
         var deg = d.MelodyDegree + moves[d.Rng.Next(moves.Length)];
         var hi = 2 * len;
         if (deg < 0) deg = -deg;
@@ -667,7 +667,7 @@ public sealed partial class SkySynth
         if (inBar % 4 == 0)
         {
             // On the beat, nudge to the nearest chord tone (root, third or fifth of the chord), so the walk stays consonant.
-            foreach (var k in (ReadOnlySpan<int>)[0, 1, -1, 2, -2])
+            foreach (var k in (ReadOnlySpan<sbyte>)[0, 1, -1, 2, -2])
             {
                 var c = ((deg + k - chord) % len + len) % len;
                 if (c is 0 or 2 or 4 && deg + k >= 0 && deg + k <= hi)
@@ -695,7 +695,7 @@ public sealed partial class SkySynth
         var fps = d.FramesPerSixteenth;
         var start = which switch { 0 => 0, 1 => 2, _ => 4 };
         var pan = which switch { 0 => -0.55f, 1 => 0.55f, _ => 0f };
-        ReadOnlySpan<int> rise = [0, 2, 4, 8];
+        ReadOnlySpan<sbyte> rise = [0, 2, 4, 8];
         for (var i = 0; i < rise.Length; i++)
         {
             var midi = p.Root + 12 + ScaleNote(p.Scale, MapDegree(start + rise[i], p.Scale.Length));
@@ -746,7 +746,7 @@ public sealed partial class SkySynth
         if (bar % 2 == 1)
         {
             // The answer: the output scrolls down through the chord.
-            ReadOnlySpan<int> answer = [7, 4, 2];
+            ReadOnlySpan<sbyte> answer = [7, 4, 2];
             for (var i = 0; i < answer.Length; i++)
             {
                 var midi = p.Root + 12 + ScaleNote(p.Scale, chord + answer[i]);
@@ -882,7 +882,7 @@ public sealed partial class SkySynth
         var len = p.Scale.Length;
         var best = d.CounterDegree;
         var bestDistance = int.MaxValue;
-        foreach (var k in (ReadOnlySpan<int>)[0, 2, 4])
+        foreach (var k in (ReadOnlySpan<sbyte>)[0, 2, 4])
         {
             for (var octave = -1; octave <= 1; octave++)
             {
@@ -1140,7 +1140,7 @@ public sealed partial class SkySynth
         var p = d.Profile;
         var st = d.Style;
         var group = d.Group;
-        ReadOnlySpan<int> offsets = p.Pad == PadKind.Cluster ? [0, 1, 2, 4] : p.Pad == PadKind.Drone ? [0, 2] : [0, 2, 4];
+        ReadOnlySpan<sbyte> offsets = p.Pad == PadKind.Cluster ? [0, 1, 2, 4] : p.Pad == PadKind.Drone ? [0, 2] : [0, 2, 4];
         var normal = p.Pad == PadKind.Normal;
         var attack = normal ? st.PadAttack : 2.4f;
         var release = normal ? 1.0f : 1.8f;
@@ -1374,7 +1374,7 @@ public sealed partial class SkySynth
                 {
                     var best = counter;
                     var bestDistance = int.MaxValue;
-                    foreach (var k in (ReadOnlySpan<int>)[0, 2, 4])
+                    foreach (var k in (ReadOnlySpan<sbyte>)[0, 2, 4])
                     {
                         for (var octave = -1; octave <= 1; octave++)
                         {
@@ -1446,7 +1446,7 @@ public sealed partial class SkySynth
         if (len == 7) return degree;
         var octave = (int)Math.Floor(degree / 7.0);
         var r = degree - 7 * octave;
-        ReadOnlySpan<int> pentatonic = [0, 1, 2, 2, 3, 4, 4]; // do re mi (fa→mi) sol la (ti→la): the missing steps fold down
+        ReadOnlySpan<sbyte> pentatonic = [0, 1, 2, 2, 3, 4, 4]; // do re mi (fa→mi) sol la (ti→la): the missing steps fold down
         return (len == 5 ? pentatonic[r] : (int)Math.Round(r * len / 7.0)) + len * octave;
     }
 
@@ -1459,7 +1459,7 @@ public sealed partial class SkySynth
         if (bar < 0 || bar >= ThemeLengthBars) return 0; // an augmented ending's extra bar rests on the tonic
         var five = p.Scale.Length == 5;
         if (hub && bar >= 6) return bar == 6 ? (five ? 4 : 3) : (five ? 3 : 4);
-        ReadOnlySpan<int> chords = five ? [0, 4, 0, 3, 1, 0, 3, 0]
+        ReadOnlySpan<sbyte> chords = five ? [0, 4, 0, 3, 1, 0, 3, 0]
             : ReferenceEquals(p.Scale, Lydian) || ReferenceEquals(p.Scale, LydianDominant) ? [0, 5, 0, 4, 1, 0, 4, 0]
             : ReferenceEquals(p.Scale, Dorian) ? [0, 3, 0, 4, 6, 0, 4, 0]
             : ReferenceEquals(p.Scale, Phrygian) ? [0, 5, 0, 3, 1, 0, 1, 0] // i VI i iv bII i, and the phrygian cadence bII → i (its v is diminished)

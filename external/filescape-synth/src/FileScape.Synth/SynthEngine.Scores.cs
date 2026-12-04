@@ -293,7 +293,7 @@ public partial class SynthEngine
     /// value: the lane's override (<see cref="SetLaneShape"/>) over the note's own <see cref="NoteShape"/> over the
     /// instrument's override (<see cref="SetInstrumentShape"/>) over the voice as the instrument made it. The attack and
     /// release replaced on every voice; the filter cutoffs (tone, sweep, noise band) and the FM depth scaled by the
-    /// brightness; the reverb send replaced; the decay replaced on body voices only (not a <see cref="NoteSpec.Transient"/>
+    /// brightness in force times every shape's <see cref="NoteShape.BrightnessScale"/>; the reverb send replaced; the decay replaced on body voices only (not a <see cref="NoteSpec.Transient"/>
     /// layer); the sustain replaced on held body voices only (a voice with no hold ends by itself and must keep doing so).
     /// <para>What a change must preserve: with only a note shape (the 0.5 case) the attack, release, send and brightness
     /// arithmetic is exactly 0.5's (the same conversions, the same products), so shaped scores keep their samples; nothing
@@ -305,7 +305,7 @@ public partial class SynthEngine
         if ((lane?.Attack ?? note?.Attack ?? instrument?.Attack) is { } attack) voice = voice with { Attack = attack.ToSecondsF() };
         if ((lane?.Release ?? note?.Release ?? instrument?.Release) is { } release) voice = voice with { Release = release.ToSecondsF() };
         if ((lane?.ReverbSend ?? note?.ReverbSend ?? instrument?.ReverbSend) is { } send) voice = voice with { Send = send };
-        if ((lane?.Brightness ?? note?.Brightness ?? instrument?.Brightness) is { } b && b != 1f)
+        if (NoteShape.EffectiveBrightness(lane, note, instrument) is var b && b != 1f)
         {
             voice = voice with
             {
