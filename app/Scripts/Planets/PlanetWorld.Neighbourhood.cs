@@ -165,6 +165,7 @@ public partial class PlanetWorld
         if (comp.PreviewSignature == body.Comp.PreviewSignature)
         {
             body.Comp = comp; // the same look from a fresher listing: nothing to rebuild
+            Seat(body, ease: true); // but the parent's fresher listing may hang this world elsewhere round it
             return SliceResult.Done;
         }
 
@@ -172,7 +173,7 @@ public partial class PlanetWorld
         Release(body); // the old look goes to the cache
         body.Comp = comp;
         BuildPreview(tree, body);
-        body.Node.Transform = PlacementOf(body);
+        Seat(body, ease: true);
         GroundAsync(comp, full: true);
         NeighbourSwaps++;
         FrameDiag.Note($"swap #{folderId}");
@@ -257,20 +258,6 @@ public partial class PlanetWorld
         }
 
         if (Neighbour(id) is { } body && body.Comp.Signature != comp.Signature) _slices.Enqueue($"swap:{id}", () => SwapNeighbourSlice(id));
-    }
-
-    /// <summary>Where a neighbour hangs in the current world's frame: a child at its sky position, the parent behind.</summary>
-    private Transform3D PlacementOf(Body body)
-    {
-        var current = _current!.Comp;
-        if (_parent == body)
-        {
-            var mine = body.Comp.SkyBodies.FirstOrDefault(k => k.TargetId == current.FolderId && !k.InBelt);
-            return mine != null ? ChildPlacement(body.Comp, mine, current).AffineInverse() : DefaultParentPlacement(current, body.Comp);
-        }
-
-        var sky = current.SkyBodies.FirstOrDefault(s => s.TargetId == body.FolderId && !s.InBelt && !s.IsParent);
-        return sky != null ? ChildPlacement(current, sky, body.Comp) : body.Node.Transform;
     }
 
     /// <summary>Drops every queue and kept composition (a new tree, or hidden entries shown or not).</summary>

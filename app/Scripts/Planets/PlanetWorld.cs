@@ -84,6 +84,19 @@ public partial class PlanetWorld : Node3D
         public bool Full;
         public PlanetVisual? Visual;
 
+        /// <summary>Where it hangs at rest and what moves it (PlanetWorld.CelestialSky); null for the world you stand on.</summary>
+        public SkySeat? Seat;
+
+        /// <summary>Its radius when it was seated, metres: a new look with another radius starts its ease at the size it was drawn.</summary>
+        public float SeatRadiusMetres;
+
+        /// <summary>The ease into a new seat: where it was drawn when it began, and the seconds since (at or past the ease's length: none).</summary>
+        public Transform3D EaseFrom;
+        public float EaseSeconds = ResettleSeconds;
+
+        /// <summary>The celestial time <see cref="Node"/> was last placed for (NaN: never), so a still sky costs nothing.</summary>
+        public double PlacedSeconds = double.NaN;
+
         /// <summary>Easels load their pictures by themselves only inside the app's own Starter Sky (FILE-02/DEV-02).</summary>
         public bool AutoThumbnails;
     }
@@ -300,7 +313,7 @@ public partial class PlanetWorld : Node3D
         UpdateSky(dt);
         diagT = FrameDiag.Lap(FrameSection.Sky, diagT);
         UpdateCelestialClock(delta); // PlanetWorld.Celestial: this frame's celestial time, before anything is placed by it
-        UpdateCelestialSky(); // PlanetWorld.CelestialSky: the worlds in the sky, before every return below
+        UpdateCelestialSky(dt); // PlanetWorld.CelestialSky: the worlds in the sky, before every return below
         diagT = FrameDiag.Lap(FrameSection.Celestial, diagT);
         RunDeliveries();
         diagT = FrameDiag.Lap(FrameSection.Deliveries, diagT);
@@ -572,6 +585,9 @@ public partial class PlanetWorld : Node3D
         // AD-96: the worlds already in the sky are offered to the new neighbourhood as they are (a recompose keeps all of
         // them; a landing keeps the ones it shares); BuildNeighbours frees whatever it does not take.
         var reusable = new Dictionary<int, Body>();
+        // Still on the same world (a new listing, not a landing): what hangs in its sky is drawn in this very frame, so a
+        // world that gets another place can ease there. After a landing the old transforms are in the world you left.
+        var sameWorld = _current?.FolderId == folderId;
         foreach (var b in _children.Values.Append(_parent).OfType<Body>())
         {
             if (b != reuse && b != keep && b.FolderId != folderId) reusable.TryAdd(b.FolderId, b);
@@ -584,6 +600,7 @@ public partial class PlanetWorld : Node3D
         if (reuse is { Full: true })
         {
             _current = reuse;
+            _current.Seat = null; // it is the ground now: nothing moves it
         }
         else
         {
@@ -595,7 +612,7 @@ public partial class PlanetWorld : Node3D
 
         _current.Node.Transform = Transform3D.Identity;
         var diagN = FrameDiag.Now;
-        BuildNeighbours(tree, keep, reusable);
+        BuildNeighbours(tree, keep, reusable, sameWorld);
         FrameDiag.Note(FormattableString.Invariant($"neighbours {_children.Count} {FrameDiag.Ms(diagN, FrameDiag.Now):0.0}ms"));
         UpdateRouteBeads();
         var character = CharacterOf(folderId);
@@ -728,6 +745,7 @@ public partial class PlanetWorld : Node3D
         body.Visual = TakeOrBuild(tree, body, full: true);
         body.Node.AddChild(body.Visual);
         body.Full = true;
+        TurnBelt(body); // its moons stand where they do at this moment (PlanetWorld.CelestialSky)
         // The app's own sample, or a gallery world (PLANET-130: by its marker, its contents, a picture library such as a
         // redirected Pictures folder, or standing inside a gallery; DJ allowed pictures to be read as you walk there).
         body.AutoThumbnails = InStarterSky(tree, body.FolderId) || (_s.IsLive && body.Comp.Media.IsGallery);
@@ -808,30 +826,35 @@ public partial class PlanetWorld : Node3D
     /// in <paramref name="reusable"/> (already in the sky) is kept as it is and only placed again; a new one takes its
     /// kept composition and cached look, or has them made in the background and built in a slice (AD-96,
     /// PlanetWorld.Neighbourhood); whatever of <paramref name="reusable"/> is not a neighbour any more is freed.
+    /// A world whose drawn transform is already in this frame (<paramref name="keep"/>, which the landing re-expressed, and
+    /// after a new listing of the <paramref name="sameWorld"/> all of them) eases to a changed place; the rest are placed.
     /// </summary>
-    private void BuildNeighbours(FsTree tree, Body? keep, Dictionary<int, Body> reusable)
+    private void BuildNeighbours(FsTree tree, Body? keep, Dictionary<int, Body> reusable, bool sameWorld)
     {
         if (_current == null) return;
         foreach (var sky in _current.Comp.SkyBodies)
         {
             if (sky.InBelt || sky.IsParent || sky.TargetId < 0 || !tree.Contains(sky.TargetId)) continue;
             if (!tree[sky.TargetId].IsDirectory) continue;
+            Body? shown = null;
             var body = keep != null && keep.FolderId == sky.TargetId ? keep // the planet you came up from, still in full detail, where it already is
-                : reusable.Remove(sky.TargetId, out var shown) ? shown
+                : reusable.Remove(sky.TargetId, out shown) ? shown
                 : NewNeighbour(tree, sky.TargetId, $"Child-{sky.TargetId}");
-            body.Node.Transform = ChildPlacement(_current.Comp, sky, body.Comp);
             _children[sky.TargetId] = body;
+            Seat(body, ease: body == keep || (sameWorld && body == shown));
         }
 
         var parentId = tree[_current.FolderId].ParentId;
         if (parentId >= 0 && tree.Contains(parentId) && tree[parentId].IsDirectory)
         {
+            Body? shown = null;
             _parent = keep != null && keep.FolderId == parentId ? keep // the planet you came down from, in full detail
-                : reusable.Remove(parentId, out var shown) ? shown
+                : reusable.Remove(parentId, out shown) ? shown
                 : NewNeighbour(tree, parentId, $"Parent-{parentId}");
-            _parent.Node.Transform = PlacementOf(_parent);
+            Seat(_parent, ease: _parent == keep || (sameWorld && _parent == shown));
         }
 
+        if (keep != null && keep.EaseSeconds < ResettleSeconds) LandingResettles++;
         foreach (var gone in reusable.Values) FreeBody(gone);
         // Kept worlds whose look changed since they were made: composed again in the background, swapped in by a slice.
         foreach (var id in Neighbourhood.Stale(tree, NeighboursShown())) RequestCompose(id);
@@ -842,6 +865,10 @@ public partial class PlanetWorld : Node3D
     /// Where a child planet hangs in its parent's frame: at its composed sky position, at the scale that makes its real
     /// radius look like its preview radius, turned so its arrival meadow faces back towards the parent at 45° (so on
     /// arrival the parent hangs above the horizon behind you, not straight overhead).
+    /// <para>
+    /// This is its rest place. Always give it the composed <paramref name="sky"/>, never a moved position (AD-106): the basis
+    /// comes from the position, so the ground you walk on would turn with the sky. PlanetWorld.CelestialSky moves the result.
+    /// </para>
     /// </summary>
     public static Transform3D ChildPlacement(PlanetComposition parent, SkyBody sky, PlanetComposition child)
     {

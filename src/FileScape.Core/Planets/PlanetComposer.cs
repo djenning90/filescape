@@ -698,10 +698,12 @@ public static class PlanetComposer
         }
 
         // Belt: tiny moons on a tilted ring, outside the launcher bodies.
+        var beltNormal = Vector3.UnitY;
         if (belt.Count > 0)
         {
             var ringRadius = MathF.Max(p.BeltRadiusFactor * radius, radius + p.SkyHeightMax + p.SkyRadiusMax + BeltClearance);
             var tilt = Matrix4x4.CreateRotationX(Deg(p.BeltTiltDeg)) * Matrix4x4.CreateRotationY(Deg(Frac(seed, 4) * 360f));
+            beltNormal = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, tilt)); // the axis it goes round (CMOT-9)
             for (var i = 0; i < belt.Count; i++)
             {
                 var c = belt[i];
@@ -879,6 +881,7 @@ public static class PlanetComposer
             Overlook = overlook,
             Launchers = launchers,
             SkyBodies = sky,
+            BeltNormal = beltNormal,
             OmittedFolders = omitted,
             Items = items,
             Groves = groves,

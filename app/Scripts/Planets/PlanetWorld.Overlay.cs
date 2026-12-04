@@ -546,6 +546,9 @@ public partial class PlanetWorld
 
     /// <summary>What the mouse points at this frame (a node id, or −1).</summary>
     public int HoveredNodeId => _hovered;
+
+    /// <summary>[direct] Where the names take the pointer to be, viewport units (probes: the engine answers with the desktop's own cursor, which a journey does not move); null in the game.</summary>
+    public Vector2? ProbePointer { get; set; }
     private readonly List<SignCandidate> _signs = [];
 
     // ---- names (AD-45; by eye unless stated)
@@ -603,7 +606,7 @@ public partial class PlanetWorld
         var camPos = _camera.GlobalPosition;
         var camFwd = -_camera.GlobalBasis.Z;
         var screenUp = _camera.GlobalBasis.Y;
-        var mouse = GetViewport().GetMousePosition();
+        var mouse = ProbePointer ?? GetViewport().GetMousePosition();
         _hovered = -1;
         if (!_s.Hud.BlockingRects.Any(r => r.HasPoint(mouse)) && !OverOverlay(mouse) && !_orbiting)
         {
@@ -667,7 +670,7 @@ public partial class PlanetWorld
         {
             var hn = tree[_hovered];
             Godot.Vector3? anchor = null;
-            if (_current.Comp.SkyBodies.FirstOrDefault(k => k.InBelt && k.TargetId == _hovered) is { } moon) anchor = Gd(moon.Position) + screenUp * (moon.Radius + 0.4f);
+            if (_current.Comp.SkyBodies.FirstOrDefault(k => k.InBelt && k.TargetId == _hovered) is { } moon) anchor = SkyPlaceNow(moon) + screenUp * (moon.Radius + 0.4f);
             else if (_current.Comp.Items.FirstOrDefault(i => i.NodeId == _hovered) is { } hi) anchor = Gd(surf.PointAt(hi.Direction, 1.25f * hi.Scale + 0.3f));
             if (anchor is { } a)
             {

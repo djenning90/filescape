@@ -211,7 +211,16 @@ public partial class PlanetWorld
     {
         if (w.Relation == SurveyRelation.Parent) return _parent?.FolderId == w.NodeId ? _parent.Node.GlobalPosition : null;
         if (_children.TryGetValue(w.NodeId, out var b)) return b.Node.GlobalPosition;
-        return ToGlobal(Gd(w.Position));
+        if (_current != null)
+        {
+            // A moon or a link: it has no body of its own, so ask where it is now (it moves while you look, AD-106).
+            foreach (var sky in _current.Comp.SkyBodies)
+            {
+                if (sky.TargetId == w.NodeId && !sky.IsParent) return ToGlobal(SkyPlaceNow(sky));
+            }
+        }
+
+        return ToGlobal(Gd(w.Position)); // no longer listed here: where the survey saw it
     }
 
     /// <summary>The worlds in this sky as the survey's candidates: the hung worlds and links, the ring's moons, the world above.</summary>
@@ -227,7 +236,7 @@ public partial class PlanetWorld
             // A hung world is drawn at its node's scale (floored, so a large folder can be drawn bigger than its sky radius).
             var (at, radius) = _children.TryGetValue(sky.TargetId, out var b)
                 ? (Nv(ToLocal(b.Node.GlobalPosition)), b.Comp.Shape.Radius * b.Node.Basis.Scale.X)
-                : (sky.Position, sky.Radius);
+                : (Nv(SkyPlaceNow(sky)), sky.Radius);
             list.Add(SurveyCandidate.From(tree, sky.TargetId, relation, at, MathF.Max(radius, sky.Radius) * ScopeAtmosphereFactor, Arrivals(sky.TargetId) > 0));
         }
 

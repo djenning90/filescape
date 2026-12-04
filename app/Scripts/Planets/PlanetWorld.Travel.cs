@@ -51,13 +51,7 @@ public partial class PlanetWorld
     private const float AwaitLinkTimeoutSeconds = 8f;
 
     // ---- the flight arc (PLANET-12: a brisk arc of 1.5–2.5 s; PLANET-03: ≤ 2.7 s)
-    /// <summary>
-    /// The arc's control point is raised this fraction of the straight-line distance away from both worlds (the Bézier's
-    /// peak is half that). The remembered-route beads trace the same curve (<see cref="UpdateRouteBeads"/>), so the two
-    /// must use the same value.
-    /// </summary>
-    private const float ArcLiftFraction = 0.38f;
-
+    // The curve itself is Core's FlightArc, which the remembered-route beads trace too (PlanetWorld.Routes).
     /// <summary>A flight takes 1 s plus a second per 75 m of straight-line distance, within 1.5–2.5 s (PLANET-12).</summary>
     private const float FlightBaseSeconds = 1.0f, FlightMetresPerExtraSecond = 75f, MinFlightSeconds = 1.5f, MaxFlightSeconds = 2.5f;
 
@@ -90,8 +84,11 @@ public partial class PlanetWorld
         public float WindUp = WindUpSeconds;
         public float Flight = 2f;
 
-        /// <summary>The arc: start, Bézier control point and end; up at each end.</summary>
-        public Godot.Vector3 From, Control, To, FromUp, ToUp;
+        /// <summary>Where it starts and where it ends, and up at each end. A flight's end is where the target is drawn this frame (<see cref="AimFlight"/>); the start stays.</summary>
+        public Godot.Vector3 From, To, FromUp, ToUp;
+
+        /// <summary>The flight's curve between the two as they are this frame.</summary>
+        public FlightArc Arc;
 
         /// <summary>The target's drawn scale: the traveller ends the flight at it.</summary>
         public float EndScale = 1f;
@@ -370,8 +367,8 @@ public partial class PlanetWorld
     }
 
     /// <summary>
-    /// Release: fly into a neighbour in the sky, or warp to a world that is not in view. The flight's end is the target's
-    /// landing point as it hangs now (its placement transform applied), so the arc ends exactly where the world is drawn.
+    /// Release: fly into a neighbour in the sky, or warp to a world that is not in view. Where it starts and how long it
+    /// takes are settled here; where it ends is read from the target each frame (<see cref="AimFlight"/>).
     /// </summary>
     private void StartFlight()
     {
@@ -408,17 +405,10 @@ public partial class PlanetWorld
         var (landUp, landFacing) = tr.ArriveFrom >= 0 ? body.Comp.ArrivalFor(tr.ArriveFrom) : body.Comp.Arrival;
         tr.LandUp = landUp;
         tr.LandFacing = landFacing;
-        var place = body.Node.Transform;
-        tr.To = place * Gd(body.Comp.Surface.PointAt(landUp));
-        tr.ToUp = (place.Basis * Gd(landUp)).Normalized();
-        tr.EndScale = place.Basis.Scale.X;
         tr.From = Gd(_walker.Feet);
         tr.FromUp = Gd(_walker.Up);
+        AimFlight(tr);
         var dist = tr.From.DistanceTo(tr.To);
-        var lift = (tr.FromUp + tr.ToUp).Normalized();
-        if (!lift.IsFinite() || lift.LengthSquared() < 0.1f) lift = tr.FromUp; // the two ups (nearly) opposite: lift along the departure's up
-        // Raised away from both worlds; parametrised linearly, the arc is fastest leaving and arriving, slowest at the top.
-        tr.Control = (tr.From + tr.To) / 2 + lift * dist * ArcLiftFraction;
         tr.Flight = Mathf.Clamp(FlightBaseSeconds + dist / FlightMetresPerExtraSecond, MinFlightSeconds, MaxFlightSeconds) * (_trip != null ? TripFlightScale : 1f);
         tr.MaxSpeed = 0;
         MaxFrameCameraStepInFlight = 0;
@@ -428,20 +418,36 @@ public partial class PlanetWorld
         Mark("flight");
     }
 
+    /// <summary>
+    /// Ends the flight's arc at the target's landing point as the target is drawn now (CMOT-11, AD-106). The worlds move
+    /// slowly, so this is done every frame rather than once at the release: the drawn transform is right for any motion,
+    /// also a world easing to a new place, and nothing has to be predicted. The sky is placed first thing in
+    /// <see cref="Tick"/>, so the last frame's end is the very point <see cref="Land"/> turns into the place you stand.
+    /// </summary>
+    private void AimFlight(Transfer tr)
+    {
+        var body = tr.Target!;
+        var place = body.Node.Transform;
+        tr.To = place * Gd(body.Comp.Surface.PointAt(tr.LandUp));
+        tr.ToUp = (place.Basis * Gd(tr.LandUp)).Normalized();
+        tr.EndScale = place.Basis.Scale.X;
+        tr.Arc = FlightArc.Between(Nv(tr.From), Nv(tr.FromUp), Nv(tr.To), Nv(tr.ToUp));
+    }
+
     /// <summary>The camera's position last flight frame (for the probe's largest per-frame step).</summary>
     private Godot.Vector3 _lastFlightCam;
 
     /// <summary>
-    /// One flight frame: the point on the quadratic Bézier at u = t / flight (two nested lerps; its velocity is
-    /// 2(b − a) / flight), the traveller's scale and up, the trail, the sound and the camera; touchdown at u = 1.
+    /// One flight frame: the point on the arc at u = t / flight, aimed at where the target is now, the traveller's scale
+    /// and up, the trail, the sound and the camera; touchdown at u = 1. The velocity is the arc's own: the target adds about
+    /// 0.02 m/s to tens, so it is left out.
     /// </summary>
     private void UpdateFlight(FsTree tree, Transfer tr, float dt)
     {
         var u = Mathf.Clamp(tr.T / tr.Flight, 0, 1);
-        var a = tr.From.Lerp(tr.Control, u);
-        var b = tr.Control.Lerp(tr.To, u);
-        var pos = a.Lerp(b, u);
-        var vel = (b - a) * 2 / tr.Flight;
+        AimFlight(tr);
+        var pos = Gd(tr.Arc.At(u));
+        var vel = Gd(tr.Arc.Velocity(u, Durations.FromSeconds(tr.Flight)));
         tr.MaxSpeed = MathF.Max(tr.MaxSpeed, vel.Length());
         // The traveller shrinks (or grows) into the target's scale on the way, so it lands at walking size there. The scale
         // is interpolated in log space (geometric), so a 1/10 shrink looks as steady as a 10× growth.
