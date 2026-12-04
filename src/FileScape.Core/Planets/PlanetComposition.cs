@@ -263,6 +263,10 @@ public sealed class PlanetComposition
     /// <summary>Bodies in the sky: one per launcher, then the belt moons.</summary>
     public required IReadOnlyList<SkyBody> SkyBodies { get; init; }
 
+    /// <summary>The unit axis the belt of small moons goes round (CMOT-9): the normal of its tilted ring. +Y without a belt. Left out of serialised output, like everything that only describes motion.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Vector3 BeltNormal { get; init; } = Vector3.UnitY;
+
     /// <summary>Child folders and links shown neither as a launcher nor in the belt.</summary>
     public required int OmittedFolders { get; init; }
 
