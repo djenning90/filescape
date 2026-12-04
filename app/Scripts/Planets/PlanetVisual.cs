@@ -438,7 +438,18 @@ public partial class PlanetVisual : Node3D
         }
     }
 
-    /// <summary>The belt of small moons (sky bodies marked InBelt): one MultiMesh of spheres coloured by each moon's theme, faintly self-lit by this planet's glow.</summary>
+    private MultiMeshInstance3D? _belt;
+
+    /// <summary>Turns the belt of small moons about its own axis to this angle, radians (PlanetWorld.CelestialSky; CMOT-9). Nothing without a belt.</summary>
+    public void SetBeltTurn(float radians)
+    {
+        if (_belt != null) _belt.Basis = new Basis(PlanetWorld.Gd(_comp.BeltNormal), radians);
+    }
+
+    /// <summary>
+    /// The belt of small moons (sky bodies marked InBelt): one MultiMesh of spheres coloured by each moon's theme, faintly
+    /// self-lit by this planet's glow. The node turns as a whole (<see cref="SetBeltTurn"/>); the instances stay where composed.
+    /// </summary>
     private void BuildBelt()
     {
         var belt = _comp.SkyBodies.Where(k => k.InBelt).ToList();
@@ -452,7 +463,8 @@ public partial class PlanetVisual : Node3D
             mm.SetInstanceColor(i, PlanetArt.Palette(k.Theme).GroundHigh);
         }
 
-        AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.8f, EmissionEnabled = true, Emission = _pal.Glow * 0.25f } });
+        _belt = new MultiMeshInstance3D { Name = "Belt", Multimesh = mm, MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.8f, EmissionEnabled = true, Emission = _pal.Glow * 0.25f } };
+        AddChild(_belt);
     }
 
     /// <summary>A hidden glowing ring (a unit torus, placed and sized by <see cref="PlaceRing"/>).</summary>

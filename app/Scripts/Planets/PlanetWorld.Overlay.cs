@@ -667,7 +667,7 @@ public partial class PlanetWorld
         {
             var hn = tree[_hovered];
             Godot.Vector3? anchor = null;
-            if (_current.Comp.SkyBodies.FirstOrDefault(k => k.InBelt && k.TargetId == _hovered) is { } moon) anchor = Gd(moon.Position) + screenUp * (moon.Radius + 0.4f);
+            if (_current.Comp.SkyBodies.FirstOrDefault(k => k.InBelt && k.TargetId == _hovered) is { } moon) anchor = SkyPlaceNow(moon) + screenUp * (moon.Radius + 0.4f);
             else if (_current.Comp.Items.FirstOrDefault(i => i.NodeId == _hovered) is { } hi) anchor = Gd(surf.PointAt(hi.Direction, 1.25f * hi.Scale + 0.3f));
             if (anchor is { } a)
             {
