@@ -166,7 +166,9 @@ FileScape.Core/Planets, celestial motion (AD-106): CelestialTuning (every value)
   PlanetWorld.Celestial owns the clock and reads it once a frame into CelestialNow, which every placement uses
   OrbitingUniverse (the overview's places at a time, round one world held still), CelestialSky (a sky world's and a belt
   moon's place), FlightArc (a flight's curve and its remembered beads); in the app PlanetWorld.Universe composes before the
-  camera and draws after it, PlanetWorld.CelestialSky places every neighbour once a frame, before anything reads it
+  camera and draws after it, PlanetWorld.CelestialSky places every neighbour once a frame, before anything reads
+  it, and keeps shadows to the ground you stand on; OverviewFraming.NearScale shrinks what passes close to the overview's
+  camera
 FileScape.Core/Movement: JumpModel (shared by Walker and SphereWalker)
 FileScape.Core/Platform: PlatformServices (the OS services, composed once by AppPlatform in Main._Ready), PlatformChoice
   (falls back to PortableServices if the adapter cannot be loaded), PortableServices, ILocationProvider, IStandardFolders,

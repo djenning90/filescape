@@ -2763,14 +2763,25 @@ as FileScape while naming remains open.
   very deep folder chains (names but no worlds, seen 16 levels down the vast fixture) and would have come a level earlier.
 - **Decision, the surface's seats:** each world in the sky has one seat (its composed place and what moves it), placed once
   a frame (`PlanetWorld.CelestialSky`). Only centres turn, never a world's basis. A listing that hangs a world elsewhere
-  moves it there over 1.2 s round the planet. The belt of small moons, which has no pads, goes all the way round.
+  moves it there over 1.2 s round the planet. The belt of small moons swings with the crown by the same angle, so the sky
+  turns as one piece and, seen from any world in it, the others pass at about that angle's rate however near they are.
+- **Decision, shadows:** only the world you stand on casts shadows. The world above stays in full after a flight down, three
+  to six times as large, and its trees' shadows would slide over the ground.
+- **Decision, close passes in the overview:** the still camera stands 12 to 35 m from a small selected world, where others
+  come by, sometimes through it. A world nearer than six of its radii shrinks and is gone at two and a half
+  (`OverviewFraming.NearScale`); the world held still never does. The same holds when you move the view past one.
 - **Decision, flights:** the end of a flight is read from the target as it is drawn, every frame (`FlightArc`, shared with
   the remembered routes' beads), not predicted: it is exact for any motion, and landing expresses the same instant in the
   new world's frame, so there is nothing to jump.
 - **Tuning record (2026-12-03):** the swing was 8° first. Measured in the app at 900 px of height it moved the worlds near
   the view's edges at 0.53 px/s and the ground of the world above at up to 0.64 px/s (limit 0.45), and after ten minutes
   Lantern Workshop's world hung over Star Archive's pad. At 5° the same measurements give 0.33 and 0.40 px/s, and 28–59 px
-  after three minutes (25 asked). The periods were left alone, because they also set the overview's pace.
+  after three minutes (25 asked). The periods were left alone, because they also set the overview's pace. After the review
+  (2026-12-04): the belt no longer goes round at a third of its system's orbit (its moons reached 2.2 px/s from a world below;
+  even a still belt would have reached 0.5 there, because the child swings past it) but swings with the sky, 0.24 px/s; and
+  the shadows and close passes above. The sky rests for some minutes at each end of a swing, and every sky's first rest
+  comes 7.5 to 11 minutes after the start. A different starting phase for each system would spread the rests, but a
+  launch with Off would then not be the composed sky.
 - **Provisional:** Subtle as the default (`CelestialMotionSettings.GameDefault`, the one place to change it). Nobody has
   judged the motion's comfort; frames and numbers cannot.
 - **How a frame stays one moment:** `PlanetWorld.Tick` reads the clock once, first thing, into `CelestialNow`, and everything

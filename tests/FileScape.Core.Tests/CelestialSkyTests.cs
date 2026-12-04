@@ -136,7 +136,7 @@ public sealed class CelestialSkyTests(SampleSkyFixture sky, ITestOutputHelper ou
     public void The_belts_moons_keep_the_skys_speed_limit_on_their_own_world_and_on_the_worlds_below_it()
     {
         // From a child world the belt of the world above is three to five times as large and hangs close by. The child swings
-        // round the world above too, so a belt with a turn of its own adds the two speeds (it did, to 2.3 px/s).
+        // round the world above too, so a belt with a turn of its own adds the two speeds (it did, to 2.2 px/s).
         const double LimitPixelsPerSecond = 0.45, Step = 10; // seconds
         var tree = Sample();
         var (moonsSeen, own, above) = (0, 0.0, 0.0);

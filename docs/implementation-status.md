@@ -24,35 +24,46 @@ Workstream B of the [brief](briefs/player-usability-celestial-motion.md). Every 
 [planets-playthrough.md](planets-playthrough.md), "The worlds move". Evidence (clips, stills, performance, what was looked
 at): `%LOCALAPPDATA%\FileScape\evidence\2026-12-03-celestial\README.txt`.
 
-- **Demonstrated:** one clock and one model move both views. On the surface the worlds in the sky swing together, up to 5°
-  to each side (4° in a crowded world); in the overview each ring turns once in 60 to 90 minutes. In one frame, on five
-  worlds, both views show the same phase (within 0.001°). The ground, your feet and your view are not moved.
+- **Demonstrated:** one clock and one model move both views. On the surface everything in the sky swings together, up to 5°
+  to each side (4° in a crowded world); in the overview each ring turns once in 60 to 90 minutes. In one frame, on six
+  worlds (two nested), both views show the same phase (within 0.001°). The ground, your feet and your view are not moved.
 - **Demonstrated:** flights, landings, returns, the telescope, names, picking, remembered routes, discovery and screenshots
-  work with the worlds moving; Settings → Display → Celestial motion stops and resumes them without a jump, and a window in
-  the background holds them. Someone whose system asks for less animation starts with Off (the rule is tested in Core; such
-  a system was not tried).
-- **Changed on inspection:** the swing was 8° and broke its own speed limit (0.53 px/s, limit 0.45); at 5° the fastest world
-  moves 0.33 px/s and has moved 28–59 px after three minutes.
+  work with the worlds moving; Settings → Display → Celestial motion stops and resumes them without a jump, also in the
+  middle of a session, and a window in the background holds them. Someone whose system asks for less animation starts with
+  Off (the rule is tested in Core; such a system was not tried).
+- **Changed on inspection and review:** the swing was 8° and broke its own speed limit (0.53 px/s, limit 0.45); at 5° the
+  fastest world moves 0.33 px/s. Worlds in the sky no longer cast shadows: after a flight down, those of the world above
+  slid over the meadow at about 1.6 px/s. The belt of small moons no longer goes round by itself (up to 2.2 px/s from a world
+  below) but swings with the rest (0.24). In the overview a world that drifts close to the still camera shrinks out of its
+  way; before, the camera could end up inside one.
+- **The sky rests:** after three minutes from the start the worlds have moved 28–59 px, but at each end of a swing (first from
+  about 7 to 11 minutes after the start) they all but stand still for some minutes.
 - **Fixed on the way:** in very deep folder chains the overview drew names but no worlds (Godot loses the far plane when it
   is too far out for the near one; seen 16 levels down the vast fixture, also before this work).
 - **Performance (demonstrated, quiet machine):** at the overview's budget of 6,000 worlds 0 to 0.7 ms a frame over the build
-  before (spread between rounds 0.5 ms); walking at most 0.29 ms, median 0.04–0.09 ms.
-- **Tests:** WSL Core 1282 passed, 23 skipped; Windows Core 1283 passed, 23 skipped; 0 failed. Behaviour baseline
-  byte-identical with main `bcddbdf`. Smoke tier: 13 journeys, 0 failures; 14 more journeys on the same build, 0 failures.
-  planets-screenshot failed once in five runs of the merged branch on a check this work does not touch ("Hide quick
-  controls", 2026-12-04 07:28 UTC, beside another journey); the cause is **unknown** and it has not come back. Another
-  failure, of its music check, was the new capture step's place in the journey, since moved.
-- **Staged build (not promoted):** `1c8f8775970f` at
-  `C:\Users\David\AppData\Local\FileScape\staging-20261204-075331-2159901\FileScape.exe`.
+  before (spread between rounds 0.5 ms); at 20,000, which the game does not use, 0.7 to 1.2 ms. Walking at most 0.29 ms,
+  median 0.04–0.09 ms.
+- **Tests:** WSL Core 1285 passed, 23 skipped; Windows Core 1286 passed, 23 skipped; 0 failed. Behaviour baseline
+  byte-identical with main `bcddbdf`. Smoke tier: 13 journeys, 0 failures; 15 journeys named on the same build (two of them
+  in the smoke tier too), 0 failures; planets-celestial 254 passed, 0 failed. With the five fixes broken on purpose the
+  same journey fails on each of them. planets-screenshot failed once in six runs of the merged branch on a check this work
+  does not touch ("Hide quick controls", 2026-12-04 07:28 UTC, beside another journey); the cause is **unknown** and it has
+  not come back.
+- **Staged build (not promoted):** its path and commit are in the evidence README. It is made from the last commit of this work.
 - **Provisional:** Subtle as the default. **Unknown:** whether the motion is comfortable and beautiful (only stills and
   single frames of clips were looked at), a really minimised window.
 - **For David:** is Subtle comfortable, above all the large world above; do you miss the overview as a fixed map (its order,
   tilts and distances stay, its rings turn 40–60° in ten minutes); is it right that the surface swings there and back while
-  the overview goes round, so for half of each swing they move in opposite senses.
+  the overview goes round, so for half of each swing they move in opposite senses; may the sky rest for some minutes.
 - **Known limits:** a world low over the overlook's horizon can set while the telescope is open, and its list is made when it
   opens. The far scatter of unnamed worlds stays still. A world above with the fastest possible ring would move its ground
-  at about 0.48 px/s (computed). Clouds and atmosphere do not turn: the atmosphere has no features to show it, and new
-  cloud art was not made. The stars keep their own turn under Off, as before.
+  at about 0.48 px/s (computed). In a large tree a neighbour can pass a small selected world in the overview faster than
+  3 px/s at moments (4.6 in the worst view tried, computed). Clouds and atmosphere do not turn: the atmosphere has no features
+  to show it, and new cloud art was not made. The stars keep their own turn under Off, as before.
+- **Seen on the way, older than this work, not changed:** faint rectangles of 32-pixel blocks on ground and worlds behind a small
+  lamp (the traveller's lantern, the telescope's light). `planet_toon.gdshader` adds its shade for every light of a screen
+  tile, also where the light does not reach: the shade term lacks `ATTENUATION` for lamps. A Hazard World's caution text
+  stays over the overview, and over the next world, if you leave within seconds of arriving.
 
 ## Synth timbre, mapping and zoom corrections (2026-12-01)
 
