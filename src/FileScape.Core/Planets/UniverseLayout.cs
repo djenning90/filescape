@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Serialization;
 using FileScape.Core.Interaction;
 using FileScape.Core.Model;
 using FileScape.Core.Places;
@@ -18,8 +19,17 @@ public enum Discovery
     Unknown,
 }
 
-/// <summary>One world in the overview: a folder (or the hub), where it hangs, its size and how much of it is known.</summary>
-public sealed record UniverseBody(int NodeId, int ParentId, Vector3 Position, float Radius, int Depth, Discovery Discovery, int HiddenChildren, Vector3 OrbitNormal, float OrbitRadius);
+/// <summary>One world in the overview: a folder (or the hub), where it hangs at rest (<see cref="OrbitingUniverse"/> moves it), its size and how much of it is known.</summary>
+public sealed record UniverseBody(int NodeId, int ParentId, Vector3 Position, float Radius, int Depth, Discovery Discovery, int HiddenChildren, Vector3 OrbitNormal, float OrbitRadius)
+{
+    /// <summary>
+    /// Where it hangs from its parent's centre, metres: the exact value <see cref="Position"/> was summed from (subtracting
+    /// positions loses it far out). <see cref="OrbitingUniverse"/> turns it; like <see cref="Position"/> it is at rest.
+    /// Not serialized, so the behaviour baseline stays comparable with the time before it.
+    /// </summary>
+    [JsonIgnore]
+    public Vector3 Offset { get; init; }
+}
 
 /// <summary>
 /// A place the player's attention is on, for the overview's budget (PLANET-101, AD-81): a folder and how far its
@@ -48,6 +58,8 @@ public readonly record struct Reserve(float Ring, float Extent);
 /// Only what the tree already knows is laid out: nothing is listed for the overview. The app
 /// (<c>PlanetWorld.Universe.cs</c>) draws the bodies and lets you fly round them.
 /// </para>
+/// <para>These are the places at rest. <see cref="OrbitingUniverse"/> turns the rings with celestial time (AD-106), and can do
+/// so without a collision because a child system's extent covers every way its own worlds may turn.</para>
 /// Changing any constant here changes every saved mental map of the overview; the layout tests check the invariants
 /// (no overlaps, children on their parent's ring in its plane), not the exact picture.
 /// </summary>
@@ -164,6 +176,7 @@ public static class UniverseLayout
         // Top-down: place children on their parent's tilted ring, angles by cumulative extent.
         // (The expressions below keep their exact operation order: reordering float arithmetic would move worlds.)
         var position = new Dictionary<int, Vector3> { [root] = Vector3.Zero };
+        var offset = new Dictionary<int, Vector3> { [root] = Vector3.Zero };
         var normal = new Dictionary<int, Vector3>();
         var depth = new Dictionary<int, int> { [root] = 0 };
         var bodies = new List<UniverseBody>(order.Count);
@@ -193,7 +206,8 @@ public static class UniverseLayout
                     var share = (2 * extent[c] + Gap) / total * 2 * MathF.PI;
                     var angle = acc + share / 2;
                     acc += share;
-                    position[c] = position[id] + (a * MathF.Cos(angle) + b * MathF.Sin(angle)) * ringRadius[id];
+                    offset[c] = (a * MathF.Cos(angle) + b * MathF.Sin(angle)) * ringRadius[id];
+                    position[c] = position[id] + offset[c];
                     depth[c] = depth[id] + 1;
                 }
             }
@@ -202,7 +216,7 @@ public static class UniverseLayout
             var discovery = node.ScanState == DirScanState.Complete && (node.Flags & NodeFlags.Incomplete) == 0 ? Discovery.Listed
                 : node.ScanState is DirScanState.Complete or DirScanState.Listing ? Discovery.Partial
                 : Discovery.Unknown;
-            bodies.Add(new UniverseBody(id, id == root ? -1 : node.ParentId, position[id], bodyRadius[id], depth[id], discovery, hidden[id], n, ringRadius[id]));
+            bodies.Add(new UniverseBody(id, id == root ? -1 : node.ParentId, position[id], bodyRadius[id], depth[id], discovery, hidden[id], n, ringRadius[id]) { Offset = offset[id] });
         }
 
         return bodies;

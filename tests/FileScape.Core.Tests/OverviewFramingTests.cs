@@ -27,6 +27,9 @@ public sealed class OverviewFramingTests
         return spec.Build();
     }
 
+    /// <summary>The universe's extent as the app has it: what holds every world at every celestial time.</summary>
+    private static float Reach(IReadOnlyList<UniverseBody> bodies) => OrbitingUniverse.Of(bodies, new CelestialMotion(CelestialTuning.Default)).ReachMetres;
+
     /// <summary>The camera distance at which a sphere of <paramref name="size"/> metres fits the overview's 62° lens vertically.</summary>
     private static float Fits(float size) => size / MathF.Tan(31f * MathF.PI / 180f);
 
@@ -39,7 +42,7 @@ public sealed class OverviewFramingTests
         var tree = Broad(22, 14);
         var bodies = new OverviewAttention { Current = 0 }.Layout(tree, null, 0, null, keep: false);
         var root = bodies[0];
-        var extent = OverviewFraming.Extent(bodies, root.Position);
+        var extent = Reach(bodies);
         var max = OverviewFraming.MaxDistance(OverviewFraming.NeighbourhoodSize(root, null), extent);
         max.Should().BeGreaterThanOrEqualTo(Fits(OverviewFraming.SystemSize(root)), "from the farthest zoom the root's whole system fits the view");
         max.Should().BeGreaterThanOrEqualTo(Fits(extent), "and so does the whole universe");
@@ -51,9 +54,9 @@ public sealed class OverviewFramingTests
     {
         // A root whose ring is 9 km across (a vast universe, AD-81's fixture is larger still): 6,000 m showed a fraction of it.
         var root = new UniverseBody(0, -1, Vector3.Zero, 5f, 0, Discovery.Listed, 0, Vector3.UnitY, 9000f);
-        var child = new UniverseBody(1, 0, new Vector3(9000f, 0, 0), 3f, 1, Discovery.Listed, 0, Vector3.UnitY, 1200f);
+        var child = new UniverseBody(1, 0, new Vector3(9000f, 0, 0), 3f, 1, Discovery.Listed, 0, Vector3.UnitY, 1200f) { Offset = new Vector3(9000f, 0, 0) };
         var bodies = new[] { root, child };
-        var extent = OverviewFraming.Extent(bodies, root.Position);
+        var extent = Reach(bodies);
         var max = OverviewFraming.MaxDistance(OverviewFraming.NeighbourhoodSize(root, null), extent);
         max.Should().BeGreaterThan(OverviewFraming.FloorMetres);
         max.Should().BeGreaterThanOrEqualTo(Fits(OverviewFraming.SystemSize(root)), "the root's whole system fits the view");
@@ -63,12 +66,35 @@ public sealed class OverviewFramingTests
     }
 
     [Fact]
+    public void The_far_clip_holds_every_world_at_every_time()
+    {
+        // From any world at the farthest zoom, in any direction: the far clip is a depth, so the worst case is a world
+        // straight behind the focus.
+        var bodies = UniverseLayout.Compute(Broad(22, 14));
+        var universe = OrbitingUniverse.Of(bodies, new CelestialMotion(CelestialTuning.Default));
+        var byId = bodies.ToDictionary(b => b.NodeId);
+        var places = new Vector3[bodies.Count];
+        for (var t = 0.0; t <= 6 * 3600; t += 1200)
+        {
+            universe.Compose(t, 1, 0, Vector3.Zero, places);
+            for (var f = 0; f < bodies.Count; f += 37)
+            {
+                var hood = OverviewFraming.NeighbourhoodSize(bodies[f], byId.GetValueOrDefault(bodies[f].ParentId));
+                var zoom = OverviewFraming.MaxDistance(hood, universe.ReachMetres, universe.ReachOf(f));
+                var farthest = places.Select((p, i) => Vector3.Distance(p, places[f]) + bodies[i].Radius).Max();
+                OverviewFraming.FarClip(zoom, universe.ReachMetres).Should().BeGreaterThan(zoom + farthest);
+                OverviewFraming.FarClip(OverviewFraming.MinMetres, universe.ReachMetres).Should().BeGreaterThan(OverviewFraming.MinMetres + farthest);
+            }
+        }
+    }
+
+    [Fact]
     public void A_selected_world_can_always_be_seen_among_its_neighbours()
     {
         var tree = Broad(22, 14);
         var bodies = UniverseLayout.Compute(tree);
         var byId = bodies.ToDictionary(b => b.NodeId);
-        var extent = OverviewFraming.Extent(bodies, bodies[0].Position);
+        var extent = Reach(bodies);
         foreach (var b in bodies.Where(b => b.ParentId >= 0))
         {
             var parent = byId[b.ParentId];
@@ -86,7 +112,7 @@ public sealed class OverviewFramingTests
     {
         var tree = Spec.WithDirs("root", 5).Build();
         var bodies = UniverseLayout.Compute(tree);
-        var extent = OverviewFraming.Extent(bodies, bodies[0].Position);
+        var extent = Reach(bodies);
         OverviewFraming.MaxDistance(OverviewFraming.NeighbourhoodSize(bodies[0], null), extent).Should().Be(OverviewFraming.FloorMetres, "never more constrained than before");
         OverviewFraming.MaxDistance(1e9f, 1e9f).Should().Be(OverviewFraming.CeilingMetres);
         OverviewFraming.MaxDistance(1e5f, 200f).Should().Be(OverviewFraming.FloorMetres, "the universe's extent caps the neighbourhood (never beyond 3 × the map), but not below the floor");
