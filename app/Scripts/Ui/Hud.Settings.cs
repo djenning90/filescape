@@ -48,6 +48,9 @@ public partial class Hud
     /// <summary>The least room kept above and below Settings, viewport units: as Help's, so neither touches the window's edge.</summary>
     private const float SettingsMargin = 16f;
 
+    /// <summary>Room between the settings and their scroll bar, viewport units.</summary>
+    private const int SettingsBarGap = 6;
+
     /// <summary>The settings' small print colour (notes under the choices, where the preferences are saved).</summary>
     private static readonly Color SettingsNoteColor = new(0.7f, 0.78f, 0.92f);
 
@@ -57,6 +60,9 @@ public partial class Hud
     public Rect2 SettingsPanelRect => _settingsPanel.GetGlobalRect();
     /// <summary>The part of the panel the settings are seen through and its Close button, viewport units (probes: what is in reach in a short window).</summary>
     public Rect2 SettingsScrollRect => _settingsScroll.GetGlobalRect();
+
+    /// <summary>The settings do not all fit the window, so they scroll.</summary>
+    public bool SettingsScrolls => _settingsScroll.GetVScrollBar() is { Visible: true };
     public Rect2 SettingsCloseRect => _settingsClose.GetGlobalRect();
     public Rect2 SettingsButtonRect => _settingsButton.GetGlobalRect();
     public Rect2 ReverseHorizontalRect => _reverseH.GetGlobalRect();
@@ -104,11 +110,16 @@ public partial class Hud
         var title = new Label { Text = "Settings" };
         title.AddThemeFontSizeOverride("font_size", 18);
         _settingsFrame.AddChild(title);
-        _settingsScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+        // Reserve: the scroll bar's room is kept also while there is none. Otherwise the rows get wider without it, a path wraps
+        // to fewer lines, the panel shrinks, the bar comes back, and the panel's height never settles.
+        _settingsScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Reserve, FollowFocus = true };
         _settingsFrame.AddChild(_settingsScroll);
-        var v = _settingsRows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var rowsPad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        rowsPad.AddThemeConstantOverride("margin_right", SettingsBarGap);
+        _settingsScroll.AddChild(rowsPad);
+        var v = _settingsRows = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 8);
-        _settingsScroll.AddChild(v);
+        rowsPad.AddChild(v);
 
         Label Section(string text)
         {

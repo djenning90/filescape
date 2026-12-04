@@ -88,6 +88,7 @@ public partial class PlanetsProbe
         var row = App.Hud.CelestialMotionRect;
         Log(F($"Settings: the panel is {panel.Size.X:0}×{panel.Size.Y:0} units at UI {scale:0.##} = {panel.Size.X * scale:0}×{panel.Size.Y * scale:0} px; the Celestial motion row at ({row.Position.X:0},{row.Position.Y:0}) {row.Size.X:0}×{row.Size.Y:0}"));
         Check(view.Encloses(panel) && App.Hud.SettingsScrollRect.Encloses(row) && panel.Encloses(App.Hud.SettingsCloseRect), F($"Settings fits the window ({view.Size.X:0}×{view.Size.Y:0} units), with the row and Close in view"));
+        await SettingsHeightSettled(F($"{App.GetWindow().Size.X}×{App.GetWindow().Size.Y} at UI {scale:0.##}"));
         await Shot("settings-celestial-motion");
 
         // Another setting is changed by a click: the motion stays unchosen.
@@ -158,6 +159,7 @@ public partial class PlanetsProbe
             var (view, panel) = (App.GetViewport().GetVisibleRect(), App.Hud.SettingsPanelRect);
             Check(view.Encloses(panel) && App.Hud.SettingsScrollRect.Encloses(App.Hud.CelestialMotionRect) && panel.Encloses(App.Hud.SettingsCloseRect) && view.Encloses(App.Hud.SettingsCloseRect),
                 F($"1280×720 at UI {scale:0.##}: Settings ({panel.Size.X:0}×{panel.Size.Y:0} units at {panel.Position.X:0},{panel.Position.Y:0}) fits the window ({view.Size.X:0}×{view.Size.Y:0}); Tab brings the Celestial motion row into view; Close is in reach"));
+            await SettingsHeightSettled(F($"1280×720 at UI {scale:0.##}"));
             await Shot(F($"settings-celestial-motion-1280x720-ui{scale:0.00}"));
             await Click(App.Hud.SettingsCloseRect.GetCenter());
             await Until(() => !App.Hud.SettingsVisible, 2);
@@ -167,6 +169,21 @@ public partial class PlanetsProbe
         window.ContentScaleFactor = scale0;
         window.Size = size0;
         await Frames(8);
+    }
+
+    /// <summary>The panel keeps one size (its texts wrap by its width, and its width depends on the scroll bar), and scrolls only where the window is shorter than it needs.</summary>
+    private async Task SettingsHeightSettled(string where)
+    {
+        var sizes = new HashSet<Vector2>();
+        for (var i = 0; i < 20; i++)
+        {
+            sizes.Add(App.Hud.SettingsPanelRect.Size);
+            await Frames(1);
+        }
+
+        var (panel, view) = (App.Hud.SettingsPanelRect, App.GetViewport().GetVisibleRect());
+        var full = panel.Size.Y >= view.Size.Y - 2 * 16 - 1; // all the room there is: 16 units are kept above and below (Hud.Settings)
+        Check(sizes.Count == 1 && App.Hud.SettingsScrolls == full, F($"{where}: Settings keeps its size for 20 frames ({string.Join(", ", sizes)}) and scrolls only in a window too short for it (scrolls {App.Hud.SettingsScrolls}, window {view.Size.Y:0} units high)"));
     }
 
     /// <summary>The drop-down's row of a setting.</summary>
