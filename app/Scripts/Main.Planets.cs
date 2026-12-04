@@ -34,6 +34,7 @@ public partial class Main : IWorldSession
             OverviewDetailEnabled = !_testInstruments.DetailOff,
             OverviewLooksVaried = !_testInstruments.LookPlain,
             OverviewBudget = _testInstruments.OverviewBudget ?? OverviewAttention.DefaultBudget,
+            CelestialInstruments = _testCelestial,
         };
         _planets.ProbeRootLook = _testRootLook; // instrument (--test-root-look): a fixture shown with a root's look
         _planets.WorldClickDismisses = DismissOnWorldClick; // AD-83 (Main.KeyboardOwner): a world click closes the panels beside it

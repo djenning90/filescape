@@ -622,6 +622,7 @@ public partial class Hud : CanvasLayer
         UpdateCaptureFeedback(nowS); // Hud.Screenshot: expiry and placement
         UpdateReader(); // Hud.Reader: a heading to scroll to once the text is laid out
         if (_help.Visible) FitHelp();
+        if (_settingsPanel.Visible) FitSettings(); // Hud.Settings.cs
 
         // The left column stacks: the place panel grows (connection, problems), Destinations and chips follow it, and
         // Destinations stops above the legend; the hint sits between the legend and the inspector (VISI-01). All in

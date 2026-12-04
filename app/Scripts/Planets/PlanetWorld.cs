@@ -42,6 +42,8 @@ namespace FileScape.App.Planets;
 /// names in the sky, the travel effects.</item>
 /// <item><b>.Universe</b>: the overview (T): every known folder as nested star systems, its camera and landing.
 /// <b>.Discovery</b>: what the open overview lists by itself, its indicator and pause (PLANET-76..78).</item>
+/// <item><b>.Celestial</b>: the one celestial time and motion model that the sky and the overview share (AD-106).
+/// <b>.CelestialSky</b>: where the worlds in the sky hang at that time.</item>
 /// <item><b>.Bench</b>: the repository workbench (PLANET-29). <b>.Routes</b>: remembered routes. <b>.Probe</b>: what
 /// probes read.</item>
 /// <item><b>.Bell</b>: the bell tower and the telescope (PLANET-55/56/73); <b>.Telescope</b>: looking through it (AD-85). <b>.Whimsy</b>: the lighthouse and the
@@ -297,6 +299,9 @@ public partial class PlanetWorld : Node3D
         // destination's listing, and in the overview, which shows no shooting star).
         UpdateSky(dt);
         diagT = FrameDiag.Lap(FrameSection.Sky, diagT);
+        UpdateCelestialClock(delta); // PlanetWorld.Celestial: this frame's celestial time, before anything is placed by it
+        UpdateCelestialSky(); // PlanetWorld.CelestialSky: the worlds in the sky, before every return below
+        diagT = FrameDiag.Lap(FrameSection.Celestial, diagT);
         RunDeliveries();
         diagT = FrameDiag.Lap(FrameSection.Deliveries, diagT);
         _overlay.Visible = true;

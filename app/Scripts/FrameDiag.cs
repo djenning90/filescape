@@ -32,6 +32,7 @@ public enum FrameSection
     BuildCurrent,
     Compose,
     StateWrite,
+    Celestial,
 }
 
 /// <summary>

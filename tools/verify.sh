@@ -328,6 +328,9 @@ if [[ "$LEVEL" == full || "$LEVEL" == release ]]; then
   # PLANET-60: the sky's slow turn (far below camera drift standing still) and a shooting star standing and in flight;
   # none just after a landing or in the overview.
   journey planets-sky planets-sky.log 200 --automate=planets-sky --root=sample --vis=planets --test-shell=record --ui-scale=1 --tier=functional
+  # CMOT-1..21 (AD-106): the worlds' slow motion: its Settings row by mouse and keys, the clock through Off, a background
+  # window, the overview and a skip; then the surface's and the overview's own checks.
+  journey planets-celestial planets-celestial.log 300 --automate=planets-celestial --root=sample --vis=planets --test-shell=record --ui-scale=1 --tier=functional
   # PLANET-67/68: vertical look (drags up and down) on arrival, after and while walking, the overlook view, after a
   # landing, a Hazard World and the overview; every step of a sweep tilts the view; the wheel zooms during the arrival.
   journey planets-look planets-look.log 250 --automate=planets-look --root=sample --vis=planets --test-shell=record --ui-scale=1 --tier=functional
@@ -397,6 +400,7 @@ if [[ "$LEVEL" == release ]]; then
   journey explore-ui1.25 walk-explore.log 300 --automate=walk-explore "--root=$W" --ui-scale=1.25 --tier=functional
   journey places-ui1.25 places.log 300 --automate=places "--root=$R" --ui-scale=1.25 --tier=functional
   journey planets-ui1.25 planets-journey.log 300 --automate=planets-journey --root=sample --vis=planets --test-shell=record --ui-scale=1.25 --tier=functional
+  journey planets-celestial-settings-ui1.25 planets-celestial.log 200 --automate=planets-celestial --celestial-part=settings --root=sample --vis=planets --test-shell=record --ui-scale=1.25 --tier=functional
   journey walk-ui1.25 walk.log 420 --automate=walk "--root=$W" --ui-scale=1.25 --tier=functional
   run_queued   # the journeys so far (AD-91), before the measurement and the real-input probes
   journey walk-perf walk-perf.log 200 --automate=walk-perf "--root=$W" --ui-scale=1
@@ -416,6 +420,11 @@ if [[ "$LEVEL" == release ]]; then
   done
   recording_step planets-recording 400 "$OUT/planets-recording.avi" \
     "$EXE" --write-movie "$OUTW\\planets-recording.avi" --fixed-fps 30 -- --automate=planets-reel --root=sample --vis=planets --test-shell=record "--out=$OUTW\\planets-recording" --window=1280x720 --ui-scale=1 --tier=functional
+  # CMOT-18 (AD-106): celestial motion at its real speed, to judge by eye: standing on the Starter Sky, its overview, a flight out and back.
+  for clip in surface overview flight; do
+    recording_step "planets-celestial-clip-$clip" 400 "$OUT/planets-celestial-clip-$clip.avi" \
+      "$EXE" --write-movie "$OUTW\\planets-celestial-clip-$clip.avi" --fixed-fps 30 -- --automate=planets-celestial "--celestial-part=clip-$clip" --root=sample --vis=planets --test-shell=record "--out=$OUTW\\planets-celestial-clip-$clip" --window=1280x720 --ui-scale=1 --tier=functional
+  done
   recording_step recording 400 "$OUT/explore-recording.avi" \
     "$EXE" --write-movie "$OUTW\\explore-recording.avi" --fixed-fps 30 -- --automate=walk-explore "--root=$W" "--out=$OUTW\\recording" --window=1280x720 --ui-scale=1
 fi

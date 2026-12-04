@@ -227,6 +227,10 @@ public partial class Main : Node3D
         _testListDelayMatch = args.TestListDelayMatch;
         _testBroad = args.TestBroad;
         _testInstruments = (args.TestPlayDiscoveryOff, args.TestOverviewDetailOff, args.TestOverviewLookPlain, args.TestOverviewBudget);
+        _testCelestial = new Planets.CelestialInstruments(
+            args.TestCelestial,
+            TimeSpan.FromMinutes(args.TestCelestialMinutes ?? 0),
+            args.TestCelestialRate ?? 1);
         _testRootLook = args.TestRootLook switch { "windows" => FileScape.Core.Planets.WorldKind.WindowsRoot, "wsl" => FileScape.Core.Planets.WorldKind.WslRoot, _ => null };
         _recordShell = args.TestShellRecord;
         if (args.SpaciousLayout) _placeParams = PlaceParams.Spacious;
@@ -314,6 +318,9 @@ public partial class Main : Node3D
 
     /// <summary>--test-play-discovery=off, --test-overview-detail=off, --test-overview-look=plain (AppArgs; PLANET-90..92 before/after instruments).</summary>
     private (bool PlayDiscoveryOff, bool DetailOff, bool LookPlain, int? OverviewBudget) _testInstruments;
+
+    /// <summary>--test-celestial, --test-celestial-minutes, --test-celestial-rate (instruments, CMOT-20); none of them for a person's launch.</summary>
+    private Planets.CelestialInstruments _testCelestial = FileScape.App.Planets.CelestialInstruments.None;
 
     /// <summary>--test-root-look (instrument, PLANET-119): the launch folder shown with a root's look; null for a person's launch.</summary>
     private FileScape.Core.Planets.WorldKind? _testRootLook;
@@ -732,6 +739,7 @@ public partial class Main : Node3D
         {
             // The planetary world (AD-39) owns its camera, movement and signs; the session, HUD and state file stay shared.
             var pointerBlocked = !_windowFocused || ModalOpen;
+            _planets.CelestialHeld = !_windowFocused; // CMOT-16: the background holds the worlds; a dialog does not (Settings shows Off and Subtle act; an open drop-down list takes the window's focus, so it does, and lets go)
             var blockedKeys = pointerBlocked || GetViewport().GuiGetFocusOwner() != null || KeyboardPanel != KeyPanel.None; // AD-68
             _planets.Tick(delta, blockedKeys, pointerBlocked);
             diagT = FrameDiag.Lap(FrameSection.PlanetsTick, diagT);

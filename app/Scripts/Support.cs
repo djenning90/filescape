@@ -88,6 +88,17 @@ public sealed record CommandLine
     /// instead of <see cref="FileScape.Core.Planets.OverviewAttention.DefaultBudget"/> (bodies against frame time).</summary>
     public int? TestOverviewBudget { get; init; }
 
+    /// <summary>
+    /// Celestial motion's instruments (CMOT-20, AD-106). --test-celestial=off|subtle: this setting whatever the preferences
+    /// say ("off" is the stationary sky to compare with). --test-celestial-minutes=N: celestial time and the stars have
+    /// already run N minutes at the start. --test-celestial-rate=K: celestial time runs K times faster (a time-lapse).
+    /// </summary>
+    public FileScape.Core.Planets.CelestialMotionSetting? TestCelestial { get; init; }
+
+    public double? TestCelestialMinutes { get; init; }
+
+    public double? TestCelestialRate { get; init; }
+
     /// <summary>--test-relief=classic (comparison instrument, PLANET-59): ordinary worlds keep the hills they had before 2026-11-17, for before/after screenshots in one build.</summary>
     public bool TestClassicRelief { get; init; }
 
@@ -150,6 +161,9 @@ public sealed record CommandLine
             TestShellRecord = Get("test-shell") == "record",
             TestListDelayMs = Get("test-list-delay-ms") is { } ld ? int.Parse(ld, CultureInfo.InvariantCulture) : null,
             TestListDelayMatch = Get("test-list-delay-match"),
+            TestCelestial = Get("test-celestial") is { } tc ? FileScape.Core.Planets.CelestialMotionSettings.FromKey(tc) ?? throw new FormatException($"--test-celestial={tc}: off or subtle") : null,
+            TestCelestialMinutes = Get("test-celestial-minutes") is { } cm ? double.Parse(cm, CultureInfo.InvariantCulture) : null,
+            TestCelestialRate = Get("test-celestial-rate") is { } cr ? double.Parse(cr, CultureInfo.InvariantCulture) : null,
             TestClassicRelief = Get("test-relief") == "classic",
             TestBroad = Get("test-broad") != null,
             TestPlayDiscoveryOff = Get("test-play-discovery") == "off",
