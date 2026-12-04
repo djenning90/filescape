@@ -41,7 +41,7 @@ at): `%LOCALAPPDATA%\FileScape\evidence\2026-12-03-celestial\README.txt`.
 - **Fixed on the way:** in very deep folder chains the overview drew names but no worlds (Godot loses the far plane when it
   is too far out for the near one; seen 16 levels down the vast fixture, also before this work).
 - **Performance (demonstrated, quiet machine):** at the overview's budget of 6,000 worlds 0 to 0.7 ms a frame over the build
-  before (spread between rounds 0.5 ms); at 20,000, which the game does not use, 0.7 to 1.2 ms. Walking at most 0.29 ms,
+  before (spread between rounds 0.5 ms); at 20,000, which the game does not use, 0.7 to 1.4 ms. Walking at most 0.29 ms,
   median 0.04–0.09 ms.
 - **Tests:** WSL Core 1285 passed, 23 skipped; Windows Core 1286 passed, 23 skipped; 0 failed. Behaviour baseline
   byte-identical with main `bcddbdf`. Smoke tier: 13 journeys, 0 failures; 15 journeys named on the same build (two of them
