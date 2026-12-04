@@ -8,8 +8,8 @@ namespace FileScape.Core.Tests;
 
 /// <summary>
 /// Where the worlds in a surface's sky hang as they move (CMOT-2, CMOT-4, CMOT-7, CMOT-9; AD-106), on real compositions:
-/// the crown turns as one rigid ring, stays as high as it was composed and near its pads, the belt goes round its own ring,
-/// and a pair of worlds sees the same geometry from both surfaces.
+/// the crown and the belt turn as one rigid sky, which stays as high as it was composed and near its pads, no moon crosses
+/// the view faster than a world may, and a pair of worlds sees the same geometry from both surfaces.
 /// </summary>
 public sealed class CelestialSkyTests(SampleSkyFixture sky, ITestOutputHelper output) : IClassFixture<SampleSkyFixture>
 {
@@ -29,8 +29,7 @@ public sealed class CelestialSkyTests(SampleSkyFixture sky, ITestOutputHelper ou
     {
         foreach (var c in Compositions())
         {
-            foreach (var k in Crown(c)) CelestialSky.Centre(k.Position, Motion.SkySwingRadians(c.FolderId, CelestialSky.ChildPads(c), 0)).Should().Be(k.Position);
-            foreach (var k in c.SkyBodies.Where(k => k.InBelt)) CelestialSky.BeltPlace(k.Position, c.BeltNormal, Motion.BeltRadians(c.FolderId, 0)).Should().Be(k.Position);
+            foreach (var k in c.SkyBodies) CelestialSky.Centre(k.Position, Motion.SkySwingRadians(c.FolderId, CelestialSky.ChildPads(c), 0)).Should().Be(k.Position);
         }
     }
 
@@ -77,21 +76,19 @@ public sealed class CelestialSkyTests(SampleSkyFixture sky, ITestOutputHelper ou
     }
 
     [Fact]
-    public void The_belt_goes_round_its_own_ring()
+    public void The_belt_swings_with_the_crown_and_never_meets_it()
     {
         var belts = Compositions().Where(c => c.SkyBodies.Any(k => k.InBelt)).ToList();
         belts.Should().NotBeEmpty();
         foreach (var c in belts)
         {
-            c.BeltNormal.Length().Should().BeApproximately(1, 1e-5f);
             var moons = c.SkyBodies.Where(k => k.InBelt).Select(k => k.Position).ToList();
-            // Beyond the crown at every moment (that too turns at a constant distance), so a moon never meets a world.
-            moons[0].Length().Should().BeGreaterThan(Crown(c).Max(k => k.Position.Length() + k.Radius) + 2);
-            foreach (var m in moons) Math.Abs(Vector3.Dot(m, c.BeltNormal)).Should().BeLessThan(1e-3f * m.Length(), "the normal is the composed ring's");
-            // One place on: every moon stands where its neighbour was (the moons are evenly spaced), so the ring is the same ring.
-            var step = 2 * Math.PI / moons.Count;
-            var turned = moons.Select(m => CelestialSky.BeltPlace(m, c.BeltNormal, step)).ToList();
-            foreach (var m in turned) moons.Min(o => Vector3.Distance(o, m)).Should().BeLessThan(0.01f);
+            moons[0].Length().Should().BeGreaterThan(Crown(c).Max(k => k.Position.Length() + k.Radius) + 2, "the belt is outside the crown, and both keep their distance from the planet");
+            var swing = Motion.SkySwingOf(CelestialSky.ChildPads(c)).Value * Math.PI / 180;
+            foreach (var k in Crown(c))
+            {
+                foreach (var m in moons) Vector3.Distance(CelestialSky.Centre(m, swing), CelestialSky.Centre(k.Position, swing)).Should().BeApproximately(Vector3.Distance(m, k.Position), 0.01f, "one sky, turned as a whole");
+            }
         }
     }
 
@@ -130,6 +127,73 @@ public sealed class CelestialSkyTests(SampleSkyFixture sky, ITestOutputHelper ou
         output.WriteLine($"{pairs} parent-child pairs in the sample; the smallest gap between a parent and a world beside it, over every swing: {smallest:0.0} m");
         pairs.Should().BeGreaterThan(10);
         smallest.Should().BeGreaterThan(10);
+    }
+
+    /// <summary>The walking camera's scale at the middle of a 900 px tall window, pixels per radian (a 62° lens, PlanetWorld.Walk).</summary>
+    private const double PixelsPerRadian = 900 / 2.0 / 0.6008606;
+
+    [Fact]
+    public void The_belts_moons_keep_the_skys_speed_limit_on_their_own_world_and_on_the_worlds_below_it()
+    {
+        // From a child world the belt of the world above is three to five times as large and hangs close by. The child swings
+        // round the world above too, so a belt with a turn of its own adds the two speeds (it did, to 2.3 px/s).
+        const double LimitPixelsPerSecond = 0.45, Step = 10; // seconds
+        var tree = Sample();
+        var (moonsSeen, own, above) = (0, 0.0, 0.0);
+        foreach (var c in Worlds(tree).Where(c => c.SkyBodies.Any(k => k.InBelt)))
+        {
+            var moons = c.SkyBodies.Where(k => k.InBelt).ToList();
+            var eyes = new List<(Vector3 Eye, SkyBody? Child, PlanetComposition? Comp)> { (c.Surface.PointAt(c.Arrival.Up) + c.Arrival.Up * 2, null, null) };
+            foreach (var k in Crown(c).Where(k => tree[k.TargetId].IsDirectory))
+            {
+                var child = PlanetComposer.Compose(tree, k.TargetId);
+                eyes.Add((child.Surface.PointAt(child.Arrival.Up) + child.Arrival.Up * 2, k, child));
+            }
+
+            foreach (var (eye, child, comp) in eyes)
+            {
+                // Where a moon is, seen from the eye's world, which stands still.
+                Vector3 Seen(SkyBody m, double t)
+                {
+                    var at = CelestialSky.Centre(m.Position, Motion.SkySwingRadians(c.FolderId, CelestialSky.ChildPads(c), t));
+                    if (child == null) return at - eye;
+                    Matrix4x4.Invert(Placement(child, comp!, Motion.SkySwingRadians(c.FolderId, CelestialSky.ChildPads(c), t)), out var inverse);
+                    return Vector3.Transform(at, inverse) - eye;
+                }
+
+                // Hidden by the ground you stand on, or by the world above (a ball of its own radius, seen from here).
+                static bool Hides(Vector3 eye, Vector3 toMoon, Vector3 centre, float radius)
+                {
+                    var along = Math.Clamp(Vector3.Dot(centre - eye, toMoon) / toMoon.LengthSquared(), 0, 1);
+                    return Vector3.Distance(eye + toMoon * along, centre) < radius;
+                }
+
+                var ground = (comp ?? c).Shape.Radius - 0.5f; // a little less: relief
+                for (var t = 0.0; t < 4 * 3600; t += 120)
+                {
+                    foreach (var m in moons)
+                    {
+                        var (a, b) = (Seen(m, t), Seen(m, t + Step));
+                        if (Hides(eye, a, Vector3.Zero, ground)) continue;
+                        if (child != null)
+                        {
+                            Matrix4x4.Invert(Placement(child, comp!, Motion.SkySwingRadians(c.FolderId, CelestialSky.ChildPads(c), t)), out var above1);
+                            if (Hides(eye, a, above1.Translation, c.Shape.Radius * comp!.Shape.Radius / child.Radius)) continue;
+                        }
+
+                        moonsSeen++;
+                        var speed = Math.Atan2(Vector3.Cross(a, b).Length(), Vector3.Dot(a, b)) / Step * PixelsPerRadian;
+                        if (child == null) own = Math.Max(own, speed);
+                        else above = Math.Max(above, speed);
+                    }
+                }
+            }
+        }
+
+        output.WriteLine($"{moonsSeen} moons above a horizon over four hours; the fastest {own:0.00} px/s from their own arrival meadow, {above:0.00} px/s from a world below");
+        moonsSeen.Should().BeGreaterThan(0);
+        own.Should().BeLessThan(LimitPixelsPerSecond);
+        above.Should().BeLessThan(LimitPixelsPerSecond);
     }
 
     /// <summary>PlanetWorld.ChildPlacement in System.Numerics, its centre turned as the app turns it. The basis is the rest one.</summary>

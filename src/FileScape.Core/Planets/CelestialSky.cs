@@ -7,16 +7,18 @@ namespace FileScape.Core.Planets;
 /// <see cref="CelestialMotion"/> and a centre in the planet's own frame (metres, +Y the arrival pole). It exists in Core so
 /// the app's sky, its picking, its telescope and the tests use one construction.
 /// <para>
-/// What a change must preserve: the worlds that hang over a planet (its crown) turn by <b>one</b> angle about the arrival
-/// pole. So every distance between them, to the planet and above the horizon is the composed one at every moment, and each
-/// keeps the bearing of its pad to within the swing. Only centres turn; which way a world is turned is decided by its rest
-/// place (PlanetWorld.ChildPlacement), so the ground you land on never rotates. The belt of small moons has no pads and goes
-/// round its own tilted ring. Pure; angles are radians.
+/// What a change must preserve: everything that hangs over a planet (its crown of worlds and its belt of small moons) turns by
+/// <b>one</b> angle about the arrival pole. So every distance between them, to the planet and above the horizon is the
+/// composed one at every moment, and each world keeps the bearing of its pad to within the swing. The belt went round its own
+/// ring at first, at up to 2° a minute; from a world below, where it passes close by at several times its size, its moons
+/// then crossed the view four times too fast (CMOT-4). With one angle the whole sky turns round every world in it at that
+/// angle's rate, however near two of them are. Only centres turn; which way a world is turned is decided by its rest
+/// place (PlanetWorld.ChildPlacement), so the ground you land on never rotates. Pure; angles are radians.
 /// </para>
 /// </summary>
 public static class CelestialSky
 {
-    /// <summary>The centre of a world of the crown: its composed centre turned about the arrival pole by the system's swing.</summary>
+    /// <summary>The centre of a world of the crown or a belt moon: its composed centre turned about the arrival pole by the system's swing.</summary>
     public static Vector3 Centre(Vector3 rest, double swingRadians) => CelestialMotion.Turn(rest, Vector3.UnitY, swingRadians);
 
     /// <summary>How many pads lead down from a world: what decides how far its crown may swing (<see cref="CelestialMotion.SkySwingOf"/>). The way back has its own place and does not count.</summary>
@@ -30,9 +32,6 @@ public static class CelestialSky
 
         return n;
     }
-
-    /// <summary>The centre of a belt moon: turned about the belt's own axis (<see cref="PlanetComposition.BeltNormal"/>).</summary>
-    public static Vector3 BeltPlace(Vector3 rest, Vector3 beltNormal, double beltRadians) => CelestialMotion.Turn(rest, beltNormal, beltRadians);
 
     /// <summary>
     /// A centre part of the way from one place to another, round the planet instead of through it: the direction follows

@@ -611,6 +611,7 @@ public partial class PlanetWorld : Node3D
         }
 
         _current.Node.Transform = Transform3D.Identity;
+        ShadowsFollowTheGround(_current); // PlanetWorld.CelestialSky: its things cast again, and (in Seat) those of the world you left no more
         var diagN = FrameDiag.Now;
         BuildNeighbours(tree, keep, reusable, sameWorld);
         FrameDiag.Note(FormattableString.Invariant($"neighbours {_children.Count} {FrameDiag.Ms(diagN, FrameDiag.Now):0.0}ms"));
@@ -746,6 +747,7 @@ public partial class PlanetWorld : Node3D
         body.Node.AddChild(body.Visual);
         body.Full = true;
         TurnBelt(body); // its moons stand where they do at this moment (PlanetWorld.CelestialSky)
+        ShadowsFollowTheGround(body);
         // The app's own sample, or a gallery world (PLANET-130: by its marker, its contents, a picture library such as a
         // redirected Pictures folder, or standing inside a gallery; DJ allowed pictures to be read as you walk there).
         body.AutoThumbnails = InStarterSky(tree, body.FolderId) || (_s.IsLive && body.Comp.Media.IsGallery);
@@ -757,6 +759,7 @@ public partial class PlanetWorld : Node3D
         body.Visual = TakeOrBuild(tree, body, full: false);
         body.Node.AddChild(body.Visual);
         body.Full = false;
+        ShadowsFollowTheGround(body);
     }
 
     /// <summary>Detaches a body's visual into the cache (or frees it when the cache is full).</summary>

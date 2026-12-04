@@ -65,10 +65,6 @@ public sealed class CelestialMotion
     public double SkySwingRadians(int folderId, int childPads, double tSeconds) =>
         (childPads > Tuning.CrowdedPads ? _crowdedSkySwingRadians : _skySwingRadians) * Math.Sin(Tuning.SkySwingsPerOrbit * OrbitRadians(folderId, tSeconds));
 
-    /// <summary>How far <paramref name="folderId"/>'s belt of small moons has turned about its own axis since time zero, [0, 2π).</summary>
-    public double BeltRadians(int folderId, double tSeconds) =>
-        Math.Tau * Fraction(tSeconds / OrbitSeconds(folderId) * Tuning.BeltTurnsPerOrbit); // from the unwrapped time: a part turn per orbit does not close when the orbit does
-
     /// <summary>How far <paramref name="folderId"/>'s miniature globe has turned on its own axis, [0, 2π). Decoration: never use it for a position.</summary>
     public double SpinRadians(int folderId, double tSeconds) =>
         Tuning.SlowestSpin == TimeSpan.Zero ? 0 : Math.Tau * Fraction(tSeconds / PeriodSeconds(folderId, SpinSalt, Tuning.FastestSpin, Tuning.SlowestSpin));

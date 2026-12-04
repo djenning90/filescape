@@ -36,7 +36,6 @@ public class CelestialMotionTests
         {
             Motion.OrbitRadians(id, 0).Should().Be(0);
             Motion.SkySwingRadians(id, 5, 0).Should().Be(0);
-            Motion.BeltRadians(id, 0).Should().Be(0);
             Motion.SpinRadians(id, 0).Should().Be(0);
         }
     }
@@ -62,7 +61,6 @@ public class CelestialMotionTests
             for (var t = -30.0; t < period + 60; t += Step)
             {
                 Apart(Motion.OrbitRadians(id, t + Step), Motion.OrbitRadians(id, t)).Should().BeApproximately(Math.Tau * Step / period, 1e-9);
-                Apart(Motion.BeltRadians(id, t + Step), Motion.BeltRadians(id, t)).Should().BeApproximately(Math.Tau * Step / period / 3, 1e-9);
                 Math.Abs(Motion.SkySwingRadians(id, 5, t + Step) - Motion.SkySwingRadians(id, 5, t)).Should().BeLessThan(1e-4);
             }
 
@@ -140,9 +138,6 @@ public class CelestialMotionTests
         var noSwing = new CelestialMotion(CelestialTuning.Default with { SkySwing = Degrees.Zero, CrowdedSkySwing = Degrees.Zero });
         (noSwing.SkySwingRadians(5, 5, T), noSwing.SkySwingRadians(5, 40, T)).Should().Be((0.0, 0.0));
         noSwing.OrbitRadians(5, T).Should().Be(Motion.OrbitRadians(5, T));
-        var noBelt = new CelestialMotion(CelestialTuning.Default with { BeltTurnsPerOrbit = 0 });
-        noBelt.BeltRadians(5, T).Should().Be(0);
-        noBelt.SkySwingRadians(5, 5, T).Should().Be(Motion.SkySwingRadians(5, 5, T));
         var noSpin = new CelestialMotion(CelestialTuning.Default with { FastestSpin = TimeSpan.Zero, SlowestSpin = TimeSpan.Zero });
         noSpin.SpinRadians(5, T).Should().Be(0);
         noSpin.OrbitRadians(5, T).Should().Be(Motion.OrbitRadians(5, T));
@@ -157,7 +152,6 @@ public class CelestialMotionTests
                      good with { FastestOrbit = TimeSpan.Zero },
                      good with { SlowestOrbit = TimeSpan.FromMinutes(10) },
                      good with { SkySwing = Degrees.Of(float.NaN) },
-                     good with { BeltTurnsPerOrbit = float.PositiveInfinity },
                      good with { FastestSpin = TimeSpan.Zero },
                      good with { LongestStep = TimeSpan.Zero },
                  })

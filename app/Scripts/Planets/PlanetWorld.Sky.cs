@@ -78,10 +78,10 @@ public partial class PlanetWorld
     /// <summary>Where the current or last shooting star started, a world direction (probes).</summary>
     public Vector3 MeteorFrom => _meteorFrom;
 
-    /// <summary>Advances the turn and the shooting stars, and writes them into the current sky material.</summary>
+    /// <summary>Advances the turn and the shooting stars, and writes them into the current sky material. A time-lapse of the worlds (--test-celestial-rate) speeds the stars up by as much, so it shows the two together as they are in the game; the rate is 1 otherwise.</summary>
     private void UpdateSky(float dt)
     {
-        _skyTurnRadians = Mathf.Wrap(_skyTurnRadians + Mathf.DegToRad(SkyTurnDegreesPerMinute / 60f) * dt, 0f, Mathf.Tau);
+        _skyTurnRadians = Mathf.Wrap(_skyTurnRadians + Mathf.DegToRad(SkyTurnDegreesPerMinute / 60f) * dt * (float)_celestialClock.InstrumentRate, 0f, Mathf.Tau);
         _sinceLandingSeconds = Busy ? 0 : _sinceLandingSeconds + dt;
         if (_nextMeteorIn < 0) _nextMeteorIn = _skyRng.RandfRange(MeteorMinIntervalSeconds, MeteorMaxIntervalSeconds);
         if (_meteorAge >= 0)

@@ -7,8 +7,8 @@ namespace FileScape.App.Planets;
 /// Where the worlds in the surface's sky hang at this frame's celestial time (CMOT-2, CMOT-6, CMOT-9, CMOT-13; AD-106).
 /// Owns each neighbour's <b>seat</b> (its rest place and what moves it) and is the only code that places a neighbour's node.
 /// Once a frame, before anything reads where the worlds are, it turns every seat to <see cref="CelestialNow"/>: the child
-/// worlds swing together round the arrival pole, the parent by its own system's swing seen from here, and the belt of small
-/// moons goes round its ring. Pads, names, picking, the telescope, flights and route beads read the nodes or
+/// worlds and the belt of small moons swing together round the arrival pole, and the parent by its own system's swing seen
+/// from here. Pads, names, picking, the telescope, flights and route beads read the nodes or
 /// <see cref="SkyPlaceNow"/>, so they follow without a rule of their own.
 /// <para>
 /// What a change must preserve:
@@ -18,6 +18,7 @@ namespace FileScape.App.Planets;
 /// you land on is always the rest frame, and the world you stand on stays the identity;</item>
 /// <item>a parent and child use the same angle, the <b>parent's</b> folder's, on both surfaces: the parent's place seen from
 /// the child is exactly the inverse of the child's place seen from the parent, which is why a landing shows no jump;</item>
+/// <item>nothing in the sky casts a shadow (<see cref="ShadowsFollowTheGround"/>): it would move over the ground you stand on;</item>
 /// <item>one time per frame. What is built later in a frame is placed at once with the same <see cref="CelestialNow"/>;</item>
 /// <item>a world that is being drawn never jumps when a listing hangs it elsewhere: it eases from where it is drawn. That
 /// needs its drawn transform to be in the current frame, so after a landing only the world you came from may ease.</item>
@@ -88,6 +89,7 @@ public partial class PlanetWorld
     /// <param name="ease">Its node is drawn, in the current frame: it goes to a changed place over <see cref="ResettleSeconds"/> instead of at once.</param>
     private void Seat(Body body, bool ease)
     {
+        ShadowsFollowTheGround(body);
         var drawn = body.Node.Transform;
         var radius = body.Comp.Shape.Radius;
         if (SeatOf(body) is { } seat) body.Seat = seat;
@@ -172,20 +174,25 @@ public partial class PlanetWorld
         RefreshRouteBeads(); // PlanetWorld.Routes: the trails end where the worlds now are
     }
 
-    /// <summary>Turns a fully built world's belt of small moons to this frame's time (a preview has none).</summary>
+    /// <summary>Turns a fully built world's belt of small moons with the rest of its own sky (a preview has none).</summary>
     private void TurnBelt(Body body)
     {
-        if (body.Full) body.Visual?.SetBeltTurn((float)Celestial.BeltRadians(body.FolderId, CelestialNow));
+        if (body.Full) body.Visual?.SetBeltTurn((float)Celestial.SkySwingRadians(body.FolderId, CelestialSky.ChildPads(body.Comp), CelestialNow));
     }
 
     /// <summary>
-    /// Where a destination of the current world is now, in its frame: a belt moon on its ring, a hung world where its node is
-    /// drawn, a link (which has no world of its own) where its place in the crown has turned to.
+    /// Only the world you stand on casts shadows. Call it when a body gets a visual and when it becomes the current world or
+    /// a neighbour. The sun's direction is the current world's, so a landing already lays every shadow anew.
+    /// </summary>
+    private void ShadowsFollowTheGround(Body body) => body.Visual?.SetCastsShadows(body == _current);
+
+    /// <summary>
+    /// Where a destination of the current world is now, in its frame: a hung world where its node is
+    /// drawn, a belt moon or a link (which have no world of their own) where their place in the sky has turned to.
     /// </summary>
     private Godot.Vector3 SkyPlaceNow(SkyBody sky)
     {
-        if (sky.InBelt) return Gd(CelestialSky.BeltPlace(sky.Position, _current!.Comp.BeltNormal, Celestial.BeltRadians(_current.FolderId, CelestialNow)));
-        if (Neighbour(sky.TargetId) is { } body) return body.Node.Position;
+        if (!sky.InBelt && Neighbour(sky.TargetId) is { } body) return body.Node.Position;
         return sky.IsParent ? Gd(sky.Position) : Gd(CelestialSky.Centre(sky.Position, SkySwingNow));
     }
 
@@ -210,6 +217,16 @@ public partial class PlanetWorld
         var d = (toLocal.Basis * _camera.ProjectRayNormal(screen)).Normalized();
         return RayPlanet(o, d, b.Comp.Shape.Radius) is { } t ? o + d * t : null;
     }
+
+    /// <summary>The composition a neighbour is shown with, or null when it is not in the sky (a probe's own look at what should hang where).</summary>
+    public PlanetComposition? NeighbourComposition(int folderId) => Neighbour(folderId)?.Comp;
+
+    /// <summary>Where a belt moon of the current world, or of a neighbour in full, is drawn, in the current world's frame; null when there is none.</summary>
+    public Godot.Vector3? BeltMoonDrawn(int worldId, int targetId) =>
+        (_current?.FolderId == worldId ? _current : Neighbour(worldId)) is { Visual: { } v } b && v.BeltMoonDrawn(targetId) is { } at ? b.Node.Transform * at : null;
+
+    /// <summary>Parts that cast a shadow: of the world you stand on, and of every world in its sky (which must be none, CMOT-4).</summary>
+    public (int Ground, int Sky) ShadowCasters => (_current?.Visual?.ShadowCasters ?? 0, _children.Values.Append(_parent).OfType<Body>().Sum(b => b.Visual?.ShadowCasters ?? 0));
 
     /// <summary>The current world's own transform (the identity: the ground you stand on is not moved).</summary>
     public Transform3D GroundTransform => _current?.Node.Transform ?? Transform3D.Identity;

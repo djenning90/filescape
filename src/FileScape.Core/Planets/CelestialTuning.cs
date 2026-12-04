@@ -4,7 +4,7 @@ namespace FileScape.Core.Planets;
 
 /// <summary>
 /// Every value that decides how the worlds move (CMOT-5, AD-106): how long an orbit takes, how far the worlds in a
-/// surface's sky swing, how fast the belt of small moons and the overview's miniature globes turn, and how the motion
+/// surface's sky swing, how fast the overview's miniature globes turn, and how the motion
 /// starts and stops. It exists so the look can be tuned, or one part of it switched off, in one place.
 /// <para>
 /// The purpose of the numbers: nothing should be seen to move when you glance at it (seconds), and the sky should have
@@ -13,8 +13,7 @@ namespace FileScape.Core.Planets;
 /// </para>
 /// <para>
 /// To remove one part alone: a <see cref="SkySwing"/> and <see cref="CrowdedSkySwing"/> of zero hold the surface's sky
-/// still, a <see cref="BeltTurnsPerOrbit"/> of zero the belt, and a zero <see cref="FastestSpin"/> with a zero
-/// <see cref="SlowestSpin"/> the globes. The orbits themselves are what the Off setting stops.
+/// still, and a zero <see cref="FastestSpin"/> with a zero <see cref="SlowestSpin"/> the globes. The orbits themselves are what the Off setting stops.
 /// </para>
 /// </summary>
 public sealed record CelestialTuning
@@ -37,7 +36,8 @@ public sealed record CelestialTuning
     /// <summary>
     /// How far the worlds in a surface's sky swing to each side of their usual place. With <see cref="SkySwingsPerOrbit"/>
     /// its fastest is 0.7 to 1.05° a minute, about the stars' own 1° (PlanetWorld.Sky), which keeps the worlds in view under
-    /// 0.45 px/s in a 900 px tall window (CMOT-4). 8° was tried first (2026-12-03): 0.53 px/s near the view's edges, 0.64 for
+    /// 0.45 px/s in a 900 px tall window (CMOT-4). At each end of the swing the sky rests: for a quarter of the time no
+    /// world has moved 25 px in the last three minutes. 8° was tried first (2026-12-03): 0.53 px/s near the view's edges, 0.64 for
     /// the ground of the world above, and after ten minutes a world could hang over its neighbour's pad. It is bounded because
     /// a world has to stay near the bearing of the pad that launches to it.
     /// </summary>
@@ -48,12 +48,6 @@ public sealed record CelestialTuning
 
     /// <summary>The swing to each side in a crowded world, so its worlds stay near their own pads.</summary>
     public Degrees CrowdedSkySwing { get; init; } = Degrees.Of(4);
-
-    /// <summary>
-    /// How many turns the belt of small moons makes per orbit of its system: a third gives 1.3 to 2° a minute. Its moons
-    /// have no pads to stay near, so it goes all the way round, close to the stars' pace.
-    /// </summary>
-    public float BeltTurnsPerOrbit { get; init; } = 1f / 3f;
 
     /// <summary>The shortest time one of the overview's miniature globes takes to turn on its own axis (12° a minute). Decoration only.</summary>
     public TimeSpan FastestSpin { get; init; } = TimeSpan.FromMinutes(30);
@@ -81,7 +75,6 @@ public sealed record CelestialTuning
         Require(FastestOrbit > TimeSpan.Zero && SlowestOrbit >= FastestOrbit, "the orbit periods must be positive, the slowest not shorter than the fastest");
         Require(SkySwingsPerOrbit >= 0 && CrowdedPads >= 0, "the swings per orbit and the crowded pads must not be negative");
         Require(SkySwing.IsFinite && SkySwing.Value >= 0 && CrowdedSkySwing.IsFinite && CrowdedSkySwing.Value >= 0, "the swings must be finite and not negative");
-        Require(float.IsFinite(BeltTurnsPerOrbit), "the belt's turns must be finite");
         Require((FastestSpin == TimeSpan.Zero && SlowestSpin == TimeSpan.Zero) || (FastestSpin > TimeSpan.Zero && SlowestSpin >= FastestSpin), "the spin periods must be positive, the slowest not shorter than the fastest, or both zero (no spin)");
         Require(RateEase >= TimeSpan.Zero && LongestStep > TimeSpan.Zero, "the rate's ease must not be negative and the longest step must be positive");
     }

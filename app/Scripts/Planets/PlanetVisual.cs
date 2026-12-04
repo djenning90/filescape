@@ -440,11 +440,52 @@ public partial class PlanetVisual : Node3D
 
     private MultiMeshInstance3D? _belt;
 
-    /// <summary>Turns the belt of small moons about its own axis to this angle, radians (PlanetWorld.CelestialSky; CMOT-9). Nothing without a belt.</summary>
+    /// <summary>Turns the belt of small moons with the rest of this planet's sky, about the arrival pole, radians (PlanetWorld.CelestialSky; CMOT-9). Nothing without a belt.</summary>
     public void SetBeltTurn(float radians)
     {
-        if (_belt != null) _belt.Basis = new Basis(PlanetWorld.Gd(_comp.BeltNormal), radians);
+        if (_belt != null) _belt.Basis = new Basis(Godot.Vector3.Up, radians);
     }
+
+    /// <summary>Where a belt moon is drawn, in this planet's frame: read back from what is drawn, not worked out again (probes, CMOT-9). Null for anything else.</summary>
+    public Godot.Vector3? BeltMoonDrawn(int targetId)
+    {
+        var i = _comp.SkyBodies.Where(k => k.InBelt).ToList().FindIndex(k => k.TargetId == targetId);
+        return _belt != null && i >= 0 ? _belt.Transform * _belt.Multimesh.GetInstanceTransform(i).Origin : null;
+    }
+
+    // ---- shadows (CMOT-4)
+
+    /// <summary>What cast a shadow before <see cref="SetCastsShadows"/> stopped it; null while it casts as built.</summary>
+    private List<(GeometryInstance3D Part, GeometryInstance3D.ShadowCastingSetting Was)>? _shadowsStopped;
+
+    /// <summary>
+    /// Whether this planet's things (trees, lamps, the landmark) cast shadows: only those of the world you stand on do
+    /// (PlanetWorld.CelestialSky). A world in the sky moves, and the trees of the world above stand three to six times as
+    /// large: their shadows would slide over your meadow several times faster than anything in the sky. Walks the parts (a
+    /// few hundred on a full planet), so call it when the planet's place changes, not every frame.
+    /// </summary>
+    public void SetCastsShadows(bool on)
+    {
+        if (on == (_shadowsStopped == null)) return;
+        if (!on)
+        {
+            _shadowsStopped = [.. Parts(this).OfType<GeometryInstance3D>().Where(p => p.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off).Select(p => (p, p.CastShadow))];
+            foreach (var (part, _) in _shadowsStopped) part.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            return;
+        }
+
+        foreach (var (part, was) in _shadowsStopped!)
+        {
+            if (IsInstanceValid(part)) part.CastShadow = was;
+        }
+
+        _shadowsStopped = null;
+    }
+
+    /// <summary>How many of this planet's parts cast a shadow now (probes).</summary>
+    public int ShadowCasters => Parts(this).OfType<GeometryInstance3D>().Count(p => p.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off);
+
+    private static IEnumerable<Node> Parts(Node node) => node.GetChildren().SelectMany(c => Parts(c).Prepend(c));
 
     /// <summary>
     /// The belt of small moons (sky bodies marked InBelt): one MultiMesh of spheres coloured by each moon's theme, faintly
@@ -463,7 +504,7 @@ public partial class PlanetVisual : Node3D
             mm.SetInstanceColor(i, PlanetArt.Palette(k.Theme).GroundHigh);
         }
 
-        _belt = new MultiMeshInstance3D { Name = "Belt", Multimesh = mm, MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.8f, EmissionEnabled = true, Emission = _pal.Glow * 0.25f } };
+        _belt = new MultiMeshInstance3D { Name = "Belt", Multimesh = mm, MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.8f, EmissionEnabled = true, Emission = _pal.Glow * 0.25f }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; // its moons move: no shadow may
         AddChild(_belt);
     }
 
