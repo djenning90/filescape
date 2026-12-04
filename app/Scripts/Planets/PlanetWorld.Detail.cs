@@ -2,6 +2,7 @@ using FileScape.App.Ui;
 using FileScape.Core.Model;
 using FileScape.Core.Planets;
 using Godot;
+using NVector3 = System.Numerics.Vector3;
 
 namespace FileScape.App.Planets;
 
@@ -49,7 +50,7 @@ public partial class PlanetWorld
 
     private bool[] _uniShown = [], _uniExpanded = [], _uniWasExpanded = [];
     private int[] _uniFolded = [];
-    private float[] _uniShowFade = [], _uniOpenFade = [], _uniPpm = [];
+    private float[] _uniShowFade = [], _uniOpenFade = [], _uniPpm = [], _uniNearFade = [];
     private float _uniDetailT = float.MaxValue;
     private bool _uniDetailSnap = true;
     private int _uniApproached = -1;
@@ -71,6 +72,7 @@ public partial class PlanetWorld
     {
         var oldShow = _uniShowFade;
         var oldOpen = _uniOpenFade;
+        var oldNear = _uniNearFade;
         var oldExpanded = _uniExpanded;
         var n = bodies.Count;
         _uniShown = new bool[n];
@@ -79,6 +81,8 @@ public partial class PlanetWorld
         _uniFolded = new int[n];
         _uniShowFade = new float[n];
         _uniOpenFade = new float[n];
+        _uniNearFade = new float[n];
+        Array.Fill(_uniNearFade, 1f);
         _uniPpm = new float[n];
         _uniMinPx = new float[n];
         Array.Fill(_uniMinPx, MinDrawnRadiusPixels);
@@ -92,6 +96,7 @@ public partial class PlanetWorld
             if (first || !oldIndex.TryGetValue(bodies[i].NodeId, out var oi) || oi >= oldShow.Length) continue;
             _uniShowFade[i] = oldShow[oi];
             _uniOpenFade[i] = oldOpen[oi];
+            _uniNearFade[i] = oldNear[oi];
             _uniWasExpanded[i] = oldExpanded[oi];
         }
 
@@ -164,10 +169,14 @@ public partial class PlanetWorld
         }
 
         var k = _uniDetailSnap ? 1f : 1 - Mathf.Exp(-dt * DetailFadeRatePerSecond);
+        var eye = _camera.GlobalPosition;
         for (var i = 0; i < n; i++)
         {
             _uniShowFade[i] = Mathf.Lerp(_uniShowFade[i], _uniShown[i] ? 1f : 0f, k);
             _uniOpenFade[i] = Mathf.Lerp(_uniOpenFade[i], _uniExpanded[i] ? 1f : 0f, k);
+            // Eased, because a click can change which world is held still while the camera is close to both.
+            var near = _uniBodies[i].Body.NodeId == _uniAnchor ? 1f : OverviewFraming.NearScale(eye.DistanceTo(_uniBodies[i].At), _uniBodies[i].Body.Radius);
+            _uniNearFade[i] = Mathf.Lerp(_uniNearFade[i], near, k);
         }
 
         _uniDetailSnap = false;
@@ -193,8 +202,11 @@ public partial class PlanetWorld
     /// <summary>How much a body is drawn now, 0…1 (its level-of-detail fade).</summary>
     private float ShowScale(int i) => i < _uniShowFade.Length ? _uniShowFade[i] : 1f;
 
-    /// <summary>A body is drawn enough to pick, name and count (more than half faded in).</summary>
-    private bool Drawn(int i) => ShowScale(i) > 0.5f;
+    /// <summary>The share of its size a body keeps, 0…1, as it passes close to the camera (<see cref="OverviewFraming.NearScale"/>); 1 for the world held still.</summary>
+    private float NearFade(int i) => i < _uniNearFade.Length ? _uniNearFade[i] : 1f;
+
+    /// <summary>A body is drawn enough to pick, name and count (more than half faded in, and not shrinking away before the camera).</summary>
+    private bool Drawn(int i) => ShowScale(i) * NearFade(i) > 0.5f;
 
     /// <summary>A system's children are drawn now, 0…1 (its ring's fade).</summary>
     private float OpenScale(int i) => i < _uniOpenFade.Length ? _uniOpenFade[i] : 1f;
@@ -379,6 +391,38 @@ public partial class PlanetWorld
         while (a != b) (a, b) = a > b ? (parents[a], b) : (a, parents[b]); // a parent's index is below its children's
         return total - 2 * _uniOrbits.ReachOf(a);
     }
+
+    /// <summary>
+    /// The closest that any world comes to the camera in <paramref name="minutes"/> from time zero, when one of
+    /// <paramref name="selected"/> has been selected at the opening's angles and nothing is touched (probes, CMOT-4): the world
+    /// looked at, the one that passes, when (seconds) and how near (in its own radii). Composes the places itself; the next
+    /// frame composes them again.
+    /// </summary>
+    public (int Selected, int Passing, double Seconds, float Radii) UniverseClosestPass(IEnumerable<int> selected, int minutes)
+    {
+        var best = (Selected: -1, Passing: -1, Seconds: 0.0, Radii: float.PositiveInfinity);
+        var places = new NVector3[_uniBodies.Count];
+        foreach (var id in selected)
+        {
+            if (!_uniIndex.TryGetValue(id, out var a)) continue;
+            var camera = Nv(CameraOffset(_uniYaw, _uniPitch)) * Mathf.Clamp(SystemSize(_uniBodies[a].Body) * SelectFrameSystems, SelectMinMetres, SelectMaxMetres);
+            for (var t = 0.0; t <= minutes * 60; t += 10)
+            {
+                _uniOrbits.Compose(t, 1, a, NVector3.Zero, places);
+                for (var i = 0; i < places.Length; i++)
+                {
+                    var radii = i == a ? float.PositiveInfinity : NVector3.Distance(places[i], camera) / _uniBodies[i].Body.Radius;
+                    if (radii < best.Radii) best = (id, _uniBodies[i].Body.NodeId, t, radii);
+                }
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>A world as it is drawn now: how many of its radii the camera is from its centre, and its drawn radius as a share of its own (probes, CMOT-4).</summary>
+    public (float CameraRadii, float DrawnShare)? UniverseNear(int id) =>
+        _uniIndex.TryGetValue(id, out var i) ? (_camera.GlobalPosition.DistanceTo(_uniBodies[i].At) / _uniBodies[i].Body.Radius, NearFade(i)) : null;
 
     /// <summary>What a length is on screen at a world's distance from the camera, pixels (probes).</summary>
     public float UniversePixels(int id, float metres) => _uniIndex.TryGetValue(id, out var i)

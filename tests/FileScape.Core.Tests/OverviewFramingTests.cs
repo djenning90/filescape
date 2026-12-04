@@ -154,4 +154,20 @@ public sealed class OverviewFramingTests
         OverviewFraming.WheelDistance(20000f, i, 9000f).Should().BeApproximately(17000f, 0.5f, "and zooming in works as always");
         OverviewFraming.WheelDistance(4.2f, i, 9000f).Should().Be(OverviewFraming.MinMetres, "in stops at the closest");
     }
+
+    [Fact]
+    public void A_world_near_the_camera_shrinks_away_smoothly()
+    {
+        OverviewFraming.NearScale(1000, 2).Should().Be(1);
+        OverviewFraming.NearScale(OverviewFraming.NearFullRadii * 3, 3).Should().Be(1);
+        OverviewFraming.NearScale(OverviewFraming.NearGoneRadii * 3, 3).Should().Be(0);
+        OverviewFraming.NearScale(0, 3).Should().Be(0);
+        var last = 0f;
+        for (var d = 0f; d < 40; d += 0.1f)
+        {
+            var s = OverviewFraming.NearScale(d, 4);
+            (s - last).Should().BeInRange(0, 0.012f);
+            last = s;
+        }
+    }
 }

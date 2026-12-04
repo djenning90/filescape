@@ -23,7 +23,8 @@ namespace FileScape.App.Planets;
 /// The systems turn slowly with celestial time (CMOT-1..3, AD-106; <see cref="OrbitingUniverse"/>). One world, the
 /// <b>anchor</b>, is held exactly still and the rest is composed round it: the world you opened on, selected, are landing
 /// on or returning to, or the one nearest to where you panned or zoomed (<see cref="RideOn"/>, <see cref="RideNearest"/>).
-/// So the camera looks at still things and celestial motion never carries or turns it.
+/// So the camera looks at still things and celestial motion never carries or turns it. The others may come by close to it:
+/// they shrink away before the camera could be inside them (<see cref="OverviewFraming.NearScale"/>).
 /// </para>
 /// <para>
 /// What a change must preserve: a frame is one composition. <see cref="ComposeUniverse"/> comes first in
@@ -150,10 +151,11 @@ public partial class PlanetWorld
 
     /// <summary>
     /// A body's drawn radius now, metres: its real radius, or at least <see cref="MinDrawnRadiusPixels"/> on screen at its
-    /// distance from the camera (pixels per radian = view height / (2 tan(fov/2))). A world that has just been discovered
-    /// grows into it (<see cref="AppearScale"/>, applied by <see cref="DrawUniverse"/>).
+    /// distance from the camera (pixels per radian = view height / (2 tan(fov/2))), and less when it passes close to the
+    /// camera (<see cref="NearFade"/>). A world that has just been discovered grows into it (<see cref="AppearScale"/>,
+    /// applied by <see cref="DrawUniverse"/>).
     /// </summary>
-    private float DrawnRadius(UniverseBody b, Vector3 at) => DrawnRadius(b.Radius, at, _uniIndex.TryGetValue(b.NodeId, out var i) ? MinPixelsAt(i) : MinDrawnRadiusPixels);
+    private float DrawnRadius(UniverseBody b, Vector3 at) => _uniIndex.TryGetValue(b.NodeId, out var i) ? DrawnRadius(b.Radius, at, MinPixelsAt(i)) * NearFade(i) : DrawnRadius(b.Radius, at);
 
     /// <param name="minPixels">The least drawn radius in pixels: <see cref="MinDrawnRadiusPixels"/>, or less for worlds on a
     /// crowded ring (PlanetWorld.Detail.cs, PLANET-91).</param>
@@ -586,8 +588,8 @@ public partial class PlanetWorld
             for (var k = 0; k < list.Count; k++)
             {
                 var i = list[k];
-                var show = ShowScale(i) * AppearScale(i);
-                if (show < LiveFadeMin) continue; // folded away: not drawn at all
+                var show = ShowScale(i) * AppearScale(i) * NearFade(i);
+                if (show < LiveFadeMin) continue; // folded away, or the camera would be in it: not drawn at all
                 var radius = Mathf.Lerp(_uniMotion[i].RadiusFrom, _uniBodies[i].Body.Radius, e);
                 // DrawnRadius, with the view's scale worked out once a frame.
                 var r = MathF.Max(radius, cam.DistanceTo(_uniBodies[i].At) * MinPixelsAt(i) / pixelsPerRadian) * show;
@@ -650,12 +652,17 @@ public partial class PlanetWorld
             for (var k = 0; k < _uniVisited.Count; k++)
             {
                 var i = _uniVisited[k];
-                var r = _uniBodies[i].Body.Radius * AppearScale(i) * ShowScale(i);
+                var r = _uniBodies[i].Body.Radius * MathF.Max(AppearScale(i) * ShowScale(i) * NearFade(i), 1e-4f); // never a flat basis
                 _uniVisitedMesh.SetInstanceTransform(k, new Transform3D(Basis.Identity.Scaled(new Vector3(r, r, r)), _uniLocal[i]));
             }
         }
 
-        if (_uniHalo != null && _uniHere >= 0) _uniHalo.Position = _uniLocal[_uniHere];
+        if (_uniHalo != null && _uniHere >= 0)
+        {
+            _uniHalo.Position = _uniLocal[_uniHere];
+            _uniHalo.Visible = Drawn(_uniHere); // with the world it lights, when that one drifts past the camera
+        }
+
         PlaceHaze(); // PlanetWorld.Detail.cs
     }
 
@@ -790,7 +797,7 @@ public partial class PlanetWorld
         if (_uniSelectRing != null)
         {
             var sel = _uniIndex.TryGetValue(_uniSelected, out var si) ? _uniBodies[si] : default;
-            _uniSelectRing.Visible = si >= 0 && _uniSelected >= 0 && !ProbeHideUniverseRing;
+            _uniSelectRing.Visible = si >= 0 && _uniSelected >= 0 && NearFade(si) > LiveFadeMin && !ProbeHideUniverseRing;
             if (_uniSelectRing.Visible)
             {
                 var toCam = (_camera.GlobalPosition - sel.At).Normalized();
@@ -884,10 +891,13 @@ public partial class PlanetWorld
     /// <summary>The worlds named last frame for being near and for what they hold folded (folder ids).</summary>
     private readonly HashSet<int> _uniNamedNear = [], _uniNamedFolded = [];
 
+    /// <summary>The unit direction from the focus to the camera at the orbit's angles, radians.</summary>
+    private static Vector3 CameraOffset(float yaw, float pitch) => new(Mathf.Sin(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), Mathf.Cos(yaw) * Mathf.Cos(pitch));
+
     /// <summary>The overview camera from its orbit: <see cref="_uniDistance"/> from <see cref="_uniFocus"/> at the orbit's angles.</summary>
     private void PlaceUniverseCamera()
     {
-        var offset = new Vector3(Mathf.Sin(_uniYaw) * Mathf.Cos(_uniPitch), Mathf.Sin(_uniPitch), Mathf.Cos(_uniYaw) * Mathf.Cos(_uniPitch));
+        var offset = CameraOffset(_uniYaw, _uniPitch);
         // Looking along −offset rather than LookAt(focus): far out in a vast overview (hundreds of km from the origin)
         // Godot's LookAt judges a few metres "the same position" (relative tolerance) and fails (AD-81, the vast fixture).
         _camera.GlobalTransform = new Transform3D(Basis.LookingAt(-offset, Vector3.Up), _uniFocus + offset * _uniDistance);

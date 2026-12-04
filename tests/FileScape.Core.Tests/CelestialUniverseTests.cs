@@ -88,6 +88,77 @@ public sealed class CelestialUniverseTests(SampleSkyFixture sky, ITestOutputHelp
     }
 
     [Fact]
+    public void A_world_passing_the_still_camera_never_fills_the_view()
+    {
+        // The sample keeps the overview's speed limit in every view (CMOT-4). A large tree does not: from beside a small world
+        // deep in it, systems that other rings carry pass faster now and then. That is logged, not limited.
+        Passing("the sample", UniverseLayout.Compute(Sample()), everyWorld: 1)[^1].Should().BeLessThan(3);
+        Passing("a thousand folders", UniverseLayout.Compute(Thousand()), everyWorld: 41);
+    }
+
+    /// <summary>A thousand folders under random parents among the last sixty made (ids in breadth-first order).</summary>
+    private static FsTree Thousand()
+    {
+        var rng = new Random(11);
+        var specs = new List<Spec> { new("root") };
+        while (specs.Count < 1000)
+        {
+            var child = new Spec($"d{specs.Count}");
+            specs[rng.Next(Math.Max(0, specs.Count - 60), specs.Count)].Dir(child);
+            specs.Add(child);
+        }
+
+        return specs[0].Build();
+    }
+
+    /// <summary>The fastest world in each view, pixels a second at 900 px of height, slowest view first.</summary>
+    private List<double> Passing(string what, IReadOnlyList<UniverseBody> bodies, int everyWorld)
+    {
+        // Every world (or every so many) selected in turn (PlanetWorld.SelectInUniverse's framing and the opening's angles), then an
+        // hour without a touch: the camera stands 12 to 35 m from a small world, where its neighbours pass.
+        const float Yaw = 0.6f, Pitch = 0.55f, LargestRadians = 0.175f; // 10° from the middle to the edge
+        var eye = new Vector3(MathF.Sin(Yaw) * MathF.Cos(Pitch), MathF.Sin(Pitch), MathF.Cos(Yaw) * MathF.Cos(Pitch));
+        var universe = OrbitingUniverse.Of(bodies, Motion);
+        var (before, after, inside) = (0f, 0f, 0);
+        var speeds = new List<double>(); // per view: the fastest world drawn, pixels a second at 900 px
+        var places = new Vector3[bodies.Count];
+        for (var a = 0; a < bodies.Count; a += everyWorld)
+        {
+            var camera = eye * Math.Clamp(OverviewFraming.SystemSize(bodies[a]) * 2.4f, 12f, 3000f);
+            var fastest = 0.0;
+            Vector3[]? was = null;
+            for (var t = 0; t <= 3600; t += 10)
+            {
+                universe.Compose(t, 1, a, Vector3.Zero, places);
+                for (var i = 0; i < bodies.Count; i++)
+                {
+                    if (i == a) continue;
+                    var (d, r) = (Vector3.Distance(places[i], camera), bodies[i].Radius);
+                    if (d < r) inside++;
+                    var drawn = r * OverviewFraming.NearScale(d, r);
+                    before = MathF.Max(before, MathF.Atan2(r, d));
+                    after = MathF.Max(after, MathF.Atan2(drawn, d));
+                    drawn.Should().BeLessThan(d, "the camera is never inside a drawn world");
+                    if (was != null && drawn > 0 && Vector3.Dot(Vector3.Normalize(places[i] - camera), -eye) > 0.68f) // in the view of a 62° lens, 16:9
+                    {
+                        var (u, v) = (Vector3.Normalize(was[i] - camera), Vector3.Normalize(places[i] - camera));
+                        fastest = Math.Max(fastest, Math.Atan2(Vector3.Cross(u, v).Length(), Vector3.Dot(u, v)) / 10 * 900 / 2 / 0.6008606);
+                    }
+                }
+
+                was = [.. places];
+            }
+
+            speeds.Add(fastest);
+        }
+
+        speeds.Sort();
+        output.WriteLine($"{what}, {speeds.Count} views of an hour: the largest passing world {before * 180 / Math.PI:0}° from middle to edge as laid out ({inside} times round the camera), {after * 180 / Math.PI:0.0}° as drawn; the fastest world in a view {speeds[speeds.Count / 2]:0.0} px/s (median view), {speeds[speeds.Count * 9 / 10]:0.0} (nine in ten), {speeds[^1]:0.0} (worst); {speeds.Count(s => s > 3)} views over 3");
+        after.Should().BeLessThan(LargestRadians);
+        return speeds;
+    }
+
+    [Fact]
     public void A_system_is_carried_by_the_rings_above_it_and_not_turned()
     {
         // A world's offset depends on the angle of its own ring alone, at every depth, so speeds do not add up: twenty

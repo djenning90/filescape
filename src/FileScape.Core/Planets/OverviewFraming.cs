@@ -18,6 +18,7 @@ namespace FileScape.Core.Planets;
 /// <para>The universe's extent is <see cref="OrbitingUniverse.ReachMetres"/>, which holds at every moment of the worlds' motion
 /// (CMOT-4): measured from the places of one moment it would be up to 1.7 times too small a while later, and the limits
 /// would drift with the time.</para>
+/// <para>It also owns how a world that drifts up to the still camera gets out of its way (<see cref="NearScale"/>, CMOT-4).</para>
 /// <para>What a change must preserve: the wheel never jumps the camera (a limit that shrinks below the current distance
 /// stops zooming out there; it does not pull the camera in: <see cref="WheelDistance"/>); the plain notch is
 /// <see cref="OverviewControls.WheelDistanceFactor"/>'s; the far clip always contains the universe from the farthest zoom.</para>
@@ -85,6 +86,21 @@ public static class OverviewFraming
         var next = current * factor;
         if (factor > 1f) return current >= max ? current : MathF.Min(next, max); // out: stop at the limit, or where it already is past it
         return MathF.Max(next, MathF.Min(current, MinMetres)); // in: stop at the closest
+    }
+
+    /// <summary>A world nearer to the camera than this many of its radii begins to shrink (it is 19° across then), and is gone at the second, well before the camera could be in it.</summary>
+    public const float NearFullRadii = 6f, NearGoneRadii = 2.5f;
+
+    /// <summary>
+    /// How much of its size a world keeps at this distance from the camera: 1 from <see cref="NearFullRadii"/> on, 0 within
+    /// <see cref="NearGoneRadii"/>. The camera stands still beside the world it looks at while the others go round, and some
+    /// come by: without this one would grow to fill the view and vanish as the camera went through its surface. It never
+    /// applies to the world held still, which is the one looked at and flown to.
+    /// </summary>
+    public static float NearScale(float distanceMetres, float radiusMetres)
+    {
+        var u = Math.Clamp((distanceMetres / MathF.Max(radiusMetres, 1e-6f) - NearGoneRadii) / (NearFullRadii - NearGoneRadii), 0f, 1f);
+        return u * u * (3f - 2f * u);
     }
 
     /// <summary>The far clip for the camera at <paramref name="distance"/> from a universe of <paramref name="extent"/>, metres: all of it, with room, from any focus inside it and however its rings stand.</summary>
