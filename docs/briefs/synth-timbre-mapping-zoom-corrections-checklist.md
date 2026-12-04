@@ -65,7 +65,7 @@ This is the delivery record for [the brief](synth-timbre-mapping-zoom-correction
 | 3.2 | Consistent anchors; follow and zoom don't fight; no large pre-roll | Demonstrated | The toolbar anchors at the playhead (or the middle if it is out of view) and the pointer at the pointer. One move per zoom; follow never moves a still playhead. The edge margin is 2%. Screenshots before and after `06` |
 | 3.3 | Playback position and timing unchanged | Demonstrated | The roll model changes only the view; the smoke timing and seek checks pass |
 | 3.4 | Resize, fit, pan and follow still work | Demonstrated | Unit tests and smoke |
-| 4.1 | Focused unit tests | Demonstrated | Full synth suite: 1489 passed and 4 failed of 1505. The 4 are the known load-sensitive cost and allocation tests, which also fail on unchanged main and pass when run alone |
+| 4.1 | Focused unit tests | Demonstrated | Full synth suite: 1489 passed and 4 failed of 1505. The 4 are the known load-sensitive cost and allocation tests, which also fail on unchanged main and pass when run alone. **Corrected 2026-12-04:** only two were load-sensitive (timing). The other two were real allocations, because a solution build compiled the bank as Debug; both kinds are fixed in the synth at `416c679` |
 | 4.2 | Bounded real-player check, audio and screenshots | Demonstrated | Smoke run 92/0 on the exported exe; `screenshots` |
 | 4.3 | Classic compatibility | Demonstrated | Whole-piece Classic+Classic renders of all 7 fixtures are byte-identical to 8787af8 |
 | 4.4 | Docs and checklist | Done | Synth `docs/midi-import.md`, `sound-tips.md`, `player.md`, `playground/README.md`, CHANGELOG "Unreleased (after 0.6.0)"; this file |
