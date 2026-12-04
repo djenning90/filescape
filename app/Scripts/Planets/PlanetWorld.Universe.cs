@@ -183,7 +183,8 @@ public partial class PlanetWorld
     /// <summary>
     /// An anchor farther than this from the universe node's origin, metres, is brought back to it together with the camera
     /// and everything else. Far out a float's step shows as jitter: at the origin's height of 40 km it is 4 mm anyway, so
-    /// nearer rebases gain nothing. The Starter Sky's universe (0.4 km) and a drive's (about 3 km) never rebase.
+    /// nearer rebases gain nothing. Deep folders need it: a
+    /// universe about doubles with each level of single folders (the Starter Sky's, under a user's folders, is 755 km).
     /// </summary>
     private const float RebaseMetres = 8000f;
 
