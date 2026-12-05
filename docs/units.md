@@ -45,6 +45,25 @@ at 0. It is not wall or frame time (it stops with Off and in the background, and
 mix it with either. `CelestialTuning` holds the periods as `TimeSpan` and the swings as `Degrees`; `CelestialMotion` returns
 radians, right-handed about a system's own axis.
 
+**Surface time** (AD-107) is a second reading of the same clock, `SurfaceSeconds` (`PlanetWorld.SurfaceNow`): it takes the
+same eased, held and capped step, but only while the surface is shown, so it holds while the overview is open. Everything
+that moves in the surface's sky reads it (the day, drift, spin, belt and the far layer); the overview reads `Seconds`. Each
+crown world also has a **decorative time** (`DecorativeClocks`, seconds): surface time times a factor that eases (2 s)
+between 1 (drawn and not approached) and 0 (occupied, or approached from the start of the departure).
+
+**Sky rates** in `SurfaceMotionTuning`: the day in **degrees per minute** of surface time (`DayDegreesPerMinute`, 12), the
+belt likewise, periods (drift loop, spin) as `TimeSpan`, the drift reach as `Degrees`. A spin angle θ is **radians** about the
+world's tidal axis (the unit vector from its centre to its parent's, in its own frame). The sky's orientation O
+(`SkyFrame.Orientation`) is a unit quaternion mapping sky directions into the occupied world's frame; the pole is a unit
+vector in that frame. Far-layer halo angles (`FarSky`) are radians from the anchor's direction; a halo's reach Φ is
+documented in degrees.
+
+**Perceptual speeds** are **px/s at the view's centre of a 1600×900 window at the 62° vertical field of view**: 749 px per
+radian, 13.07 px per degree at the centre (about twice that at the left and right edges). Probes measure in viewport pixels
+and scale to a 900 px tall window. The LSKY caps (backdrop ≤ 3.5, crown centres ≤ 2, spin rims ≤ 4, belt moons ≤ 2, far
+bodies ≤ 4 px/s) and the aim of "something moves ≥ 2 px in every 2 s" are in these units. Drawn sizes are pixels of radius
+in the same window: angular radius atan(r/d) × 749.
+
 ## Rates and smoothing
 
 | Quantity | Type | Example |

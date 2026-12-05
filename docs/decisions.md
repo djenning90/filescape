@@ -2729,6 +2729,8 @@ as FileScape while naming remains open.
 
 ## AD-106 The worlds move by one celestial clock and one rotation per system; the overview orbits, the surface swings (2026-12-03, CMOT-1..21 of the [brief](briefs/player-usability-celestial-motion.md))
 
+**Superseded in part by [AD-107](#ad-107-the-surface-sky-has-its-own-clock-and-model-the-world-above-is-the-pole-star-and-the-sky-wheels-round-it-near-worlds-keep-station-and-spin-on-their-tidal-axis-the-discovered-universe-hangs-in-halos-round-the-bodies-that-lead-to-it-the-overview-is-unchanged) (2026-12-04):** the surface no longer swings (its 5° rule and the belt swinging with the sky are gone), the two views no longer share one surface phase (CMOT-8), and the stars have no clock of their own, so Off stops them too. The overview's model, clock, anchor, clips, close passes and flights stand; its globes spin faster (12-24 min) with a pattern tilt.
+
 - **Context:** David wants the sky to feel alive from the surface and the overview to feel like a living universe:
   almost imperceptible over seconds, noticeable over a few minutes, comfortable underfoot, and with both views showing the
   same moving systems. The overview (`UniverseLayout`) already hangs each folder's child worlds on one tilted ring; the
@@ -2796,3 +2798,70 @@ as FileScape while naming remains open.
 - **Revisit if:** David finds the default uncomfortable or too still (in this order: a smaller swing, longer periods, one
   part at zero, default Off), dislikes that the overview is no longer a fixed map (it can use the surface's bounded swing),
   or another view of the worlds is added (it must use `CelestialNow` and the model).
+
+## AD-107 The surface sky has its own clock and model: the world above is the pole star and the sky wheels round it; near worlds keep station and spin on their tidal axis; the discovered universe hangs in halos round the bodies that lead to it; the overview is unchanged (2026-12-04, LSKY-1..23 of the [brief](briefs/living-surface-sky.md))
+
+- **Context:** AD-106's surface swing was barely visible: 0.15-0.42 px/s at its peak, 2-3 minute rests, and a rigid crown
+  turning about an axis through the camera, which read as camera drift. The surface also showed only one folder's
+  composition while the overview laid out up to 6,000 worlds. David accepted the overview's motion as perfect, wants the
+  surface visibly alive within a second or two, allows independent rates for the two views, wants neighbours to spin, and
+  wants the discovered universe visible and interactive from the ground, with labels only on hover, selection or focus.
+- **Decision, clocks:** `CelestialClock` remains the one time base. The overview reads its `Seconds` (`CelestialNow`)
+  unchanged. A second reading, `SurfaceSeconds` (`SurfaceNow`), advances by the same eased, held and capped step, but only
+  while the surface is shown, so the surface resumes exactly where it was left after the overview, and neither view ever
+  fast-forwards: the overview always runs at 1x, shown or not. Overview orbit code and rates are untouched (bit for bit).
+- **Decision, the occupied world:** it never turns. Its day is a constant turn of the backdrop (stars, nebulae, galaxies)
+  and the far "beyond" halo about the direction to the world above, the **pole**: 12°/min after the trial ladder (one turn
+  in 30 minutes). At the tree's root the pole is fixed 45° up behind the arrival, where a parent would hang. The sky's
+  orientation O (`SkyFrame`) is carried and re-expressed at `Land` by the same inverse that re-expresses the camera, so a
+  landing shows no step in the stars (this also fixed a jump at touchdown that predates AD-106).
+- **Decision, near worlds:** a crown world's seat is rest × a small never-resting loop (≤ 2.5° azimuth, rising only, 4-7
+  min per loop, periods and phases spread by rank in each crown) × a spin about its **tidal axis** (the line to its parent;
+  3-6 min, slowed so its rim never passes 4 px/s), all on one **decorative time** per body. That time stops while the body is
+  occupied and from the moment a departure towards it begins (within 1 s), and eases back over 2 s. So landings stay exact
+  at any spin, the world above stays over its way-back pad and is still while you stand below it, and labels, picking and
+  collision follow the transform (spin about the centre leaves the pick sphere and the name anchor unchanged).
+- **Decision, the belt:** it orbits its own ring normal at 1.5°/min when it clears the crown with its drift (`BeltClears`),
+  and holds still otherwise. Its moons are plain spheres and are not spun (a spin would be invisible without new art).
+- **Decision, the far layer:** the discovered universe from the surface is `OverviewAttention.SurfaceLayout`, a pure layout
+  with the overview's budget, visibility and "on the way" rules that never touches the overview's retained set. It is made on
+  a worker (`FarSkyLayer`) and drawn on a 2 km shell round the camera at true angular size atan(r/d), as one MultiMesh of
+  globes and one of cluster glows. Each crown world carries a **halo** of its own descendants; everything not under the
+  occupied world forms a halo round the world above, which wheels with the sky; the occupied world's omitted children
+  (beyond the 76 the composer hangs) form its own group. A greedy angular level of detail (12 px spacing, hysteresis, pins)
+  folds what cannot be told apart into clusters, ranked by size and attention, never by discovery order. Within a visit
+  existing bodies never move: discovery is merged append-only (new bodies grow from their parent's place), and a full
+  re-place happens only when the layer is hidden (arrival, warp). It replaces AD-106's far scatter.
+- **Decision, interaction:** one pick rule (`SkyPick`): composed bodies by ray; only when the ray meets nothing composed and
+  not the ground, far bodies by the overview's apparent-size rule (max(1.25 × drawn px, 8 px)) behind an occlusion test
+  (`SkyOcclusion`: the ground, the world above, the crown, belt moons from 1.2 m), with an id-keyed hover hold. Far bodies
+  are named only when hovered, selected, focused with `]`/`[`, or a trip's destination, with a path context that tells
+  namesakes apart. Hover and selection rings are 2D circles on the planets' screen layer, left out of clean captures. A click
+  selects; G travels through the existing departure planner, history and routes (no second travel system); a double-click on
+  a far body selects and faces it and never departs (D2).
+- **Decision, Off:** Off eases both clocks to a stop over 2 s, the stars included (a change from PLANET-60 and AD-106). The
+  far layer stays drawn and interactive under Off.
+- **Tuning record (2026-12-04):** day 4, 6, 8, 12, 16°/min recorded at normal speed (ladder A). At 8 the backdrop's mean
+  speed in view from the arrival was 0.97 px/s; at 12, 1.45; at 16 it reached the 3.5 px/s cap 90° from the pole. Spin 2-4
+  min put rims at 5.2-5.7 px/s, so 3-6 min with the rim cap. Drift 3-5 min was tried at integration (amendment b: more life
+  of the crown's own); a crown world then moved 2.31 px/s, over the 2 px/s cap, so 4-7 min stands. Overview globe spin 30-60
+  → 12-24 min (ladder D2: globe-centre motion identical, 1.21 max / 0.50 mean px/s at all three values). All provisional
+  until David has watched the clips (D1); nobody has watched them continuously.
+- **Known limit (decision for David):** the pole is the world above, 45° up behind the arrival, so the forward horizon lies
+  near the anti-pole, the slowest part of the sky. On small worlds the horizon dips 30° or more and the backdrop there moves
+  0.28-0.95 px/s at 12°/min (LSKY-1's "≥ 1.0 px/s at the forward horizon" fails); higher in the view it moves 1.3-1.8 px/s
+  and something in the middle of the view moves at least 2 px in every 2 s window. Meeting it needs another axis (which would
+  break the beyond halo's anchoring round the world above) or a different acceptance measure.
+- **Instruments:** `--test-sky=day:12,drift:2.5,driftperiod:4-7,spin:3-6,belt:1.5,farorbit:1,ovspin:12-24` (overrides the
+  tuning record without a rebuild), `--test-sky-population=N` (diagnostic far bodies), `--test-sky-fake-far=N` (the stand-in
+  far layer); the journey `planets-living-sky` (`--part=`), its `clip` part with `--clip=` for recordings; the state file's
+  `sky`; the `farsky` column of `--diag-frames`.
+- **Rejected:** accelerating the swing (its rests and reversals stay); a crown turning with the sky (pads lose their worlds
+  and flights become sideways arcs); a spin about the arrival pole (the world above leaves its way-back pad); a free
+  decorative spin unwound before touchdown (a visible snap); a plain projection of the overview (a deep world's universe hides
+  behind the world above, and crown subtrees land elsewhere); following live relayouts (4.5-84° moves per relayout seen from
+  inside); two frozen view times (they would change the accepted overview's code path).
+- **Revisit if:** David finds the sky too quick or too still (the day rate first), the crown and the wheeling sky read as
+  layers slipping rather than depth (D5: the crown could turn with the sky at the cost of the pads), halos read badly (D9:
+  `FarPlacement.Projection` is recorded, not built), or he wants surface time to live on while the overview is open (D8:
+  one flag, at the cost of a jump on return).

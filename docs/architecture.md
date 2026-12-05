@@ -169,6 +169,22 @@ FileScape.Core/Planets, celestial motion (AD-106): CelestialTuning (every value)
   camera and draws after it, PlanetWorld.CelestialSky places every neighbour once a frame, before anything reads
   it, and keeps shadows to the ground you stand on; OverviewFraming.NearScale shrinks what passes close to the overview's
   camera
+FileScape.Core/Planets, the living surface sky (AD-107): SurfaceSkyTuning (CelestialTuning.Surface: SurfaceMotionTuning,
+  FarSkyTuning, SkyInteractionTuning; --test-sky= overrides it), CelestialClock's SurfaceSeconds (held while the overview is
+  open), SkyFrame (the sky's orientation O: turned about the pole each frame, re-expressed at Land), SurfaceSkyMotion (the
+  crown's drift loop, tidal spin with its rim cap, BeltClears), DecorativeClocks (one decorative time per crown world,
+  frozen while occupied or approached), CelestialSky (seat = rest × drift × spin); the far layer: OverviewAttention.
+  SurfaceLayout (a pure layout with the overview's budget and rules) → FarSkyLayer on a worker (FarSky: groups and halos;
+  FarSkyLod: greedy angular level of detail, clusters, pins; FarSkyContinuity: append-only merge and fades) → two
+  MultiMeshes on a 2 km shell round the camera (PlanetWorld.FarSky, far_world and far_haze shaders); picking: SkyCandidate,
+  SkyOcclusion, SkyPick (one rule over composed and far bodies, with an id-keyed hold), SkyFocusCycle (] and [);
+  Interaction/PathContext (the name's distinguishing path). In the app: PlanetWorld.Celestial (SurfaceNow, Sky),
+  PlanetWorld.CelestialSky (seats, the pole, O's advance), PlanetWorld.Sky (the backdrop drawn with O⁻¹),
+  PlanetWorld.SkyMotionSeam, .FarSkySeam (what the frame, picking and travel ask of the far layer) and .FarSky (its job,
+  drawing and fades), .SkyPick (the pick, far names, focus), .SkyHighlight (hover and selection rings, both views),
+  .SkyFakeFar (the probes' stand-in layer). Layers from near to far: the ground (identity, never turns), the crown and the
+  world above (seats), the belt (one node turned about its ring normal), the backdrop and the far "beyond" halo (O), the far
+  family halos (anchored on their crown world as seen from the camera)
 FileScape.Core/Movement: JumpModel (shared by Walker and SphereWalker)
 FileScape.Core/Platform: PlatformServices (the OS services, composed once by AppPlatform in Main._Ready), PlatformChoice
   (falls back to PortableServices if the adapter cannot be loaded), PortableServices, ILocationProvider, IStandardFolders,
