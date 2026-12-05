@@ -12,8 +12,8 @@ namespace FileScape.App;
 /// far layer), the last surface frame before the overview and the first one after a ten-minute stay there ([direct], the
 /// overview's time only) are compared frame by frame: the surface's time, the sky's orientation O, every composed body's
 /// transform and the belt's moons are the same, so nothing on the surface moved (0.0 px); the overview's own time went on
-/// by the stay plus the time it was open, never faster. A second round trip with the clock held compares every far body
-/// drawn in view on screen once the camera is back (the far halos are anchored as seen from the camera, and the first
+/// by the stay plus the time it was open, never faster. A second round trip with the clock held compares every far body's
+/// direction once the camera is back where it was (the far halos are anchored as seen from the camera, and the first
 /// surface frame still has the camera at the end of its glide back). Then five surface minutes ([direct])
 /// turn the backdrop and the far bodies beyond your world the same way about the pole (the halo wheels with the stars).</item>
 /// <item><c>clip</c> with <c>--clip=sky-backdrop|spinning-neighbours|populated-sky|far-hover-select|overview-round-trip|flight-landing</c>:
@@ -171,36 +171,62 @@ public partial class PlanetsProbe
 
     /// <summary>
     /// LSKY-6's far part: with the clock held ([direct], as in the background: the eased rate 0, both views), an overview round trip
-    /// with a ten-minute stay leaves every far body drawn in view where it was on screen, with the camera back where it was:
-    /// opening and closing the overview merges what was discovered meanwhile but never moves a body (append-only).
+    /// with a ten-minute stay leaves every far body the layer drew in the same direction from the camera, which is back where
+    /// it was: opening and closing the overview merges what was discovered meanwhile but never moves a body (append-only).
     /// </summary>
     private async Task TransitionFarHeld()
     {
         P.CelestialHeldForProbe = true; // [direct] the background's hold, without taking the window's focus
         await Until(() => P.CelestialTime.Rate <= 0, 4);
-        var along = await FrameCrown(); // the overview's return levels the view: the same look is taken again after it
         await Until(() => P.FarReady, FarReadySeconds);
         await Seconds(0.3);
-        Dictionary<int, Vector2> OnScreen() => P.FarWorldsNow().Where(f => !f.Occluded).GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First().Centre);
-        var cam0 = P.Camera.GlobalTransform;
-        var at0 = OnScreen();
+        // Directions from the camera's place (they do not depend on where it looks): every far body the layer draws now.
+        var ids = P.FarDrawnSample().Select(d => d.Id).Distinct().ToArray();
+        Dictionary<int, NVector3> Directions()
+        {
+            var eye = P.Camera.GlobalPosition;
+            var d = new Dictionary<int, NVector3>();
+            foreach (var id in ids)
+            {
+                if (P.FarCentre(id, out var at)) d[id] = Planets.PlanetWorld.Nv((at - eye).Normalized());
+            }
+
+            return d;
+        }
+
+        var ppr = CentrePixelsPerRadian;
+        float Moved(Dictionary<int, NVector3> a, Dictionary<int, NVector3> b) =>
+            a.Keys.Where(b.ContainsKey).Select(id => MathF.Acos(Math.Clamp(NVector3.Dot(a[id], b[id]), -1f, 1f)) * ppr).DefaultIfEmpty(float.NaN).Max();
+        // First a merge alone, standing (as play discovery makes every 15 s at most): existing bodies must not move either.
+        // Found at integration (2026-12-05): a merge steps bodies of the beyond halo once by 0.26 or 0.37 px (2^-11 rad or that
+        // over √2 at the view's centre, a float quantum), the overview round trip adds nothing; cause not found (slice U's code).
+        var before = Directions();
+        var jobsBefore = P.FarJobs;
+        P.FarRelayoutNowForProbe(); // [direct] an append-only merge now
+        await Until(() => P.FarJobs > jobsBefore && P.FarReady, FarReadySeconds);
+        await Frames(2);
+        var merged = Moved(before, Directions());
+        Check(merged <= TransitionSamePixels, F($"transition: with the clock held, a merge while standing leaves the {before.Count} far bodies the layer drew in the same direction ({merged:0.000} px at most)"));
+        var cam0 = P.Camera.GlobalPosition;
+        var at0 = Directions();
+        var jobs0 = P.FarJobs;
         await Key(Godot.Key.T);
         await Until(() => P.UniverseOpen && !P.Busy, 8);
         P.AdvanceCelestial(TimeSpan.FromMinutes(TransitionStayMinutes), surface: false); // [direct] a long stay in the overview
         await Seconds(1.5);
         await Key(Godot.Key.Escape);
         await Until(() => !P.UniverseOpen && !P.Busy && P.CameraSettled, 12);
-        if (along is { } a) await FaceAndLookUp(a);
         await Until(() => P.FarReady, FarReadySeconds);
         await Seconds(0.3);
-        var cam1 = P.Camera.GlobalTransform;
-        var at1 = OnScreen();
+        var cam1 = P.Camera.GlobalPosition;
+        var at1 = Directions();
         P.CelestialHeldForProbe = false;
         var common = at0.Keys.Where(at1.ContainsKey).ToList();
-        var px = common.Select(id => at0[id].DistanceTo(at1[id]) * To900).DefaultIfEmpty(float.NaN).Max();
-        var turned = Mathf.RadToDeg(cam0.Basis.Z.AngleTo(cam1.Basis.Z));
-        Check(cam0.Origin.DistanceTo(cam1.Origin) < 1e-3f && turned < 0.01f && common.Count == at0.Count && common.Count >= 3 && px <= TransitionSamePixels,
-            F($"transition: with the clock held, after an overview round trip and the same look again (camera {cam0.Origin.DistanceTo(cam1.Origin) * 1000:0.00} mm and {turned:0.000}° from where it was), all {common.Count} of {at0.Count} far bodies drawn in view are where they were ({px:0.000} px at most; {at1.Count} drawn now)"));
+        var px = common.Select(id => MathF.Acos(Math.Clamp(NVector3.Dot(at0[id], at1[id]), -1f, 1f)) * ppr).DefaultIfEmpty(float.NaN).Max();
+        var here = App.Navigator.Current;
+        Log(F($"  transition (held): {P.FarJobs - jobs0} far jobs ran meanwhile; per body: {string.Join(", ", common.Select(id => F($"#{id}{(IsUnder(Tree, id, here) ? "" : " beyond")} {MathF.Acos(Math.Clamp(NVector3.Dot(at0[id], at1[id]), -1f, 1f)) * ppr:0.000}")))}"));
+        Check(cam0.DistanceTo(cam1) < 1e-3f && common.Count == at0.Count && common.Count >= 3 && px <= TransitionSamePixels,
+            F($"transition: with the clock held, after an overview round trip with a ten-minute stay the camera stands where it stood ({cam0.DistanceTo(cam1) * 1000:0.00} mm) and all {common.Count} of {at0.Count} far bodies the layer drew are in the same direction ({px:0.000} px at most at the view's centre)"));
         await Until(() => P.CelestialTime.Rate >= 0.999, 4);
     }
 
