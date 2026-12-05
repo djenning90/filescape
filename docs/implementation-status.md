@@ -46,7 +46,7 @@ David's home tree (private).
 **Verification (final build):** WSL Core 1,367 passed / 0 failed / 23 skipped; Windows Core 1,365 / 0 / 25; behaviour baseline
 identical with main `ad66c5b` (819,177 bytes, `cmp`); smoke tier 16 of 16; regression set (23 journeys) 17 pass, 6 fail on
 the first run, of which planets-living-sky (except LSKY-1's 21 forward-horizon checks), -celestial and -screenshot pass after
-fixes; doc coverage 769 of 771 (the 2 known). Performance: FINAL-PERF-STATUS-LINE
+fixes; doc coverage 769 of 771 (the 2 known). Performance (`evidence\2026-12-04-sky\perf-after\README.txt`): walking within budget of before; far layer median 0.05-0.35 ms a frame; the largest-frame and first-apply budgets are not met (single far-section frames of 6.5-20 ms, cause unknown; first layer 5.7-6.9 ms); 6,000 synthetic far bodies p95 5.2-5.7 ms, 20,000 (diagnostic) p95 5.7-5.9 ms.
 
 ## Celestial motion (2026-12-03)
 
