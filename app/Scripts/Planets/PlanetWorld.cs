@@ -522,6 +522,7 @@ public partial class PlanetWorld : Node3D
         ResetNeighbourhood();
         foreach (var (_, v) in _visualCache) v.QueueFree();
         _visualCache.Clear();
+        OnVisibilityRuleChanged(); // PlanetWorld.FarSkySeam: the far layer was laid out under the old rule too
     }
 
     /// <summary>

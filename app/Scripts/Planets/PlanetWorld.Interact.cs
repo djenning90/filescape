@@ -336,12 +336,12 @@ public partial class PlanetWorld
 
     /// <summary>
     /// The folder or file named by the sign drawn topmost at a point, or null: a node's own id for a pad, object or moon,
-    /// the folder for a world's name (<c>−100 000 − id</c>); grove and workbench names are left to their own handling.
+    /// the folder for a world's name (<see cref="SignIds.World"/>); grove and workbench names are left to their own handling.
     /// </summary>
     private int? SignTarget(Vector2 at)
     {
         if (_s.Signs.IdAt(at) is not { } id || _s.Tree is not { } tree) return null;
-        var node = id >= 0 ? id : id <= -100_000 && id > -200_000 ? -100_000 - id : -1;
+        var node = id >= 0 ? id : SignIds.WorldOf(id);
         return node >= 0 && tree.Contains(node) ? node : null;
     }
 
@@ -470,10 +470,10 @@ public partial class PlanetWorld
 
         // A pad: a 1.3 m sphere just above the ground (about the pad's radius); a world: its drawn radius plus 5 %.
         foreach (var l in _current.Comp.Launchers) Test(Gd(surf.PointAt(l.Direction, 0.3f)), 1.3f, l.TargetId, false);
-        foreach (var (fid, body) in _children) Test(body.Node.GlobalPosition, body.Node.Transform.Basis.Scale.X * body.Comp.Shape.Radius * 1.05f, fid, true);
+        foreach (var (fid, body) in _children) Test(body.Node.GlobalPosition, body.Node.Transform.Basis.Scale.X * body.Comp.Shape.Radius * CrownPickScale, fid, true);
         foreach (var moon in _current.Comp.SkyBodies)
         {
-            if (moon.InBelt) Test(SkyPlaceNow(moon), MathF.Max(moon.Radius * 1.4f, 1.2f), moon.TargetId, true); // the ring of small moons: click to select, G to go
+            if (moon.InBelt) Test(SkyPlaceNow(moon), BeltMoonPickRadius(moon.Radius), moon.TargetId, true); // the ring of small moons: click to select, G to go
         }
 
         if (_parent != null) Test(_parent.Node.GlobalPosition, _parent.Node.Transform.Basis.Scale.X * _parent.Comp.Shape.Radius, _parent.FolderId, true);
@@ -482,6 +482,18 @@ public partial class PlanetWorld
         if (groundT is { } gt && gt < best) return (-1, false, true);
         return (id, sky, id < 0 && groundT != null);
     }
+
+    /// <summary>A crown world's pick sphere is its drawn radius times this (a little generous at the rim); the far layer's occlusion uses the same.</summary>
+    private const float CrownPickScale = 1.05f;
+
+    /// <summary>A belt moon's pick sphere: this many times its radius, metres…</summary>
+    private const float BeltMoonPickScale = 1.4f;
+
+    /// <summary>…but never smaller than this, metres (small moons stay clickable); the far layer's occlusion uses the same.</summary>
+    private const float BeltMoonPickMinMetres = 1.2f;
+
+    /// <summary>A belt moon's pick radius, metres, from its drawn radius (metres).</summary>
+    private static float BeltMoonPickRadius(float radius) => MathF.Max(radius * BeltMoonPickScale, BeltMoonPickMinMetres);
 
     /// <summary>
     /// Where a ray (origin <paramref name="o"/>, unit direction <paramref name="d"/>) first meets a sphere of radius

@@ -78,6 +78,9 @@ public sealed record FarSkyTuning
     /// <summary>A body folded by the budget or deleted fades out over this long (a pinned one is held until released).</summary>
     public TimeSpan RemovedFade { get; init; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>A cluster haze whose membership changed eases its drawn member count and spread to the new ones over about this long (its size and glow never jump).</summary>
+    public TimeSpan HazeChange { get; init; } = TimeSpan.FromSeconds(1);
+
     /// <summary>The far layout is computed again during play at most this often, and only when attention's listing changed.</summary>
     public TimeSpan RelayoutInterval { get; init; } = TimeSpan.FromSeconds(15);
 
@@ -135,7 +138,7 @@ public sealed record FarSkyTuning
         Require(Share(FaintBrightnessShare) && Share(HorizonDimShare), "the brightness shares must be between 0 and 1");
         Require(MinSpacingPixels > 0 && MergePixels <= MinSpacingPixels && SplitPixels >= MinSpacingPixels, "the spacing must be positive with merge ≤ spacing ≤ split (hysteresis)");
         Require(GlobeCap > 0 && ClusterCap >= 0, "the globe cap must be positive and the cluster cap not negative");
-        Require(FadeIn >= TimeSpan.Zero && FlightFadeOut >= TimeSpan.Zero && NewBodyGrow >= TimeSpan.Zero && RemovedFade >= TimeSpan.Zero, "the fades must not be negative");
+        Require(FadeIn >= TimeSpan.Zero && FlightFadeOut >= TimeSpan.Zero && NewBodyGrow >= TimeSpan.Zero && RemovedFade >= TimeSpan.Zero && HazeChange >= TimeSpan.Zero, "the fades must not be negative");
         Require(RelayoutInterval > TimeSpan.Zero, "the relayout interval must be positive");
         Require(AnchorDiscShare >= 1 && float.IsFinite(AnchorDiscShare), "a halo must start outside its anchor's disc");
         Require(FamilyConeMin.Value > 0 && FamilyConeMax >= FamilyConeMin && FamilyConePerDecade.Value >= 0, "the family cone must be positive and its maximum not below its minimum");

@@ -55,10 +55,10 @@ public partial class PlanetsProbe : ProbeBase
     private FsTree Tree => App.Tree!;
 
     /// <summary>
-    /// Sign ids for names that are not a pad's own: a destination's world in the sky is <c>-100_000 - id</c>
-    /// (PlanetWorld.Overlay) and a key place over the workbench is <c>-200_000 - id</c> (PlanetWorld.Bench).
+    /// Sign ids for names that are not a pad's own: a destination's world in the sky is <c>WorldSignOffset - id</c>
+    /// (PlanetWorld.Overlay) and a key place over the workbench is <c>BenchSignOffset - id</c> (PlanetWorld.Bench); Core's SignIds.
     /// </summary>
-    private const int WorldSignOffset = -100_000, BenchSignOffset = -200_000;
+    private const int WorldSignOffset = SignIds.WorldBase, BenchSignOffset = SignIds.BenchBase;
 
     /// <summary>
     /// Records each frame's time and phase while <see cref="_recording"/>, and tracks the traveller's screen position

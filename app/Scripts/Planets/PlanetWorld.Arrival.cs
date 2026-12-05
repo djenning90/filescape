@@ -115,7 +115,7 @@ public partial class PlanetWorld
             false, BenchMarkerPriority, FixedAnchor: true));
     }
 
-    /// <summary>The bench marker's sign id (a fixed negative id apart from pads, worlds, −100 000 − id, and cards, −200 000 − id).</summary>
+    /// <summary>The bench marker's sign id (a fixed negative id above Core's SignIds.ReservedFloor, apart from pads, worlds and bench cards).</summary>
     public const int BenchMarkerSignId = -300_000;
 
     /// <summary>The marker floats this high over the deck, metres (above the traveller's head when standing by it).</summary>

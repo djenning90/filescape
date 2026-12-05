@@ -393,7 +393,7 @@ public partial class PlanetWorld
             // One line each (the panel has the reasons), two for the README and the one selected or pointed at.
             var detail = focus || e.Role == BenchRole.Readme ? e.Why + where : "";
             // Pinned 0.5 m above the card; the README's name has the higher priority (50 against 25).
-            _signs.Add(new SignCandidate(-200_000 - id, tile.GlobalPosition + up * 0.5f, n.Name, detail, TileColor(e.Role).Lightened(0.2f), FileIcons.For(n),
+            _signs.Add(new SignCandidate(SignIds.Bench(id), tile.GlobalPosition + up * 0.5f, n.Name, detail, TileColor(e.Role).Lightened(0.2f), FileIcons.For(n),
                 focus, e.Role == BenchRole.Readme ? 50f : 25f, FixedAnchor: true));
         }
     }

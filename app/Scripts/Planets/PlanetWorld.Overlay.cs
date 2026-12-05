@@ -579,8 +579,8 @@ public partial class PlanetWorld
     /// centre (the 0.022 below is 1 − 0.978).</summary>
     private const float LookedCosine = 0.978f;
 
-    // Sign ids: a node's own id for pads and objects; offset key spaces for the other kinds (worlds −100 000 − id, groves
-    // −1000 − n, bench cards −200 000 − id), so signs of different kinds never share an id even when they name the same node.
+    // Sign ids: a node's own id for pads and objects; offset key spaces for the other kinds (Core's SignIds: worlds and
+    // bench cards in their own ranges; groves −1000 − n), so signs of different kinds never share an id even when they name the same node.
 
     /// <summary>
     /// Names on screen (2026-11-11, after DJ's playtest), every frame so they stay attached as the camera turns:
@@ -612,13 +612,18 @@ public partial class PlanetWorld
         var camFwd = -_camera.GlobalBasis.Z;
         var screenUp = _camera.GlobalBasis.Y;
         var mouse = ProbePointer ?? GetViewport().GetMousePosition();
+        var heldHit = _hoverHit;
         _hovered = -1;
         _hoverHit = SkyHit.None;
         if (!_s.Hud.BlockingRects.Any(r => r.HasPoint(mouse)) && !OverOverlay(mouse) && !_orbiting)
         {
             // AD-107 (PlanetWorld.SkyPick): the one pick rule, with the far body hovered last frame as the hover's hold.
-            var picked = PickHit(mouse, _skyHoverHeld);
-            if (picked.Id >= 0 && tree.Contains(picked.Id)) (_hovered, _hoverHit) = (picked.Id, picked);
+            // A far body's name shows only while it is hovered, drawn above it on a stem and mostly outside the hover's hold:
+            // with the pointer on that name the hover holds, so the name can be clicked (review). The name is drawn over
+            // whatever lies under it, so it wins over the pick.
+            if (_skyHoverHeld >= 0 && heldHit.Far && SignTarget(mouse) == _skyHoverHeld && FarCandidateOf(_skyHoverHeld) is { Pickable: true })
+                (_hovered, _hoverHit) = (_skyHoverHeld, heldHit);
+            else if (PickHit(mouse, _skyHoverHeld) is { Id: >= 0 } picked && tree.Contains(picked.Id)) (_hovered, _hoverHit) = (picked.Id, picked);
             else if (PickBenchTile(mouse) is >= 0 and var tileId) _hovered = tileId;
         }
 
@@ -668,7 +673,7 @@ public partial class PlanetWorld
             var detail = isParent ? "the way back" : FolderSummary.Gate(tree[b.FolderId], Listing.Of(tree[b.FolderId]));
             var color = PlanetArt.Palette(b.Comp.Theme).Accent.Lightened(0.35f);
             // A world's look boost (60) is larger than a pad's (40); rationale not recorded.
-            _signs.Add(new SignCandidate(-100_000 - b.FolderId, top, tree.DisplayName(b.FolderId), detail, color, isParent ? IconKind.Up : FileIcons.For(tree[b.FolderId]), focus, 60f * looked, FixedAnchor: true, Frame: isParent ? WayBackFrameColor : null));
+            _signs.Add(new SignCandidate(SignIds.World(b.FolderId), top, tree.DisplayName(b.FolderId), detail, color, isParent ? IconKind.Up : FileIcons.For(tree[b.FolderId]), focus, 60f * looked, FixedAnchor: true, Frame: isParent ? WayBackFrameColor : null));
         }
 
         foreach (var b in _children.Values) AddWorld(b, false);

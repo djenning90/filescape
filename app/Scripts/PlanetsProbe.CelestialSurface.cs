@@ -259,6 +259,21 @@ public partial class PlanetsProbe
         var pixels = P.WorldOnScreen(target).Centre;
         var seen = P.WorldsInView().Contains(target);
         await Shot("celestial-telescope-open");
+        // AD-107 review: the telescope's survey owns clicks and G, so far bodies are drawn in it but offered for no hover,
+        // name or pick (a far name saying "G: go" that G would not reach).
+        var drawnFar = P.FarDrawnInView();
+        var hoveredFar = 0;
+        foreach (var (_, at) in drawnFar.Take(6))
+        {
+            P.ProbePointer = at;
+            await Frames(3);
+            if (P.IsFarWorld(P.HoveredNodeId) || P.FarSignsOffered.Count > 0) hoveredFar++;
+        }
+
+        P.ProbePointer = null;
+        await Frames(2);
+        Check(P.FarWorldsNow().Count == 0 && hoveredFar == 0,
+            F($"in the telescope far bodies are drawn ({drawnFar.Count} in view) but none is a pick candidate ({P.FarWorldsNow().Count}) or hovered and named with the pointer on it ({hoveredFar} of {Math.Min(6, drawnFar.Count)})"));
         P.AdvanceCelestial(TimeSpan.FromMinutes(10)); // [direct]
         await Seconds(1.0);
         Check(target >= 0 && P.TelescopeTargetId == target && P.TelescopeAimErrorDegrees is >= 0 and < 4f,

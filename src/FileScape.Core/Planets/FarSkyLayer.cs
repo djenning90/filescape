@@ -145,7 +145,7 @@ public sealed class FarSkyLayer
     /// <summary>The scale the level of detail was decided at, pixels per radian.</summary>
     public float PixelsPerRadian { get; private set; }
 
-    /// <summary>The attention signature and tree version the layout was made from (the app relayouts only when they change).</summary>
+    /// <summary>The tree version the layer's bodies were laid out or merged from (a level-of-detail-only job keeps its previous layer's): the app merges again only when the tree's version differs.</summary>
     public int TreeVersion { get; init; }
 
     public bool Accepted(int id) => Index.TryGetValue(id, out var i) && i < Lod.Accepted.Length && Lod.Accepted[i];
@@ -176,7 +176,11 @@ public sealed class FarSkyLayer
             (bodies, added, deferred) = (m.Bodies, m.Added, m.Deferred.Count);
         }
 
-        var layer = new FarSkyLayer(job.Scene, bodies, job.Motion) { TreeVersion = job.Tree?.Version ?? 0 };
+        // A new level of detail only (ReuseLayout) merged nothing: it keeps the version its bodies came from, so the app's
+        // pump still sees a newer tree and merges what was discovered since (review: stamping the tree's version here hid those
+        // listings for the rest of the visit).
+        var version = job.ReuseLayout && prev != null ? prev.TreeVersion : job.Tree?.Version ?? 0;
+        var layer = new FarSkyLayer(job.Scene, bodies, job.Motion) { TreeVersion = version };
         layer.Added = added;
         layer.Deferred = deferred;
         layer.FullReplace = !sameVisit;
@@ -245,7 +249,18 @@ public sealed class FarSkyLayer
         }
 
         layer.Members = items.Count;
-        layer.Lod = FarSkyLod.Decide(items, n, job.PixelsPerRadian, t, firstDecision: !sameVisit);
+        // The hazes drawn last time keep their places in the cluster budget (review: a merge swapped hazes in and out at the cap).
+        HashSet<int>? keptHazes = null;
+        if (sameVisit)
+        {
+            keptHazes = [];
+            foreach (var c in prev!.Lod.Clusters)
+            {
+                if (layer.Index.TryGetValue(prev.Bodies[c.Root].NodeId, out var ci)) keptHazes.Add(ci);
+            }
+        }
+
+        layer.Lod = FarSkyLod.Decide(items, n, job.PixelsPerRadian, t, firstDecision: !sameVisit, keptHazes);
 
         // Looks of what is drawn: kept from the visit's layer while the listing state is the same, else fetched.
         var need = new HashSet<int>();

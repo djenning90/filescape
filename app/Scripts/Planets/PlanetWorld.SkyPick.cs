@@ -57,7 +57,7 @@ public partial class PlanetWorld
     /// <summary>
     /// The far bodies and clusters drawn now as seen from the camera: the far layer's (<see cref="FarCandidates"/>), or the
     /// probes' fake layer when it is on. Cached per frame and camera transform (an input event and the frame's labels may see
-    /// different cameras in one frame). Empty in the overview and while travelling.
+    /// different cameras in one frame). Empty in the overview, while travelling and in the telescope.
     /// </summary>
     private IReadOnlyList<SkyCandidate> FarSkyCandidates()
     {
@@ -69,7 +69,10 @@ public partial class PlanetWorld
         _farCandidatesFov = _camera.Fov;
         _farCandidates.Clear();
         _farNamesakes = null;
-        if (_current == null || _universe != null || _phase != Phase.Walking) return _farCandidates;
+        // In the telescope the survey owns clicks, G and Enter (they aim at and fly to the framed neighbour), so far bodies are
+        // drawn there but not offered for hover, names or picking: a far body named "G: go" that G would not reach, or a
+        // click that selects nothing, is worse than none (review). Far bodies are chosen from the open sky.
+        if (_current == null || _universe != null || _phase != Phase.Walking || _scope != null) return _farCandidates;
         _farCandidates.AddRange(FakeFarOn ? FakeFarCandidates(_camera) : FarCandidates(_camera));
         return _farCandidates;
     }
@@ -344,7 +347,7 @@ public partial class PlanetWorld
 
     /// <summary>
     /// Adds the far bodies' names to this frame's signs (design 2.7.2): only for the hovered, selected, ]/[-focused far body
-    /// and a trip's destination, each only while drawn and unoccluded; the sign's id is the world-name key (−100 000 − id), so
+    /// and a trip's destination, each only while drawn and unoccluded; the sign's id is the world-name key (<see cref="SignIds.World"/>), so
     /// a click on it goes through <see cref="SignTarget"/>. Also pins those bodies in the far layer.
     /// </summary>
     private void AddFarSigns(FsTree tree, int selected)
@@ -365,7 +368,7 @@ public partial class PlanetWorld
             var n = tree[id];
             var color = PlanetArt.Palette(PlanetComposer.ThemeOf(tree, id)).Accent.Lightened(0.35f);
             var detail = FarDetail(tree, id, c.Kind);
-            _signs.Add(new SignCandidate(-100_000 - id, anchor, tree.DisplayName(id), detail, color, FileIcons.For(n), true, FarNameBoost, FixedAnchor: true));
+            _signs.Add(new SignCandidate(SignIds.World(id), anchor, tree.DisplayName(id), detail, color, FileIcons.For(n), true, FarNameBoost, FixedAnchor: true));
             _farSignsOffered.Add((id, tree.DisplayName(id), detail));
         }
     }

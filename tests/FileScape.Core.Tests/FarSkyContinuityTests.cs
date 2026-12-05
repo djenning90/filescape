@@ -163,4 +163,72 @@ public sealed class FarSkyContinuityTests
 
         return map;
     }
+
+    /// <summary>Review: a level-of-detail-only job (the telescope's zoom) merged nothing, so it must not take the tree's newer version, or what was discovered meanwhile is never merged this visit.</summary>
+    [Fact]
+    public void A_new_level_of_detail_keeps_the_version_its_bodies_came_from()
+    {
+        var t = new FarSkyTree(FarSkyTree.Universe);
+        for (var i = 0; i < t.Tree.Count; i++)
+        {
+            if (t.Tree[i].Depth < 3) t.Answer(i);
+        }
+
+        var first = FarSkyLayer.Build(t.Job());
+        var listedAt = t.Tree.Version;
+        first.TreeVersion.Should().Be(listedAt);
+        t.ListAll();
+        t.Tree.Version.Should().NotBe(listedAt);
+        var redecided = FarSkyLayer.Build(t.Job(previous: first, pixelsPerRadian: 749f * 3) with { ReuseLayout = true });
+        redecided.Members.Should().Be(first.Members, "a new level of detail adds no bodies");
+        redecided.TreeVersion.Should().Be(listedAt, "so the app still sees a newer tree and merges");
+        var merged = FarSkyLayer.Build(t.Job(previous: redecided));
+        merged.Added.Count.Should().BeGreaterThan(0);
+        merged.TreeVersion.Should().Be(t.Tree.Version);
+    }
+
+    /// <summary>Review: at the cluster cap a merge must not swap a drawn haze out for another while it still stands for folded bodies.</summary>
+    [Fact]
+    public void A_drawn_haze_keeps_its_place_in_the_cluster_budget_through_a_merge()
+    {
+        var capped = new FarSkyTuning { ClusterCap = 15 };
+        var t = new FarSkyTree(FarSkyTree.Universe);
+        for (var i = 0; i < t.Tree.Count; i++)
+        {
+            if (t.Tree[i].Depth < 3) t.Answer(i);
+        }
+
+        var first = FarSkyLayer.Build(t.Job(pixelsPerRadian: 300f, tuning: capped));
+        first.Lod.ClustersCapped.Should().BeGreaterThan(0, "the test needs the cap reached");
+        t.ListAll();
+        var merged = FarSkyLayer.Build(t.Job(previous: first, pixelsPerRadian: 300f, tuning: capped));
+        var uncapped = FarSkyLayer.Build(t.Job(previous: first, pixelsPerRadian: 300f, tuning: capped with { ClusterCap = 100_000 }));
+        var before = first.Lod.Clusters.Select(c => first.Bodies[c.Root].NodeId).ToHashSet();
+        var stillRoots = uncapped.Lod.Clusters.Select(c => uncapped.Bodies[c.Root].NodeId).ToHashSet();
+        var after = merged.Lod.Clusters.Select(c => merged.Bodies[c.Root].NodeId).ToHashSet();
+        var swappedOut = before.Where(stillRoots.Contains).Where(id => !after.Contains(id)).Select(t.PathOf).ToList();
+        swappedOut.Should().BeEmpty();
+        after.Count.Should().BeLessThanOrEqualTo(15);
+    }
+
+    /// <summary>Review (LSKY-13): hazes fade in, fade out and change size over time, never in one frame.</summary>
+    [Fact]
+    public void Hazes_fade_and_ease_their_size_instead_of_popping()
+    {
+        var tuning = new FarSkyTuning();
+        var fades = new FarHazeFades();
+        fades.Reset([(1, 10, 0.02f), (2, 5, 0.01f)]);
+        fades.Fade(1).Should().Be(1f);
+        fades.Want([(1, 40, 0.04f), (3, 8, 0.01f)]); // 1 grows, 2 is dropped, 3 is new
+        var frame = TimeSpan.FromSeconds(1 / 60.0);
+        fades.Advance(frame, tuning);
+        fades.Fade(3).Should().BeApproximately((float)(frame / tuning.NewBodyGrow), 1e-4f);
+        fades.Fade(2).Should().BeApproximately(1f - (float)(frame / tuning.RemovedFade), 1e-4f);
+        fades.Hazes[2].Members.Should().Be(5f, "a dropped haze keeps its last look while it fades");
+        fades.Hazes[1].Members.Should().BeInRange(10f, 11f, "a change of membership eases");
+        for (var i = 0; i < 360; i++) fades.Advance(frame, tuning); // six seconds: the size's ease is exponential, about a second's time constant
+        fades.Hazes.Should().NotContainKey(2);
+        fades.Fade(3).Should().Be(1f);
+        fades.Hazes[1].Members.Should().BeApproximately(40f, 0.5f);
+    }
 }

@@ -19,4 +19,4 @@ clock: JourneyClock
 stalls: NeighbourhoodScheduling PlanetComposer
 screenshot: Screenshot
 platform: Platform ReaderActions
-sky: SkyFrame SkyOcclusion SkyCandidate SurfaceSky SkyPick FarSky DecorativeClocks PathContext Celestial
+sky: SkyFrame SkyOcclusion SkyCandidate SurfaceSky SkyPick FarSky DecorativeClocks PathContext Celestial SignIds

@@ -186,3 +186,71 @@ public sealed class FarSkyFades
     /// <summary>Ids currently known (wanted or fading out).</summary>
     public int Count => _state.Count;
 }
+
+/// <summary>
+/// The far layer's cluster hazes as drawn (AD-107, LSKY-13), keyed by the folder id of each haze's root: a haze the level of
+/// detail adds fades in over <see cref="FarSkyTuning.NewBodyGrow"/> (as a new globe beside it grows in); one it drops fades
+/// out over <see cref="FarSkyTuning.RemovedFade"/>; one whose membership changes eases its drawn member count and spread over
+/// about <see cref="FarSkyTuning.HazeChange"/>. It exists because a merge or a new level of detail replaces the decided
+/// clusters wholesale, and drawing those directly made hazes appear, vanish and change size in one frame (review).
+/// <para>
+/// What a change must preserve: fade, members and spread move at most one step a frame (no flicker); a full re-place
+/// (<see cref="Reset"/>) shows its hazes at once (the whole layer fades in instead); a haze gone from the decision is still
+/// drawn, with its last members and spread, until it has faded out. Main thread only.
+/// </para>
+/// </summary>
+public sealed class FarHazeFades
+{
+    /// <summary>One haze as drawn now and what it is heading for; a mutable cell, so a frame writes no dictionary.</summary>
+    public sealed class Haze
+    {
+        public float Fade, Members, Spread, TargetMembers, TargetSpread;
+        public bool Target;
+    }
+
+    private readonly Dictionary<int, Haze> _state = [];
+    private readonly List<int> _gone = [];
+
+    /// <summary>Forgets everything and shows exactly <paramref name="clusters"/> (root folder id, members, spread in radians) at once.</summary>
+    public void Reset(IEnumerable<(int RootId, int Members, float Spread)> clusters)
+    {
+        _state.Clear();
+        foreach (var (id, m, sp) in clusters) _state[id] = new Haze { Fade = 1f, Members = m, Spread = sp, TargetMembers = m, TargetSpread = sp, Target = true };
+    }
+
+    /// <summary>The level of detail's new hazes: new ones start unseen, kept ones head for their new membership, the rest fade out.</summary>
+    public void Want(IEnumerable<(int RootId, int Members, float Spread)> clusters)
+    {
+        foreach (var h in _state.Values) h.Target = false;
+        foreach (var (id, m, sp) in clusters)
+        {
+            if (!_state.TryGetValue(id, out var h)) _state[id] = h = new Haze { Fade = 0f, Members = m, Spread = sp };
+            (h.TargetMembers, h.TargetSpread, h.Target) = (m, sp, true);
+        }
+    }
+
+    /// <summary>One frame of <paramref name="dt"/>: fades move toward their targets, members and spread ease to theirs; hazes faded out are forgotten.</summary>
+    public void Advance(TimeSpan dt, FarSkyTuning tuning)
+    {
+        var seconds = (float)Math.Max(0, dt.TotalSeconds);
+        var inStep = tuning.NewBodyGrow > TimeSpan.Zero ? seconds / (float)tuning.NewBodyGrow.TotalSeconds : 1f;
+        var outStep = tuning.RemovedFade > TimeSpan.Zero ? seconds / (float)tuning.RemovedFade.TotalSeconds : 1f;
+        var ease = tuning.HazeChange > TimeSpan.Zero ? MathF.Min(1f, seconds / (float)tuning.HazeChange.TotalSeconds) : 1f;
+        _gone.Clear();
+        foreach (var (id, h) in _state)
+        {
+            h.Fade = h.Target ? MathF.Min(1f, h.Fade + inStep) : MathF.Max(0f, h.Fade - outStep);
+            h.Members += (h.TargetMembers - h.Members) * ease;
+            h.Spread += (h.TargetSpread - h.Spread) * ease;
+            if (!h.Target && h.Fade <= 0f) _gone.Add(id);
+        }
+
+        foreach (var id in _gone) _state.Remove(id);
+    }
+
+    /// <summary>Every haze known now (wanted, or fading out), by root folder id.</summary>
+    public IReadOnlyDictionary<int, Haze> Hazes => _state;
+
+    /// <summary>How strongly the haze rooted at <paramref name="rootId"/> is drawn now, 0…1.</summary>
+    public float Fade(int rootId) => _state.TryGetValue(rootId, out var h) ? h.Fade : 0f;
+}

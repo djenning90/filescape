@@ -148,6 +148,17 @@ public partial class PlanetWorld
         return list;
     }
 
+    /// <summary>The far bodies drawn this frame whose centre is on screen, whatever picking makes of them (probes: the telescope offers none for picking while it draws them).</summary>
+    public List<(int Id, Vector2 Centre)> FarDrawnInView()
+    {
+        var size = GetViewport().GetVisibleRect().Size;
+        return _farDrawn.Where(d => !_camera.IsPositionBehind(d.At)).Select(d => (d.Id, _camera.UnprojectPosition(d.At)))
+            .Where(d => d.Item2.X >= 0 && d.Item2.Y >= 0 && d.Item2.X <= size.X && d.Item2.Y <= size.Y).ToList();
+    }
+
+    /// <summary>The far layer's members now (laid out, not composed, in a group): probes check them against the visibility rule.</summary>
+    public List<int> FarMemberIds() => _farLayer is { } l ? l.Bodies.Where(b => l.Member(b.NodeId)).Select(b => b.NodeId).ToList() : [];
+
     /// <summary>Whether <paramref name="id"/> is a far world or cluster drawn in this sky (not a composed neighbour).</summary>
     public bool IsFarWorld(int id) => IsFarSkyBody(id);
 

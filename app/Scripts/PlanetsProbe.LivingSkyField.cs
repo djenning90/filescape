@@ -260,6 +260,28 @@ public partial class PlanetsProbe
         Check(worst <= DiscoveryStepLimitPixels, F($"discovery: over {frames} frames ({DiscoveryWatchSeconds:0} s) no far body already drawn steps more than {DiscoveryStepLimitPixels} px in a frame (largest {worst:0.000} px{(worstId >= 0 ? ", " + Tree[worstId].Name : "")}); {P.FarJobs - jobsBefore} jobs, the tree grew by {Tree.Count - treeBefore} entries and the far layer by {added} bodies"));
         Check(pinDrops == 0, F($"discovery: the pinned body ({Tree[pin].Name}, as a held hover pins it) is drawn and pickable in all {frames} frames ({pinDrops} drops)"));
         if (added == 0) Log("  discovery: nothing new was discovered while watching (the sample was already listed): the step check holds, the growth is not exercised here");
+        await HiddenToggleReplacesFarLayer();
+    }
+
+    /// <summary>
+    /// Review: the far layer is laid out under the show-hidden rule, so H must place it afresh both ways; with hidden items
+    /// hidden again, no hidden or system folder off the way to you stays in the sky (named, hoverable, reachable with G).
+    /// </summary>
+    private async Task HiddenToggleReplacesFarLayer()
+    {
+        bool Hidden(int id) => Tree.Contains(id) && (Tree[id].Flags & (NodeFlags.Hidden | NodeFlags.System)) != 0;
+        var replaces = P.FarRuleReplaces;
+        await Key(Godot.Key.H); // show hidden items
+        await Frames(2);
+        await Until(() => P.FarReady, FarReadySeconds);
+        var shown = P.FarMemberIds().Count(Hidden);
+        await Key(Godot.Key.H); // hide them again (the default)
+        await Frames(2);
+        await Until(() => P.FarReady, FarReadySeconds);
+        var after = P.FarMemberIds().Count(Hidden);
+        Check(P.FarRuleReplaces == replaces + 2 && P.FarReady && after == 0,
+            F($"discovery: the show-hidden toggle places the far layer afresh each way ({P.FarRuleReplaces - replaces} re-places); hidden or system far bodies: {shown} while shown, {after} once hidden again"));
+        if (shown == 0) Log("  discovery: this sample has no hidden or system folder in the far layer: the re-place is exercised, the filtering is not");
     }
 
     // ---------------------------------------------------------------- stress (diagnostic)

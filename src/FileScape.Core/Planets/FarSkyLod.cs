@@ -43,7 +43,8 @@ public sealed record FarLodResult(bool[] Accepted, int[] ClusterOf, IReadOnlyLis
 /// <para>
 /// What a change must preserve: the result does not depend on the order of the items (ranks tie-break on the key, a path),
 /// so discovery order never decides what is drawn; pinned bodies are always accepted; every rejected body that a drawn cluster
-/// stands for is counted once. Engine-free, deterministic; runs on the far layer's worker.
+/// stands for is counted once; within a visit a drawn haze keeps its place in the cluster budget while it still stands for
+/// folded bodies. Engine-free, deterministic; runs on the far layer's worker.
 /// </para>
 /// </summary>
 public static class FarSkyLod
@@ -64,8 +65,11 @@ public static class FarSkyLod
     /// <summary>
     /// Decides the drawn set over <paramref name="items"/> (any order) for a layer of <paramref name="bodyCount"/> bodies at
     /// <paramref name="pixelsPerRadian"/>. <paramref name="firstDecision"/>: no earlier decision to keep (hysteresis off).
+    /// <paramref name="keptHazes"/>: the layer indices of the cluster roots drawn by the previous decision of this visit; while
+    /// they still stand for folded bodies they keep their places in the cluster budget, so a merge at the cap does not swap
+    /// hazes in and out.
     /// </summary>
-    public static FarLodResult Decide(IReadOnlyList<FarLodItem> items, int bodyCount, float pixelsPerRadian, FarSkyTuning tuning, bool firstDecision)
+    public static FarLodResult Decide(IReadOnlyList<FarLodItem> items, int bodyCount, float pixelsPerRadian, FarSkyTuning tuning, bool firstDecision, IReadOnlySet<int>? keptHazes = null)
     {
         var accepted = new bool[bodyCount];
         var clusterOf = new int[bodyCount];
@@ -156,9 +160,14 @@ public static class FarSkyLod
             clusterOf[it.Index] = root;
         }
 
-        // The cluster budget: the largest clusters drawn (ties by key); the rest are counted and their members stay folded, undrawn.
+        // The cluster budget, ranked like the globes (review: by member count, a merge reshuffled it): hazes drawn last time
+        // first, then by their root's drawn pixels × (1 + weight), then by members, ties by key. The rest are counted and their
+        // members stay folded, undrawn.
+        float RootRank(int root) => byIndex[root].Pixels * (1 + byIndex[root].Weight);
         var clusters = members.Select(kv => new FarCluster(kv.Key, kv.Value.Count, kv.Value.Extent, accepted[kv.Key]))
-            .OrderByDescending(c => c.Members).ThenBy(c => byIndex[c.Root].Key, StringComparer.Ordinal).ToList();
+            .OrderByDescending(c => keptHazes?.Contains(c.Root) == true)
+            .ThenByDescending(c => RootRank(c.Root)).ThenByDescending(c => c.Members)
+            .ThenBy(c => byIndex[c.Root].Key, StringComparer.Ordinal).ToList();
         var clustersCapped = Math.Max(0, clusters.Count - tuning.ClusterCap);
         if (clustersCapped > 0)
         {

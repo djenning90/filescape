@@ -231,7 +231,7 @@ public partial class PlanetsProbe
             P.ProbePointer = h.Centre;
             await Frames(3);
             if (P.HoveredNodeId == h.Id) reached++;
-            if (App.Signs.ShownIds.Contains(-100_000 - h.Id) || P.FarSignsOffered.Any(s => s.Id == h.Id)) named++;
+            if (App.Signs.ShownIds.Contains(SignIds.World(h.Id)) || P.FarSignsOffered.Any(s => s.Id == h.Id)) named++;
             await ClickWorldAt(h.Centre);
             if (App.Selection.Selected == h.Id) reached++;
             Log(F($"  occlusion: hidden #{h.Id} at ({h.Centre.X:0},{h.Centre.Y:0}): hover #{P.HoveredNodeId}, click selected #{App.Selection.Selected} ({P.LastClickTrace})"));
@@ -260,7 +260,7 @@ public partial class PlanetsProbe
 
     private async Task SkyPickLabels(int root)
     {
-        static bool IsFarSign(int signId, HashSet<int> far) => signId <= -100_000 && signId > -200_000 && far.Contains(-100_000 - signId);
+        static bool IsFarSign(int signId, HashSet<int> far) => SignIds.WorldOf(signId) is >= 0 and var w && far.Contains(w);
         var farIds = P.FarWorldsNow().Select(f => f.Id).ToHashSet();
         await Frames(3);
         var idle = App.Signs.ShownIds.Count(s => IsFarSign(s, farIds));
@@ -271,11 +271,27 @@ public partial class PlanetsProbe
         var target = SkyPickClickable().Where(f => f.Kind == SkyCandidateKind.Far).OrderByDescending(f => f.Pixels).First();
         P.ProbePointer = target.Centre;
         await Frames(4);
-        var shownFar = App.Signs.ShownIds.Where(s => IsFarSign(s, farIds)).Select(s => -100_000 - s).ToList();
+        var shownFar = App.Signs.ShownIds.Where(s => IsFarSign(s, farIds)).Select(SignIds.WorldOf).ToList();
         var offered = P.FarSignsOffered.FirstOrDefault(s => s.Id == target.Id);
         Check(shownFar.Count == 1 && shownFar[0] == target.Id && offered.Detail?.Contains("G: go", StringComparison.Ordinal) == true,
             F($"labels: hovering far world #{target.Id} names exactly it ({string.Join(",", shownFar)}): \"{offered.Name}\" — \"{offered.Detail}\""));
         await Shot("living-sky-labels-hover");
+        // The name, shown only while hovered, sits above the body on a stem: with the pointer moved onto it the hover holds,
+        // and a click on it selects the body (review: the hover dropped on the way and the click hit empty sky).
+        if (App.Signs.ShownRectById.TryGetValue(SignIds.World(target.Id), out var nameRect))
+        {
+            var onName = nameRect.GetCenter();
+            P.ProbePointer = onName;
+            await Frames(4);
+            var held = P.HoveredNodeId == target.Id && App.Signs.ShownIds.Contains(SignIds.World(target.Id));
+            await ClickWorldAt(onName);
+            Check(held && App.Selection.Selected == target.Id && !P.Busy,
+                F($"labels: with the pointer on the name ({onName.DistanceTo(target.Centre):0} px from the body) the hover holds (hovered #{P.HoveredNodeId}) and a click there selects #{target.Id} (selected #{App.Selection.Selected}; {P.LastClickTrace})"));
+            if (App.Selection.Selected >= 0) { await Key(Godot.Key.Escape); await Frames(3); }
+            P.ProbePointer = target.Centre;
+            await Frames(3);
+        }
+        else Check(false, F($"labels: the hovered far world #{target.Id}'s name has a placed rectangle"));
         // The composed names with the far layer on and off are the same (pads, crown look-at names, the way back).
         P.ProbePointer = SkyPointerAway;
         if (_skyPickStandIn)
@@ -391,7 +407,7 @@ public partial class PlanetsProbe
         var last = App.Selection.Selected;
         await Frames(2);
         var ringed = P.SkyRingsShown.Any(r => r.Kind == "select" && r.Id == last);
-        var named = App.Signs.ShownIds.Contains(-100_000 - last) || App.Signs.ShownIds.Contains(last);
+        var named = App.Signs.ShownIds.Contains(SignIds.World(last)) || App.Signs.ShownIds.Contains(last);
         Check(ringed && named, F($"focus: the focused body #{last} has the selection ring ({ringed}) and its name ({named})"));
         await Shot("living-sky-focus");
         await Key(Godot.Key.Bracketleft);

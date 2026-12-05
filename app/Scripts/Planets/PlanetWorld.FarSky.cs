@@ -88,6 +88,13 @@ public partial class PlanetWorld
     private bool _farReplacing;
 
     private readonly FarSkyFades _farFades = new();
+
+    /// <summary>The cluster hazes as drawn: each fades in and out and eases its size on its own (review: drawn straight from the decision, they popped at every merge).</summary>
+    private readonly FarHazeFades _farHazeFades = new();
+
+    /// <summary>A layer's decided hazes as the haze fades take them: root folder id, members, spread (radians).</summary>
+    private static IEnumerable<(int RootId, int Members, float Spread)> HazesOf(FarSkyLayer layer) =>
+        layer.Lod.Clusters.Select(c => (layer.Bodies[c.Root].NodeId, c.Members, c.ExtentRadians));
     private readonly HashSet<int> _farPinned = [];
 
     /// <summary>The bodies drawn or fading (indices into the layer): accepted, pinned members, and those fading out.</summary>
@@ -234,6 +241,7 @@ public partial class PlanetWorld
         var rate = 1f / MathF.Max(1e-3f, (float)(target > _farLayerFade ? FarTuning.FadeIn : FarTuning.FlightFadeOut).TotalSeconds);
         _farLayerFade = target > _farLayerFade ? MathF.Min(target, _farLayerFade + rate * dt) : MathF.Max(target, _farLayerFade - rate * dt);
         _farFades.Advance(Core.Units.Durations.FromSeconds(dt), _farPinned, FarTuning);
+        _farHazeFades.Advance(Core.Units.Durations.FromSeconds(dt), FarTuning);
         if (!shown || _farLayerFade < FarLiveFadeMin)
         {
             if (_farNode != null) _farNode.Visible = false;
@@ -371,6 +379,7 @@ public partial class PlanetWorld
         if (layer.FullReplace)
         {
             _farFades.Reset(FarShownIds(layer));
+            _farHazeFades.Reset(HazesOf(layer));
             _farLayerFade = 0f;
             _farLayerShown = true;
             _farReplacing = false;
@@ -380,6 +389,7 @@ public partial class PlanetWorld
         else
         {
             _farFades.Want(FarShownIds(layer));
+            _farHazeFades.Want(HazesOf(layer));
         }
 
         RebuildFarDrawList();
@@ -508,25 +518,24 @@ public partial class PlanetWorld
         _farGlobes.End();
 
         _farHazes!.Begin();
-        foreach (var cl in layer.Lod.Clusters)
+        foreach (var (rootId, haze) in _farHazeFades.Hazes)
         {
-            var i = cl.Root;
-            if (!_farFrameUsable[layer.Group[i]]) continue;
-            var fade = _farLayerFade;
+            // Each haze as its own fade has it (FarHazeFades): one dropped by the decision is drawn until it has faded out.
+            if (!layer.Index.TryGetValue(rootId, out var i) || layer.Group[i] < 0 || !_farFrameUsable[layer.Group[i]]) continue;
+            var fade = _farLayerFade * haze.Fade;
             var (dir, _) = FarDirection(layer, i);
             if (layer.Groups[layer.Group[i]].Kind == FarGroupKind.Own && NVector3.Dot(dir, up) < 0f) continue;
             if (NVector3.Dot(dir, forward) < coneCos) continue;
-            var alpha = fade * MathF.Min(FarHazeMaxAlpha, FarHazeBaseAlpha + FarHazeAlphaPerDecade * MathF.Log10(1 + cl.Members));
+            var alpha = fade * MathF.Min(FarHazeMaxAlpha, FarHazeBaseAlpha + FarHazeAlphaPerDecade * MathF.Log10(1 + haze.Members));
             if (alpha < FarLiveFadeMin) continue;
-            var px = Math.Clamp(cl.ExtentRadians * ppr, FarClusterMinPixels, FarClusterMaxPixels);
+            var px = Math.Clamp(haze.Spread * ppr, FarClusterMinPixels, FarClusterMaxPixels);
             var at = _farEye + Gd(dir) * shell;
             var r = shell * MathF.Tan(px / ppr);
             var o = _farHazes.Next();
             var buf = _farHazes.Buffer;
             LiveMultiMesh.WriteTransform(buf, o, new Vector3(r, 0, 0), new Vector3(0, r, 0), new Vector3(0, 0, r), at);
             LiveMultiMesh.WriteColor(buf, o + 12, new Color(FarHazeTint.R, FarHazeTint.G, FarHazeTint.B, alpha));
-            LiveMultiMesh.WriteColor(buf, o + 16, new Color((uint)(layer.Bodies[i].NodeId * 2654435761u) / (float)uint.MaxValue, 0, 0, 0));
-            var rootId = layer.Bodies[i].NodeId;
+            LiveMultiMesh.WriteColor(buf, o + 16, new Color((uint)(rootId * 2654435761u) / (float)uint.MaxValue, 0, 0, 0));
             _farDrawnIndex.TryAdd(rootId, _farDrawn.Count); // a drawn globe keeps its own entry
             _farDrawn.Add(new FarDrawn(rootId, SkyCandidateKind.Cluster, at, px, fade));
             _farHazesDrawn++;
@@ -619,7 +628,8 @@ public partial class PlanetWorld
 
     /// <summary>
     /// What stands between the camera and the far shell this frame (picking, labels and focus; LSKY-14): the ground, the world
-    /// above, every crown world at its drawn radius, and belt moons from <see cref="SkyInteractionTuning.OccludingMoonMinRadius"/>.
+    /// above, and the crown worlds and belt moons at the radii the pick's ray test gives them (<see cref="CrownPickScale"/>,
+    /// <see cref="BeltMoonPickRadius"/>).
     /// </summary>
     private void BuildFarOccluders()
     {
@@ -629,17 +639,19 @@ public partial class PlanetWorld
         // the click is never offered as a candidate (integration found one 0.3 m inset let a body near the horizon be offered
         // that a click then could not reach).
         _farOccluders.Add(new SkySphere(Nv(GroundTransform.Origin), _current.Comp.Shape.Radius, _current.FolderId));
+        // Every composed sphere as the pick's ray test sees it (PickComposed: crown worlds a little larger than drawn, every belt
+        // moon at its generous pick radius), so a far body the pointer can never reach (the moon or world in front wins the
+        // click) is never focused or named either (review: the two rules disagreed for belt moons and the crown's rim).
         foreach (var b in _children.Values.Append(_parent).OfType<Body>())
         {
             if (!GodotObject.IsInstanceValid(b.Node)) continue;
             var (c, r) = DrawnSphere(b);
-            _farOccluders.Add(new SkySphere(Nv(c), r, b.FolderId));
+            _farOccluders.Add(new SkySphere(Nv(c), b == _parent ? r : r * CrownPickScale, b.FolderId));
         }
 
-        var minMoon = CelestialTuning.Surface.Interaction.OccludingMoonMinRadius.Value;
         foreach (var moon in _current.Comp.SkyBodies)
         {
-            if (moon.InBelt && moon.Radius >= minMoon) _farOccluders.Add(new SkySphere(Nv(SkyPlaceNow(moon)), moon.Radius, moon.TargetId));
+            if (moon.InBelt) _farOccluders.Add(new SkySphere(Nv(SkyPlaceNow(moon)), BeltMoonPickRadius(moon.Radius), moon.TargetId));
         }
     }
 
@@ -706,6 +718,7 @@ public partial class PlanetWorld
         _farGeneration++;
         _farLayer = null;
         _farFades.Reset([]);
+        _farHazeFades.Reset([]);
         _farDrawList.Clear();
         _farLayerFade = 0f;
         _farReplacing = false;

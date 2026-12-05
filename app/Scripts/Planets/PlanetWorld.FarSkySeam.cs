@@ -38,7 +38,7 @@ public partial class PlanetWorld
     /// The far bodies and clusters drawn this frame as seen from <paramref name="camera"/>, with screen centre, drawn radius,
     /// depth, occlusion (<see cref="SkyOcclusion"/> against the ground, the world above, the crown and the larger belt moons)
     /// and fade: the input of the pick rule, labels and focus. Bodies behind the camera or off the screen (beyond their drawn
-    /// radius) and the diagnostic population are left out.
+    /// radius) and the diagnostic population are left out (after its projection and occlusion, so it costs what a real one does).
     /// </summary>
     public IReadOnlyList<SkyCandidate> FarCandidates(Camera3D camera)
     {
@@ -49,11 +49,14 @@ public partial class PlanetWorld
         var spheres = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_farOccluders);
         foreach (var d in _farDrawn)
         {
-            if (d.Id >= FarStressIdBase || camera.IsPositionBehind(d.At)) continue;
+            if (camera.IsPositionBehind(d.At)) continue;
             var screen = camera.UnprojectPosition(d.At);
             var margin = MathF.Max(d.Pixels, CelestialTuning.Surface.Interaction.PickMinPixels);
             if (screen.X < -margin || screen.Y < -margin || screen.X > view.X + margin || screen.Y > view.Y + margin) continue;
             var occluded = SkyOcclusion.Hidden(Nv(eye), Nv(d.At), spheres);
+            // The diagnostic population pays the same per-body cost as a real one (the stress figures of LSKY-22 include the
+            // pick and label path; review) but is never a candidate: it leads nowhere.
+            if (d.Id >= FarStressIdBase) continue;
             list.Add(new SkyCandidate(d.Id, d.Kind, Nv2(screen), d.Pixels, eye.DistanceTo(d.At), occluded, d.Fade));
         }
 
@@ -102,6 +105,23 @@ public partial class PlanetWorld
     /// <summary>The far layer's counts now (probes, the stalls log): laid out and not composed, globes and hazes drawn this frame, bodies folded into drawn clusters.</summary>
     public FarSkyCounts FarCounts => _farLayer is { } l ? new FarSkyCounts(l.Members, _farGlobesDrawn, _farHazesDrawn, l.Lod.Folded) : default;
 
+    /// <summary>
+    /// Called by <c>Refresh</c> (the show-hidden toggle): the far layer was laid out under the old visibility rule, and an
+    /// append-only merge would keep every body it holds, so it is placed afresh (it fades out and in again), and a job in
+    /// flight under the old rule is discarded (review: hidden folders stayed drawn, named and reachable in the sky).
+    /// </summary>
+    private void OnVisibilityRuleChanged()
+    {
+        if (_farLayer == null && _farTask == null) return;
+        _farGeneration++;
+        _farFullWanted = true;
+        _farMergeWanted = _farRedecideWanted = false;
+        FarRuleReplaces++;
+    }
+
+    /// <summary>Far layers placed afresh because the visibility rule changed (probes).</summary>
+    public int FarRuleReplaces { get; private set; }
+
     /// <summary>Called by <c>OpenUniverse</c> once the overview exists: the far layer hides (it draws nothing in the overview) and starts no job.</summary>
     private void OnOverviewOpened()
     {
@@ -134,6 +154,7 @@ public partial class PlanetWorld
         _farGeneration++;
         _farLayer = null;
         _farFades.Reset([]);
+        _farHazeFades.Reset([]);
         _farDrawList.Clear();
         _farLayerFade = 0f;
         _farLayerShown = true;
