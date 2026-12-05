@@ -135,6 +135,7 @@ public sealed class SurfaceSkyMotionTests(SampleSkyFixture sky, ITestOutputHelpe
                     var periods = Math.Abs(w[i].SpinPeriodSeconds - w[j].SpinPeriodSeconds) / w[j].SpinPeriodSeconds;
                     var phases = Math.Abs(Math.IEEERemainder(w[i].DriftPhaseRadians - w[j].DriftPhaseRadians, Math.Tau)) * 180 / Math.PI;
                     (periods < 0.03 && phases < 10).Should().BeFalse($"worlds {i} and {j} of {c.FolderId}: spin periods {periods:P1} apart, drift phases {phases:0.0}° apart");
+                    if (w.Count <= 36) (Math.Abs(Math.IEEERemainder(w[i].SpinPhaseRadians - w[j].SpinPhaseRadians, Math.Tau)) * 180 / Math.PI).Should().BeGreaterThan(1, "the spins start at different turns, so the landmarks do not all point one way");
                 }
             }
         }
@@ -352,6 +353,14 @@ public sealed class SurfaceSkyMotionTests(SampleSkyFixture sky, ITestOutputHelpe
             FluentActions.Invoking(() => new SurfaceSkyMotion(bad)).Should().Throw<ArgumentOutOfRangeException>();
             FluentActions.Invoking(() => new DecorativeClocks(bad)).Should().Throw<ArgumentOutOfRangeException>();
         }
+    }
+
+    [Fact]
+    public void Off_axis_motion_is_capped_by_the_projections_stretch()
+    {
+        SurfaceSkyMotion.OffAxisFactor(0).Should().Be(1);
+        SurfaceSkyMotion.OffAxisFactor(48 * Math.PI / 180).Should().BeApproximately(1 / Math.Pow(Math.Cos(48 * Math.PI / 180), 2), 1e-9);
+        SurfaceSkyMotion.OffAxisFactor(Math.PI / 2).Should().Be(SurfaceSkyMotion.OffAxisFactor(SurfaceSkyMotion.MaxOffAxisRadians), "beyond view, held");
     }
 
     [Fact]

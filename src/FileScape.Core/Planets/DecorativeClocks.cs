@@ -45,13 +45,14 @@ public sealed class DecorativeClocks
     public int Count => _worlds.Count;
 
     /// <summary>
-    /// Starts tracking a world (nothing when it is already tracked): its drift phase starts at <paramref name="driftPhase"/>
-    /// and its factor at 1, or at 0 when <paramref name="frozen"/> (it is occupied or approached from the start).
+    /// Starts tracking a world (nothing when it is already tracked): its drift phase starts at <paramref name="driftPhase"/>,
+    /// its spin at <paramref name="spin"/>, and its factor at 1, or at 0 when <paramref name="frozen"/> (it is occupied or
+    /// approached from the start).
     /// </summary>
-    public void Track(int id, double driftPhase, bool frozen = false)
+    public void Track(int id, double driftPhase, bool frozen = false, double spin = 0)
     {
         if (_worlds.ContainsKey(id)) return;
-        _worlds[id] = new State { DriftPhase = driftPhase, Factor = frozen ? 0 : 1 };
+        _worlds[id] = new State { DriftPhase = driftPhase, Spin = spin, Factor = frozen ? 0 : 1 };
     }
 
     /// <summary>Whether a world is tracked.</summary>

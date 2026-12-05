@@ -140,7 +140,7 @@ public partial class PlanetWorld
         {
             body.Seat = seat;
             // Its decorative time starts at its rank's phase; frozen if it is the ground or being approached already.
-            Decorative.Track(seat.ChildId, seat.Motion.DriftPhaseRadians, frozen: seat.ChildId == _current?.FolderId || seat.ChildId == SkyApproachTarget);
+            Decorative.Track(seat.ChildId, seat.Motion.DriftPhaseRadians, frozen: seat.ChildId == _current?.FolderId || seat.ChildId == SkyApproachTarget, spin: seat.Motion.SpinPhaseRadians);
         }
 
         if (body.Seat == null) return; // never listed: it stays where it was put
@@ -242,7 +242,9 @@ public partial class PlanetWorld
         if (_children.TryGetValue(id, out var child) && child.Seat is { Moves: true } seat)
         {
             var radius = child.Comp.Shape.Radius * child.Node.Transform.Basis.Scale.X;
-            var px = SurfaceSkyMotion.DrawnRadiusPixels(radius, _camera.GlobalPosition.DistanceTo(child.Node.GlobalPosition));
+            var to = child.Node.GlobalPosition - _camera.GlobalPosition;
+            var offAxis = to.LengthSquared() > 1e-6f ? (-_camera.GlobalBasis.Z).AngleTo(to) : 0;
+            var px = SurfaceSkyMotion.DrawnRadiusPixels(radius, to.Length()) * SurfaceSkyMotion.OffAxisFactor(offAxis);
             return (SurfaceSkyMotion.DriftRadiansPerSecond(seat.Motion.DriftPeriodSeconds), SurfaceMotion.SpinRadiansPerSecond(seat.Motion.SpinPeriodSeconds, px));
         }
 

@@ -75,8 +75,9 @@ public sealed class SurfaceSkyMotion
     }
 
     /// <summary>
-    /// The spin rate of a world drawn <paramref name="drawnRadiusPixels"/> across (radius, px at 900 px tall; 0 or less: not
-    /// drawn, the nominal rate), radians per second: 2π / its period, but never so fast that its rim moves more than
+    /// The spin rate of a world whose fastest visible point moves <paramref name="drawnRadiusPixels"/> per radian (px at 900 px
+    /// tall, <see cref="DrawnRadiusPixels"/> with <see cref="OffAxisFactor"/>; 0 or less: not drawn, the nominal rate), radians
+    /// per second: 2π / its period, but never so fast that its rim moves more than
     /// <see cref="SurfaceMotionTuning.SpinRimLimitPixelsPerSecond"/> on screen (LSKY-2).
     /// </summary>
     public double SpinRadiansPerSecond(double periodSeconds, double drawnRadiusPixels)
@@ -157,7 +158,11 @@ public sealed class SurfaceSkyMotion
             var spinPeriod = Lerp(Tuning.FastestSpin.TotalSeconds, Tuning.SlowestSpin.TotalSeconds, (spinRank[i] + 0.5) / n);
             var phase = Math.IEEERemainder(spinRank[i] * GoldenAngleRadians, Math.Tau); // by the spin's rank: worlds with close spin periods start far apart
             if (phase < 0) phase += Math.Tau;
-            worlds[k.TargetId] = new CrownWorld(maxDrift == 0 || Tuning.SlowestDrift == TimeSpan.Zero ? 0 : amplitude, driftPeriod, phase, spinPeriod);
+            // The spin starts at its own rank's angle too (the drift's rank, so not in step with the phase): seen at the first
+            // frames, a crown whose worlds all start at their rest turn shows every landmark pointing the same way.
+            var spin0 = Math.IEEERemainder(driftRank[i] * GoldenAngleRadians, Math.Tau);
+            if (spin0 < 0) spin0 += Math.Tau;
+            worlds[k.TargetId] = new CrownWorld(maxDrift == 0 || Tuning.SlowestDrift == TimeSpan.Zero ? 0 : amplitude, driftPeriod, phase, spinPeriod, spin0);
         }
 
         var moons = comp.SkyBodies.Where(k => k.InBelt).ToList();
@@ -222,6 +227,21 @@ public sealed class SurfaceSkyMotion
     /// </summary>
     public static double DrawnRadiusPixels(double radius, double distance) => distance > radius && radius > 0 ? radius / (distance - radius) * PixelsPerRadian : 0;
 
+    /// <summary>
+    /// How much faster than at the view's centre a motion appears <paramref name="radiansFromViewAxis"/> off the camera's axis:
+    /// 1 / cos² (a rectilinear projection stretches by that much along the radius; at the edges of a 1600 × 900 view, 48° off,
+    /// about 2.2×). Measured first without it: a world near the edge spun 1.3× faster on screen than the cap (ladder B).
+    /// Off-axis angles beyond <see cref="MaxOffAxisRadians"/> are taken at that angle (out of view anyway).
+    /// </summary>
+    public static double OffAxisFactor(double radiansFromViewAxis)
+    {
+        var c = Math.Cos(Math.Min(Math.Abs(radiansFromViewAxis), MaxOffAxisRadians));
+        return 1 / (c * c);
+    }
+
+    /// <summary>The off-axis angle <see cref="OffAxisFactor"/> stops growing at, radians (70°: beyond any corner of the walking view).</summary>
+    public const double MaxOffAxisRadians = 70 * Math.PI / 180;
+
     /// <summary>East and north (towards +Y) unit tangents at a direction; at the pole any pair (the same for the same input).</summary>
     private static (Vector3 East, Vector3 North) Tangents(Vector3 u)
     {
@@ -245,10 +265,11 @@ public sealed class SurfaceSkyMotion
 
 /// <summary>
 /// How one crown world moves (<see cref="SurfaceSkyMotion.Crown"/>): its drift loop's reach (radians, 0: none), the loop's
-/// period and starting phase (seconds, radians) and its spin period (seconds, 0: none). Immutable; recomputed when the
-/// parent's composition changes.
+/// period and starting phase (seconds, radians), its spin period (seconds, 0: none) and the spin's starting angle (radians).
+/// Immutable; recomputed when the parent's composition changes (the starting values are used only when a world is first
+/// tracked, so a recompose never jumps a phase).
 /// </summary>
-public readonly record struct CrownWorld(double DriftRadians, double DriftPeriodSeconds, double DriftPhaseRadians, double SpinPeriodSeconds);
+public readonly record struct CrownWorld(double DriftRadians, double DriftPeriodSeconds, double DriftPhaseRadians, double SpinPeriodSeconds, double SpinPhaseRadians = 0);
 
 /// <summary>
 /// What moves a composition's crown and belt (<see cref="SurfaceSkyMotion.Crown"/>): each crown world by folder id, the

@@ -58,8 +58,8 @@ public partial class PlanetWorld
     /// </summary>
     private void OnSkyMotionArrived(int folderId, SkyArrival how)
     {
-        var phase = _parent?.Seat is { Inverse: true } up ? up.Motion.DriftPhaseRadians : 0;
-        Decorative.Track(folderId, phase, frozen: true);
+        var motion = _parent?.Seat is { Inverse: true } up ? up.Motion : default;
+        Decorative.Track(folderId, motion.DriftPhaseRadians, frozen: true, spin: motion.SpinPhaseRadians);
         if (how is SkyArrival.Warped or SkyArrival.Fresh) Decorative.Freeze(folderId);
         DecideCurrentBelt();
     }

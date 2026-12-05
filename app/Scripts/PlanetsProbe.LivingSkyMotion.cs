@@ -601,8 +601,9 @@ public partial class PlanetsProbe
             await Key(Godot.Key.T);
             await Until(() => P.UniverseOpen && !P.Busy, 6);
             await Seconds(3);
-            var pick = P.UniverseOnScreen().Where(w => w.Id != App.Navigator.Current).OrderByDescending(w => w.Pixels).FirstOrDefault();
-            if (pick.Id > 0) P.SelectInUniverse(pick.Id); // [direct] one world selected
+            // A listed world with a pattern and a ring of its own near home: Constellations (36 child worlds).
+            var pick = Child(App.Navigator.Current, "Constellations");
+            if (pick >= 0) P.SelectInUniverse(pick); // [direct] one world selected
             await Seconds(1.5);
             await Wheel(up: true, notches: 4); // and zoomed towards it
             await Seconds(2);
