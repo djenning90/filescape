@@ -189,6 +189,54 @@ public sealed class OverviewAttention
         UniverseLayout.Selection(tree, visible, root, pinned, AttentionFor(keep: false) with { Reserves = null });
 
     /// <summary>
+    /// The attention the surface sky's layout spends its budget on (AD-107, LSKY-11): where you stand (<paramref name="current"/>)
+    /// at offset 0 and the earlier foci as the overview has them, but neither the selected nor the approached world, so
+    /// clicking round the sky never asks for another layout. The same budget and background cost as the overview's, and no
+    /// retention or reserves: those are the overview's own memory, which the surface must not touch.
+    /// <para>
+    /// Call on the main thread (it reads the earlier foci); the record it returns is a snapshot that a worker may use with
+    /// <see cref="SurfaceLayout(FsTree, Func{FsNode, bool}?, int, IReadOnlySet{int}?, UniverseLayout.Attention)"/>.
+    /// </para>
+    /// </summary>
+    public UniverseLayout.Attention SurfaceAttention(int current)
+    {
+        var foci = new List<AttentionFocus>(1 + _recent.Count);
+        if (current >= 0) foci.Add(new AttentionFocus(current, 0f));
+        for (var i = 0; i < _recent.Count; i++)
+        {
+            if (_recent[i] != current) foci.Add(new AttentionFocus(_recent[i], _rules.RecentOffset + _rules.RecentOffsetPerAge * i));
+        }
+
+        return new UniverseLayout.Attention
+        {
+            Foci = foci,
+            Budget = _rules.Budget,
+            BackgroundCostPerLevel = _rules.BackgroundCostPerLevel,
+            Retained = null,
+            RetainBonus = _rules.RetainBonus,
+            Reserves = null,
+        };
+    }
+
+    /// <summary>
+    /// The surface sky's layout of the discovered universe from where you stand (AD-107, LSKY-11): the same data, budget,
+    /// visibility and "on the way" rules as the overview's (<paramref name="visible"/>, <paramref name="pinned"/> as
+    /// <c>PlanetWorld.ComputeUniverse</c> passes them), spent on <see cref="SurfaceAttention"/>. Pure: unlike
+    /// <see cref="Layout"/> it changes nothing here (not the retained set, the reserves or <see cref="BudgetFolded"/>), so the
+    /// overview's next layout is the same whether or not the surface laid out in between. Lists nothing.
+    /// </summary>
+    public IReadOnlyList<UniverseBody> SurfaceLayout(FsTree tree, Func<FsNode, bool>? visible, int root, IReadOnlySet<int>? pinned, int current) =>
+        SurfaceLayout(tree, visible, root, pinned, SurfaceAttention(current));
+
+    /// <summary>
+    /// <see cref="SurfaceLayout(FsTree, Func{FsNode, bool}?, int, IReadOnlySet{int}?, int)"/> with a snapshot of the attention
+    /// taken on the main thread: safe on a worker while the tree is held still (<see cref="FsTree.BeginBackgroundRead"/>) and
+    /// <paramref name="visible"/> reads only the node.
+    /// </summary>
+    public static IReadOnlyList<UniverseBody> SurfaceLayout(FsTree tree, Func<FsNode, bool>? visible, int root, IReadOnlySet<int>? pinned, UniverseLayout.Attention attention) =>
+        UniverseLayout.Compute(tree, visible, root, pinned, attention with { Retained = null, Reserves = null });
+
+    /// <summary>
     /// The worlds discovery may list now: the laid-out worlds within <see cref="Rules.DiscoveryReach"/> of attention, with
     /// their depth and index in the layout's order (PLANET-104). <paramref name="worlds"/> are (id, depth below the root) in
     /// layout order (a layout's bodies or a <see cref="Selection"/>).
