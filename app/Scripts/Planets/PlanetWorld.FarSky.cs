@@ -38,8 +38,8 @@ public partial class PlanetWorld
     /// <summary>A cluster haze is drawn at least this radius, pixels: a speck of a haze would read as one more star.</summary>
     private const float FarClusterMinPixels = 6f;
 
-    /// <summary>…and at most this radius, pixels, so a large folded family never veils the nebula.</summary>
-    private const float FarClusterMaxPixels = 36f;
+    /// <summary>…and at most this radius, pixels, so a large folded family never veils the nebula (36 px read as a crowd of bubbles at the Vast root, first stills 2026-12-04).</summary>
+    private const float FarClusterMaxPixels = 24f;
 
     /// <summary>A cluster haze's opacity: base, growth per tenfold more members, and cap (dimmer than the overview's 0.10/0.06/0.26: it sits over the nebula).</summary>
     private const float FarHazeBaseAlpha = 0.08f, FarHazeAlphaPerDecade = 0.05f, FarHazeMaxAlpha = 0.2f;
@@ -627,7 +627,7 @@ public partial class PlanetWorld
         {
             Name = "FarHazes",
             Multimesh = hazes,
-            MaterialOverride = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/overview_haze.gdshader") },
+            MaterialOverride = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/far_haze.gdshader") },
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             ExtraCullMargin = 16384f,
         });

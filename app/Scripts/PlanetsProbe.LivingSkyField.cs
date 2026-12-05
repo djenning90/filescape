@@ -60,6 +60,9 @@ public partial class PlanetsProbe
     /// <summary>A close-up of a far body: this many viewport pixels square round its centre, enlarged this many times (nearest neighbour, so its pixels are seen as drawn).</summary>
     private const int CloseUpPixels = 96, CloseUpScale = 4;
 
+    /// <summary>Close-ups are taken only of bodies below this, viewport pixels from the top (the toolbar and the breadcrumb panel cover the sky above it).</summary>
+    private const int CloseUpTopPixels = 190;
+
     /// <summary>How many close-ups a view gets: the largest pickable far bodies and the largest haze.</summary>
     private const int CloseUpCount = 3;
 
@@ -141,7 +144,9 @@ public partial class PlanetsProbe
     /// </summary>
     private async Task FarCloseUps(string name)
     {
-        var candidates = P.FarCandidates(P.Camera).Where(k => k.Pickable).ToList();
+        var view = App.GetViewport().GetVisibleRect().Size;
+        bool OnScreen(SkyCandidate k) => k.ScreenCentre.X > CloseUpPixels && k.ScreenCentre.X < view.X - CloseUpPixels && k.ScreenCentre.Y > CloseUpTopPixels && k.ScreenCentre.Y < view.Y - CloseUpPixels;
+        var candidates = P.FarCandidates(P.Camera).Where(k => k.Pickable && OnScreen(k)).ToList();
         var picks = candidates.Where(k => k.Kind == SkyCandidateKind.Far).OrderByDescending(k => k.DrawnPixels).Take(CloseUpCount - 1)
             .Concat(candidates.Where(k => k.Kind == SkyCandidateKind.Cluster).OrderByDescending(k => k.DrawnPixels).Take(1)).ToList();
         if (picks.Count == 0) return;

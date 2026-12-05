@@ -37,19 +37,24 @@ public partial class PlanetWorld
     /// <summary>
     /// The far bodies and clusters drawn this frame as seen from <paramref name="camera"/>, with screen centre, drawn radius,
     /// depth, occlusion (<see cref="SkyOcclusion"/> against the ground, the world above, the crown and the larger belt moons)
-    /// and fade: the input of the pick rule, labels and focus. Bodies behind the camera and the diagnostic population are left out.
+    /// and fade: the input of the pick rule, labels and focus. Bodies behind the camera or off the screen (beyond their drawn
+    /// radius) and the diagnostic population are left out.
     /// </summary>
     public IReadOnlyList<SkyCandidate> FarCandidates(Camera3D camera)
     {
         if (_farDrawn.Count == 0) return [];
         var list = new List<SkyCandidate>(_farDrawn.Count);
         var eye = camera.GlobalPosition;
+        var view = camera.GetViewport().GetVisibleRect().Size;
         var spheres = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_farOccluders);
         foreach (var d in _farDrawn)
         {
             if (d.Id >= FarStressIdBase || camera.IsPositionBehind(d.At)) continue;
+            var screen = camera.UnprojectPosition(d.At);
+            var margin = MathF.Max(d.Pixels, CelestialTuning.Surface.Interaction.PickMinPixels);
+            if (screen.X < -margin || screen.Y < -margin || screen.X > view.X + margin || screen.Y > view.Y + margin) continue;
             var occluded = SkyOcclusion.Hidden(Nv(eye), Nv(d.At), spheres);
-            list.Add(new SkyCandidate(d.Id, d.Kind, Nv2(camera.UnprojectPosition(d.At)), d.Pixels, eye.DistanceTo(d.At), occluded, d.Fade));
+            list.Add(new SkyCandidate(d.Id, d.Kind, Nv2(screen), d.Pixels, eye.DistanceTo(d.At), occluded, d.Fade));
         }
 
         return list;
