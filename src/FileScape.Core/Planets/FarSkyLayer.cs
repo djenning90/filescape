@@ -74,8 +74,6 @@ public sealed record FarSkyJob
 /// </summary>
 public sealed class FarSkyLayer
 {
-    private readonly Vector3[] _scratch;
-
     private FarSkyLayer(FarSkyScene scene, IReadOnlyList<UniverseBody> bodies, CelestialMotion motion)
     {
         Scene = scene;
@@ -87,7 +85,6 @@ public sealed class FarSkyLayer
         for (var i = 0; i < n; i++) ParentIndex[i] = Index.TryGetValue(bodies[i].ParentId, out var p) ? p : -1;
         OccupiedIndex = Index.TryGetValue(scene.Occupied, out var o) ? o : -1;
         Places = new Vector3[n];
-        _scratch = new Vector3[n];
         Alpha = new float[n];
         Psi = new float[n];
         AngularRadius = new float[n];
@@ -297,9 +294,6 @@ public sealed class FarSkyLayer
         var a = FarSky.HaloAngle(alpha, gr.AlphaMaxRadians, frame.DiscRadians, FarSky.Cone(gr, frame.DiscRadians));
         return (FarSky.HaloDirection(a, psi, frame.Anchor, frame.E1), angular);
     }
-
-    /// <summary>The places at placement (or <see cref="Compose"/>d again) for callers without their own buffer: the layer's own scratch.</summary>
-    public Vector3[] Scratch => _scratch;
 }
 
 /// <summary>
