@@ -2861,6 +2861,18 @@ as FileScape while naming remains open.
   decorative spin unwound before touchdown (a visible snap); a plain projection of the overview (a deep world's universe hides
   behind the world above, and crown subtrees land elsewhere); following live relayouts (4.5-84° moves per relayout seen from
   inside); two frozen view times (they would change the accepted overview's code path).
+- **Review corrections (2026-12-05):** the landing's re-expressed O was given to the model but not to the shader until the
+  next frame, and a switch to another world's cached environment kept that material's old `sky_turn`, so the touchdown frame
+  drew the stars wrongly (seen in a clip); the orientation is now written at `OnSkyLanded` and whenever the environment
+  changes, and the landing check reads the drawn `sky_turn`. The occupied world is frozen on every arrival (a flight made
+  while surface time stood landed with its decorative time still running). The app's seat is built by Core's
+  `CelestialSky.Seat`. Within a visit, cluster hazes fade and ease their size (`FarHazeFades`), the cluster cap keeps drawn
+  hazes and ranks like the globes, a level-of-detail-only job keeps its bodies' tree version, the show-hidden toggle places
+  the far layer afresh, and far occlusion uses the pick's own spheres. Far bodies are not interactive in the telescope (its
+  survey owns clicks and G); far globes lean their patterns as the overview's do. Two consequences recorded rather than
+  changed: the overview's backdrop no longer turns (it turned 1°/min on its own accumulator before; now the backdrop is O,
+  which holds while the overview is open: D10), and the far layer fades out in the overview and back in over 1.5 s after it
+  (D11).
 - **Revisit if:** David finds the sky too quick or too still (the day rate first), the crown and the wheeling sky read as
   layers slipping rather than depth (D5: the crown could turn with the sky at the cost of the pads), halos read badly (D9:
   `FarPlacement.Projection` is recorded, not built), or he wants surface time to live on while the overview is open (D8:
