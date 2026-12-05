@@ -3,17 +3,18 @@ using Godot;
 namespace FileScape.App;
 
 /// <summary>
-/// --automate=planets-sky (PLANET-60, AD-64): the sky's slow turn and a shooting star, standing and in flight, on the
-/// Starter Sky. Owns the measured claims that the turn moves stars far too slowly to read as camera drift while
-/// standing (pixels per second on screen), that a shooting star is short and in view, and that the overview shows
-/// none; and the stills (and, under <c>--write-movie … --fixed-fps 30</c>, the clip) DJ judges the look by. The random
+/// --automate=planets-sky (PLANET-60, AD-64; the turn since AD-107): the sky's turn and a shooting star, standing and in
+/// flight, on the Starter Sky. Owns the measured claims that the turn runs at the day rate (AD-107: the backdrop wheels about
+/// the world above, LSKY-1) and stays under the calm cap while standing (pixels per second on screen, LSKY-2), that a
+/// shooting star is short and in view, and that the overview shows none; and the stills (and, under
+/// <c>--write-movie … --fixed-fps 30</c>, the clip) DJ judges the look by. The random
 /// shooting stars are paused so the clip shows one at a chosen moment; their timing is named in PlanetWorld.Sky.cs.
 /// A change must keep: standing first, then one flight, each with one shooting star, about 20 s in all.
 /// </summary>
 public partial class PlanetsProbe
 {
-    /// <summary>Standing still, a star may move at most this fast on screen from the sky's turn, pixels per second (at UI scale 1).</summary>
-    private const float SkyDriftLimitPxPerSecond = 0.5f;
+    /// <summary>Standing still, a star at the view's centre may move at most this fast on screen from the sky's turn, pixels per second at a 900 px tall window (LSKY-2; PLANET-60's 0.5 superseded by AD-107).</summary>
+    private const float SkyDriftLimitPxPerSecond = 3.5f;
 
     private async Task SkyRun()
     {
@@ -26,15 +27,15 @@ public partial class PlanetsProbe
 
         // ---- standing: the turn's speed on screen, measured where it is fastest (90° from the axis, in view)
         var cam = P.Camera;
-        var t0 = P.SkyTurnDegrees;
+        var (t0, s0) = (P.SkyTurnDegrees, P.CelestialTime.SurfaceSeconds);
         await Seconds(2.0);
         var turned = P.SkyTurnDegrees - t0;
-        var rate = turned / 2.0f * 60f;
-        Check(MathF.Abs(rate - Planets.PlanetWorld.SkyTurnDegreesPerMinute) < 0.1f, F($"the sky turns at {rate:0.00}°/min (set {Planets.PlanetWorld.SkyTurnDegreesPerMinute}°/min)"));
-        var fwd = -cam.GlobalBasis.Z;
-        var screenPerDegree = App.GetViewport().GetVisibleRect().Size.Y / cam.Fov; // pixels per degree near the view's centre
-        var pxPerSecond = Planets.PlanetWorld.SkyTurnDegreesPerMinute / 60f * screenPerDegree;
-        Check(pxPerSecond <= SkyDriftLimitPxPerSecond, F($"standing still a star moves at most {pxPerSecond:0.00} px/s from the turn ({screenPerDegree:0.0} px per degree at the {cam.Fov:0}° view): far below camera drift"));
+        var surface = P.CelestialTime.SurfaceSeconds - s0;
+        var rate = surface > 0 ? turned / surface * 60 : 0;
+        Check(Math.Abs(rate - P.SkyDayDegreesPerMinute) < 0.01 * P.SkyDayDegreesPerMinute + 1e-6, F($"the sky turns at {rate:0.00}°/min of surface time (set {P.SkyDayDegreesPerMinute}°/min; {surface:0.00} s passed)"));
+        var screenPerDegree = 900f / cam.Fov; // pixels per degree near the view's centre at a 900 px tall window
+        var pxPerSecond = P.SkyDayDegreesPerMinute / 60f * screenPerDegree; // at most: a star 90° from the pole
+        Check(pxPerSecond <= SkyDriftLimitPxPerSecond, F($"standing still a star moves at most {pxPerSecond:0.00} px/s from the turn ({screenPerDegree:0.0} px per degree at the {cam.Fov:0}° view; LSKY-2 cap {SkyDriftLimitPxPerSecond} px/s)"));
         await Shot("sky-standing");
 
         // ---- a shooting star while standing
@@ -53,10 +54,10 @@ public partial class PlanetsProbe
         // ---- the sky a few minutes on (the same view): what the turn amounts to
         if (!RecordingMovie) // a clip shows the sky as it is: no jump
         {
-            P.AdvanceSkyTurn(3f); // [direct] three minutes' worth
+            P.AdvanceCelestial(TimeSpan.FromMinutes(3)); // [direct] three minutes' worth (the sky turns with surface time since AD-107)
             await Frames(3);
             await Shot("sky-standing-3-minutes-later");
-            P.AdvanceSkyTurn(-3f);
+            P.AdvanceCelestial(TimeSpan.FromMinutes(-3));
             await Frames(3);
         }
 

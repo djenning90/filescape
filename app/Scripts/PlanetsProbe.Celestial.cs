@@ -12,9 +12,11 @@ namespace FileScape.App;
 /// window, the overview and a skip. The surface's and the overview's own checks are in
 /// <c>PlanetsProbe.CelestialSurface.cs</c> and <c>PlanetsProbe.CelestialOverview.cs</c>.
 /// <para>
-/// <c>--celestial-part=</c> chooses what runs: <c>all</c> (the default: settings, surface, overview, views), <c>settings</c>,
-/// <c>surface</c>, <c>overview</c>, <c>views</c> (both views of six worlds in one frame), or one clip for <c>--write-movie … --fixed-fps 30</c>: <c>clip-surface</c>,
-/// <c>clip-overview</c>, <c>clip-flight</c>. A clip never skips time: what it shows is what a player would see, with
+/// <c>--celestial-part=</c> chooses what runs: <c>all</c> (the default: settings, surface, overview), <c>settings</c>,
+/// <c>surface</c>, <c>overview</c>, or one clip for <c>--write-movie … --fixed-fps 30</c>: <c>clip-surface</c>,
+/// <c>clip-overview</c>, <c>clip-flight</c>. The <c>views</c> part (CMOT-8: both views of one moment agree) was removed with
+/// AD-107: the surface and the overview now run on their own clocks and models on purpose (LSKY-5), and the continuity
+/// between them is checked by <c>planets-living-sky</c>. A clip never skips time: what it shows is what a player would see, with
 /// the worlds, the stars and the overview's globes at <c>--test-celestial-rate=K</c> times their speed and everything else (the
 /// traveller, a flight, the scenery's and the overview's own animation) at its real one.
 /// </para>
@@ -53,93 +55,10 @@ public partial class PlanetsProbe
             case "clip-flight": await CelestialFlightClip(); return;
         }
 
-        if (!Check(part is "all" or "settings" or "surface" or "overview" or "views", $"--celestial-part={part} is a part of this journey")) return;
+        if (!Check(part is "all" or "settings" or "surface" or "overview", $"--celestial-part={part} is a part of this journey")) return;
         if (part is "all" or "settings") await CelestialSharedSteps();
         if (part is "all" or "surface") await CelestialSurfaceSteps();
         if (part is "all" or "overview") await CelestialOverviewSteps();
-        if (part is "all" or "views") await CelestialBothViews();
-    }
-
-    // ------------------------------------------------------------------ the two views against each other
-
-    /// <summary>The surface's turn may differ from the one worked out from the overview's ring by this much, degrees (CMOT-8).</summary>
-    private const double CelestialViewsDegrees = 0.1;
-
-    /// <summary>
-    /// CMOT-8, CMOT-18: the same systems at the same time in both views, on six worlds (two of them nested). The sky is placed also while the
-    /// overview is open, so both are measured in one frame: the angle by which the overview's ring has carried the folder's
-    /// worlds gives the swing their places in the folder's own sky must have, and the angle of the parent's ring the one the
-    /// world above must have. The stills are of each world's overview at 0 and 5 minutes.
-    /// </summary>
-    private async Task CelestialBothViews()
-    {
-        var root = App.Navigator.Current;
-        foreach (var path in new[] { "", "Constellations", "Lantern Workshop", "Event Horizon", @"Event Horizon\Debris Field", @"Long Way Down\Meadow Gate" })
-        {
-            if (path.Length > 0)
-            {
-                await GoToPath(Tree.FullPath(root) + @"\" + path);
-                await Until(() => Tree.FullPath(App.Navigator.Current).EndsWith(path, StringComparison.OrdinalIgnoreCase) && !P.Busy, 15);
-                if (!Check(Tree.FullPath(App.Navigator.Current).EndsWith(path, StringComparison.OrdinalIgnoreCase), $"went to {path}")) continue;
-                await WaitOwnListing(path, "both views of it are compared");
-                await Seconds(1.0);
-            }
-
-            var here = App.Navigator.Current;
-            var name = path.Length == 0 ? "the Starter Sky" : path;
-            await CelestialTo(0);
-            await Key(Godot.Key.T);
-            await Until(() => P.UniverseOpen && !P.Busy, 10);
-            await Seconds(4); // the pull-back, and the systems that open round you
-            await CelestialTo(0);
-            var parent = Tree[here].ParentId;
-            var above = P.SkyTransform(parent)?.AffineInverse().Origin; // this world's place in the frame of the world above, at time 0
-            foreach (var minutes in new[] { 0, 5, 23 })
-            {
-                await CelestialTo(minutes);
-                CelestialViewsAgree($"{name}, {minutes} min", here, parent, above);
-                if (minutes > 5) continue;
-                await Seconds(0.7); // a system that opens or folds at the new places finishes its fade
-                await Shot($"celestial-both-{(path.Length == 0 ? "starter-sky" : path.Split('\\')[^1].ToLowerInvariant().Replace(' ', '-'))}-overview-{minutes}min");
-            }
-
-            await Key(Godot.Key.Escape);
-            await Until(() => !P.UniverseOpen && !P.Busy, 10);
-        }
-
-        await GoToPath(Tree.FullPath(root));
-        await Until(() => App.Navigator.Current == root && !P.Busy, 15);
-    }
-
-    /// <summary>One frame's comparison: from each ring's angle in the overview, the swing that the surface's sky must show.</summary>
-    private void CelestialViewsAgree(string when, int here, int parent, Vector3? aboveAtZero)
-    {
-        var t = P.CelestialNow;
-        static double TurnAboutPole(Vector3 from, Vector3 to) => Mathf.RadToDeg(new Vector2(from.Z, from.X).AngleTo(new Vector2(to.Z, to.X))); // about +Y, right-handed
-        double SwingFor(double ringDegrees, double limitDegrees) => limitDegrees * Math.Sin(P.Celestial.Tuning.SkySwingsPerOrbit * ringDegrees * Math.PI / 180);
-
-        var (worlds, worst, ring, swing) = (0, 0.0, double.NaN, double.NaN);
-        var limit = P.Celestial.SkySwingOf(CelestialSky.ChildPads(P.Composition!)).Value;
-        foreach (var id in P.ChildWorldIds.ToList())
-        {
-            if (P.SkyPlaces(id) is not { } sky || P.UniverseTurnedDegrees(id) is not { } turned) continue;
-            (ring, swing) = (turned, TurnAboutPole(sky.Composed, sky.Now));
-            worst = Math.Max(worst, Math.Abs(swing - SwingFor(ring, limit)));
-            worlds++;
-        }
-
-        if (worlds == 0) Log($"  {when}: it has no worlds of its own to compare");
-        else Check(worst < CelestialViewsDegrees, F($"{when} (t {t:0.0} s): in one frame the overview's ring has turned {ring:0.00}° and the {worlds} worlds in this sky {swing:+0.00;-0.00;0.00}°: what that ring's angle asks for, within {worst:0.000}°"));
-
-        // The world above: how far it has swung is read from where it hangs, as this world's place seen from there.
-        if (aboveAtZero is not { } rest || P.SkyTransform(parent) is not { } now || P.UniverseTurnedDegrees(here) is not { } parentRing) return;
-        var seen = TurnAboutPole(rest, now.AffineInverse().Origin);
-        // What it should be is worked out from the folder above itself: whether its sky hangs this world at all (not in its
-        // belt), and how crowded that sky is.
-        var theirs = P.NeighbourComposition(parent)!;
-        var hangs = theirs.SkyBodies.Any(k => k.TargetId == here && !k.InBelt && !k.IsParent);
-        var asked = hangs ? SwingFor(parentRing, P.Celestial.SkySwingOf(CelestialSky.ChildPads(theirs)).Value) : 0;
-        Check(Math.Abs(seen - asked) < CelestialViewsDegrees, F($"{when}: the ring of the world above has turned {parentRing:0.00}° and that world has swung {seen:+0.00;-0.00;0.00}° in this sky, within {Math.Abs(seen - asked):0.000}°{(hangs ? "" : " (its sky does not hang this world, so it stands still)")}"));
     }
 
     // ------------------------------------------------------------------ the setting, the focus, the clock
@@ -176,7 +95,7 @@ public partial class PlanetsProbe
         var t = P.CelestialTime.Seconds;
         var sky = P.ChildWorldIds.ToDictionary(id => id, id => P.SkyTransform(id)!.Value);
         var away = sky.Max(w => P.SkyPlaces(w.Key) is { } at ? at.Composed.DistanceTo(at.Now) : 0);
-        Check(P.CelestialTime.Rate == 0 && away > 1, F($"Off in the middle of a session: stopped at {t / 60:0.0} min, the worlds up to {away:0.0} m from their usual places"));
+        Check(P.CelestialTime.Rate == 0 && away > 0.1f, F($"Off in the middle of a session: stopped at {t / 60:0.0} min, the worlds up to {away:0.0} m from their usual places"));
         _recording = true; // the landing's step on screen (PlanetsProbe.cs)
         App.Selection.Select(target); // [direct] the selection a click makes
         await Frames(2);
@@ -345,11 +264,15 @@ public partial class PlanetsProbe
         await CelestialEase("back in front", 1);
     }
 
-    /// <summary>CMOT-10, CMOT-17 (the clock's part): the overview does not touch the time, a skip moves the time and the stars together, and the state file tells the time.</summary>
+    /// <summary>
+    /// CMOT-10, CMOT-17 (the clock's part): the overview does not touch the overview's time, the stars turn with the surface's
+    /// time (AD-107: they hold while the overview is open), a skip moves the time and the stars together, and the state file
+    /// tells the time.
+    /// </summary>
     private async Task CelestialClockSteps()
     {
         var t0 = P.CelestialTime.Seconds;
-        var stars = P.SkyTurnDegrees;
+        var (s0, stars) = (P.CelestialTime.SurfaceSeconds, P.SkyTurnDegrees);
         var from = ClockSeconds;
         await Key(Godot.Key.T);
         await Until(() => P.UniverseOpen, 4);
@@ -365,15 +288,19 @@ public partial class PlanetsProbe
         Check(P.CelestialTime.Setting == CelestialMotionSetting.Off ? moved == 0 : inside > t0 && moved > passed * 0.5 && moved < passed + 0.05,
             F($"the overview opened and closed in {passed:0.00} s: celestial time went on by {moved:0.00} s, with no reset"));
 
-        // A time-lapse must show the worlds and the stars as they go together in the game.
-        var starMinutes = Mathf.PosMod(P.SkyTurnDegrees - stars, 360f) / PlanetWorld.SkyTurnDegreesPerMinute / App.CelestialInstrumentRate;
-        Check(Math.Abs(starMinutes * 60 - passed) < passed * 0.1 + 0.05, F($"the stars turned {starMinutes * 60:0.00} s' worth in the same time{(App.CelestialInstrumentRate == 1 ? "" : F($", both at {App.CelestialInstrumentRate:0} times the speed"))}"));
+        // The stars turn with the surface's time, which held while the overview was open (AD-107), and a time-lapse speeds both.
+        var surface = P.CelestialTime.SurfaceSeconds - s0;
+        var starSeconds = (P.SkyTurnDegrees - stars) / P.SkyDayDegreesPerMinute * 60;
+        Check(Math.Abs(starSeconds - surface) < 1e-3 + surface * 1e-4 && (P.CelestialTime.Setting == CelestialMotionSetting.Off || surface < t1 - t0),
+            F($"the stars turned {starSeconds:0.000} s' worth of the surface's {surface:0.000} s, which held in the overview (the overview's time moved {t1 - t0:0.00} s){(App.CelestialInstrumentRate == 1 ? "" : F($", both at {App.CelestialInstrumentRate:0} times the speed"))}"));
 
         var before = (P.CelestialTime.Seconds, P.SkyTurnDegrees);
         P.AdvanceCelestial(TimeSpan.FromMinutes(5)); // [direct]
+        await Frames(1); // the sky turns by the clock's step in the next frame
         var after = (P.CelestialTime.Seconds, P.SkyTurnDegrees);
-        var sky = Mathf.PosMod(after.SkyTurnDegrees - before.SkyTurnDegrees, 360f);
-        Check(Math.Abs(after.Seconds - before.Seconds - 300) < 1e-6 && Mathf.Abs(sky - 5 * PlanetWorld.SkyTurnDegreesPerMinute) < 0.01f, F($"[direct] five minutes on: celestial time +{after.Seconds - before.Seconds:0.0} s, the stars +{sky:0.00}°"));
+        var sky = after.SkyTurnDegrees - before.SkyTurnDegrees;
+        var skyFrames = P.CelestialTime.Rate * App.CelestialInstrumentRate * 0.2 * P.SkyDayDegreesPerMinute / 60; // a few frames of the motion itself
+        Check(Math.Abs(after.Seconds - before.Seconds - 300) < 0.2 * App.CelestialInstrumentRate + 1e-6 && Math.Abs(sky - 5 * P.SkyDayDegreesPerMinute) < 0.01 + skyFrames, F($"[direct] five minutes on: celestial time +{after.Seconds - before.Seconds:0.0} s, the stars +{sky:0.00}° ({5 * P.SkyDayDegreesPerMinute:0.00}° asked)"));
         await Frames(2);
         using var state = JsonDocument.Parse("{\"x\":0" + P.StateJson() + "}");
         var json = state.RootElement.GetProperty("planets").GetProperty("celestial");

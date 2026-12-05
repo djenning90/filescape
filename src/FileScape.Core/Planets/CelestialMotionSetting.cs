@@ -43,10 +43,10 @@ public static class CelestialMotionSettings
     /// <summary>The Settings drop-down's title.</summary>
     public static string Title(CelestialMotionSetting setting) => setting == CelestialMotionSetting.Off ? "Off" : "Subtle";
 
-    /// <summary>The Settings tooltip: what the choice does, plainly.</summary>
+    /// <summary>The Settings tooltip: what the choice does, plainly (since AD-107 Off also stops the stars, and the surface sky turns visibly).</summary>
     public static string Description(CelestialMotionSetting setting) => setting == CelestialMotionSetting.Off
-        ? "The worlds stop where they are; the stars keep their slow turn. Started with Off, every world stays in its usual place."
-        : "Worlds drift very slowly round each other, in the sky and in the overview. Nothing under your feet moves. It waits while FileScape is in the background.";
+        ? "The worlds and the stars stop where they are. Started with Off, every world stays near its usual place."
+        : "The sky turns slowly round the world above you, nearby worlds spin and drift over their pads, and in the overview the worlds circle each other. Nothing under your feet moves. It waits while FileScape is in the background.";
 
     /// <summary>
     /// What applies: the person's choice, or, when they have not made one (null), Off if their system asks for less

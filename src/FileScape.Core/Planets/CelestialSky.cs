@@ -3,35 +3,41 @@ using System.Numerics;
 namespace FileScape.Core.Planets;
 
 /// <summary>
-/// Where a world in a surface's sky hangs once it has moved (CMOT-1, CMOT-2; AD-106): the geometry between the angles of
-/// <see cref="CelestialMotion"/> and a centre in the planet's own frame (metres, +Y the arrival pole). It exists in Core so
-/// the app's sky, its picking, its telescope and the tests use one construction.
+/// Where a world in a surface's sky hangs once it has moved (AD-107, superseding AD-106's swing; LSKY-4, LSKY-7, LSKY-9): the
+/// geometry between <see cref="SurfaceSkyMotion"/>'s model and a transform in the planet's own frame (metres, +Y the arrival
+/// pole). It exists in Core so the app's sky (PlanetWorld.CelestialSky), its picking, its telescope and the tests use one
+/// construction.
 /// <para>
-/// What a change must preserve: everything that hangs over a planet (its crown of worlds and its belt of small moons) turns by
-/// <b>one</b> angle about the arrival pole. So every distance between them, to the planet and above the horizon is the
-/// composed one at every moment, and each world keeps the bearing of its pad to within the swing. The belt went round its own
-/// ring at first, at up to 2° a minute; from a world below, where it passes close by at several times its size, its moons
-/// then crossed the view four times too fast (CMOT-4). With one angle the whole sky turns round every world in it at that
-/// angle's rate, however near two of them are. Only centres turn; which way a world is turned is decided by its rest
-/// place (PlanetWorld.ChildPlacement), so the ground you land on never rotates. Pure; angles are radians.
+/// A crown world's <b>seat</b> is <c>Seat = Translate(drifted centre) · RestBasis · Spin(axis, θ)</c>: its composed rest place
+/// (PlanetWorld.ChildPlacement, whose basis comes from the composed position only) with its centre moved along its drift loop
+/// and its body turned about its own tidal axis. The world above, seen from the child, is that seat's inverse. A belt moon is
+/// its composed centre turned about the belt's ring normal.
+/// </para>
+/// <para>
+/// What a change must preserve: the basis is the rest basis times a pure rotation about the world's own centre, so the
+/// inverse is exact and a landing (which multiplies by it) shows no jump at any drift and spin; the spin's axis is the local
+/// direction of the parent's centre, so it does not move the world above; nothing here may touch the world you stand on
+/// (it stays the identity). Pure; angles are radians, rotations right-handed (System.Numerics: a row vector times the matrix).
 /// </para>
 /// </summary>
 public static class CelestialSky
 {
-    /// <summary>The centre of a world of the crown or a belt moon: its composed centre turned about the arrival pole by the system's swing.</summary>
-    public static Vector3 Centre(Vector3 rest, double swingRadians) => CelestialMotion.Turn(rest, Vector3.UnitY, swingRadians);
-
-    /// <summary>How many pads lead down from a world: what decides how far its crown may swing (<see cref="CelestialMotion.SkySwingOf"/>). The way back has its own place and does not count.</summary>
-    public static int ChildPads(PlanetComposition comp)
+    /// <summary>
+    /// A seat as a System.Numerics matrix (row vectors: the spin applies first, in the child's frame, then the rest basis
+    /// with its scale, then the drifted centre). For tests and Core callers; the app builds the same with Godot types.
+    /// </summary>
+    /// <param name="restBasis">The rest place's basis with its scale (translation ignored).</param>
+    public static Matrix4x4 Seat(Matrix4x4 restBasis, Vector3 driftedCentre, Vector3 localAxis, double spinRadians)
     {
-        var n = 0;
-        foreach (var l in comp.Launchers)
-        {
-            if (!l.IsParent) n++;
-        }
-
-        return n;
+        var basis = restBasis;
+        basis.Translation = Vector3.Zero;
+        var m = Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(localAxis), (float)spinRadians) * basis;
+        m.Translation = driftedCentre;
+        return m;
     }
+
+    /// <summary>A belt moon's centre: its composed centre turned about the belt's ring normal (unit) by the belt's angle.</summary>
+    public static Vector3 BeltCentre(Vector3 rest, Vector3 unitNormal, double radians) => radians == 0 ? rest : CelestialMotion.Turn(rest, unitNormal, radians);
 
     /// <summary>
     /// A centre part of the way from one place to another, round the planet instead of through it: the direction follows

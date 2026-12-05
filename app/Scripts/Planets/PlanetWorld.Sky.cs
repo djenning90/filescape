@@ -3,32 +3,27 @@ using Godot;
 namespace FileScape.App.Planets;
 
 /// <summary>
-/// Sky motion (PLANET-60, AD-64): the celestial sphere's extremely slow turn and the occasional faint shooting star,
-/// written into the current world's sky material each frame (planet_sky.gdshader's <c>sky_turn</c> and <c>meteor_*</c>).
-/// Owns the timing (rate, intervals, durations) and where a shooting star appears. Why: DJ asked for a sky that is a
-/// little alive without being a show. What a change must preserve: the turn stays far below the speed at which a
-/// still sky would read as the camera drifting (see <see cref="SkyTurnDegreesPerMinute"/>); a shooting star is rare,
-/// short and faint, never during a launch's wind-up or the first seconds after a landing, and never in the overview;
-/// the nebulae, twinkling stars, galaxies and the commit-graph constellation are kept (they turn with the sphere).
+/// Sky motion (PLANET-60, AD-64; the turn since AD-107): writes the sky orientation into the current world's sky material
+/// (planet_sky.gdshader's <c>sky_turn</c>) and owns the occasional faint shooting star (<c>meteor_*</c>: timing, intervals,
+/// durations, where it appears). Why: DJ asked for a sky that is a little alive without being a show; David then asked for a
+/// surface sky visibly alive within a second or two (the living surface sky, LSKY-1).
+/// <para>
+/// The turn is no longer this file's: since AD-107 the backdrop shows the carried orientation <see cref="Sky"/> (O), which
+/// PlanetWorld.CelestialSky turns about the direction to the world above at the day rate
+/// (<see cref="SurfaceMotionTuning.DayDegreesPerMinute"/>) on surface time, and re-expresses at a landing. So the stars stop
+/// under Off with everything else (a change from PLANET-60's "they keep their slow turn", decision D3), hold while the overview
+/// is open, and turn about the same pole as the far layer's "beyond" halo. The stars' own accumulator (1°/min about a fixed
+/// slanted axis) was removed.
+/// </para>
+/// <para>
+/// What a change must preserve: the shader turns a world direction into a sky direction (<c>sdir = sky_turn * dir</c>), so it
+/// is given O's inverse; a shooting star is rare, short and faint, never during a launch's wind-up or the first seconds after
+/// a landing, and never in the overview; the nebulae, twinkling stars, galaxies and the commit-graph constellation are kept
+/// (they turn with the sphere).
+/// </para>
 /// </summary>
 public partial class PlanetWorld
 {
-    // ---- the turn
-    /// <summary>
-    /// The celestial sphere turns this fast, degrees per minute (a full turn in 6 hours; the real night sky turns
-    /// 0.25°/min). At the walking camera's 62° view on a 900 px tall window a star moves ≈ 0.24 px/s at most: about
-    /// 0.5 arcmin/s of visual angle at a desk, under the ≈ 1–2 arcmin/s at which slow motion is noticed against a fixed
-    /// horizon, so standing still it never reads as the camera drifting; over a few minutes the stars and nebulae have
-    /// visibly moved on (≈ 3° in 3 minutes), which is the point. Kept after judging (AD-64).
-    /// </summary>
-    public const float SkyTurnDegreesPerMinute = 1f;
-
-    /// <summary>
-    /// The axis the sky turns about, world frame: ≈ 49° from the arrival's zenith (+Y), so stars rise and set on a slant
-    /// as in a real sky rather than sliding sideways the way a camera's yaw would move them.
-    /// </summary>
-    private static readonly Vector3 SkyTurnAxis = new Vector3(0.55f, 0.65f, -0.52f).Normalized();
-
     // ---- shooting stars
     /// <summary>Seconds between shooting stars: uniformly random in this range (≈ one a minute; most minutes have one, some none).</summary>
     public const float MeteorMinIntervalSeconds = 40f, MeteorMaxIntervalSeconds = 90f;
@@ -62,12 +57,22 @@ public partial class PlanetWorld
     private const float MeteorMinDipDegrees = 20f, MeteorMaxDipDegrees = 55f;
 
     private readonly RandomNumberGenerator _skyRng = new();
-    private float _skyTurnRadians;
     private float _meteorAge = -1f, _nextMeteorIn = -1f, _sinceLandingSeconds;
     private Vector3 _meteorFrom = Vector3.Up, _meteorAlong = Vector3.Right;
 
-    /// <summary>The sky's turn so far, degrees (probes).</summary>
-    public float SkyTurnDegrees => Mathf.RadToDeg(_skyTurnRadians);
+    /// <summary>The sky's turn about its pole since the session's start (or the last fresh sky), degrees, not wrapped (probes).</summary>
+    public double SkyTurnDegrees => Sky.TurnedRadians * (180 / Math.PI);
+
+    /// <summary>The day rate in force, degrees per minute of surface time (probes; <see cref="SurfaceMotionTuning.DayDegreesPerMinute"/>).</summary>
+    public float SkyDayDegreesPerMinute => CelestialTuning.Surface.Motion.DayDegreesPerMinute;
+
+    /// <summary>Writes this frame's sky orientation into the backdrop: the shader maps world → sky, so it gets O⁻¹. Called by PlanetWorld.CelestialSky after the turn.</summary>
+    private void WriteSkyOrientation()
+    {
+        if (_worldEnv?.Environment?.Sky?.SkyMaterial is not ShaderMaterial m) return;
+        var o = Sky.Orientation;
+        m.SetShaderParameter("sky_turn", new Basis(new Quaternion(-o.X, -o.Y, -o.Z, o.W)));
+    }
 
     /// <summary>Shooting stars shown so far this session (probes).</summary>
     public int MeteorsShown { get; private set; }
@@ -78,10 +83,9 @@ public partial class PlanetWorld
     /// <summary>Where the current or last shooting star started, a world direction (probes).</summary>
     public Vector3 MeteorFrom => _meteorFrom;
 
-    /// <summary>Advances the turn and the shooting stars, and writes them into the current sky material. A time-lapse of the worlds (--test-celestial-rate) speeds the stars up by as much, so it shows the two together as they are in the game; the rate is 1 otherwise.</summary>
+    /// <summary>Advances the shooting stars and writes them into the current sky material (the turn is written by <see cref="WriteSkyOrientation"/>).</summary>
     private void UpdateSky(float dt)
     {
-        _skyTurnRadians = Mathf.Wrap(_skyTurnRadians + Mathf.DegToRad(SkyTurnDegreesPerMinute / 60f) * dt * (float)_celestialClock.InstrumentRate, 0f, Mathf.Tau);
         _sinceLandingSeconds = Busy ? 0 : _sinceLandingSeconds + dt;
         if (_nextMeteorIn < 0) _nextMeteorIn = _skyRng.RandfRange(MeteorMinIntervalSeconds, MeteorMaxIntervalSeconds);
         if (_meteorAge >= 0)
@@ -97,7 +101,6 @@ public partial class PlanetWorld
         }
 
         if (_worldEnv?.Environment?.Sky?.SkyMaterial is not ShaderMaterial m) return;
-        m.SetShaderParameter("sky_turn", new Basis(SkyTurnAxis, _skyTurnRadians));
         m.SetShaderParameter("meteor_age", _meteorAge);
         if (_meteorAge < 0) return;
         m.SetShaderParameter("meteor_from", _meteorFrom);
@@ -148,7 +151,12 @@ public partial class PlanetWorld
     /// <summary>[direct] Makes the next random shooting star due now (probes: it must not show in the overview or just after a landing).</summary>
     public void MeteorDueNow() => _nextMeteorIn = 0.001f;
 
-    /// <summary>[direct] Turns the sky on by this many minutes' worth (probes: stills a few minutes apart without waiting).</summary>
-    public void AdvanceSkyTurn(float minutes) =>
-        _skyTurnRadians = Mathf.Wrap(_skyTurnRadians + Mathf.DegToRad(SkyTurnDegreesPerMinute * minutes), 0f, Mathf.Tau);
+    /// <summary>
+    /// Kept for <see cref="AdvanceCelestial"/> (PlanetWorld.Celestial, slice F's file), which calls it with every skip: it does
+    /// nothing since AD-107, because the sky now turns by the surface clock's own step, so a skip of the clock turns it in the
+    /// next frame by exactly as much. To be removed with that call at integration.
+    /// </summary>
+    public void AdvanceSkyTurn(float minutes)
+    {
+    }
 }

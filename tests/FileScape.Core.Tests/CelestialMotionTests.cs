@@ -5,10 +5,10 @@ using FileScape.Core.Units;
 namespace FileScape.Core.Tests;
 
 /// <summary>
-/// The celestial angles (CMOT-1, CMOT-3..5, CMOT-7, CMOT-20; AD-106): every system has its own steady period inside the
-/// tuned limits, everything starts where the layout put it and never jumps, the surface's swing is bounded and slow, and
-/// each decorative or optional part can be switched off alone. Where the bodies end up is tested with the overview's and
-/// the sky's own code (CelestialUniverseTests, CelestialSkyTests).
+/// The overview's celestial angles (CMOT-1, CMOT-3..5, CMOT-7, CMOT-20; AD-106, LSKY-5): every system has its own steady
+/// period inside the tuned limits, everything starts where the layout put it and never jumps, and each decorative part can
+/// be switched off alone. The surface's own motion (AD-107) is tested in SurfaceSkyMotionTests; where the bodies end up, with
+/// the overview's and the sky's own code (CelestialUniverseTests, CelestialSkyTests).
 /// </summary>
 public class CelestialMotionTests
 {
@@ -35,7 +35,6 @@ public class CelestialMotionTests
         foreach (var id in new[] { 0, 1, 7, 41_234, int.MaxValue })
         {
             Motion.OrbitRadians(id, 0).Should().Be(0);
-            Motion.SkySwingRadians(id, 5, 0).Should().Be(0);
             Motion.SpinRadians(id, 0).Should().Be(0);
         }
     }
@@ -47,7 +46,7 @@ public class CelestialMotionTests
         var other = new CelestialMotion(CelestialTuning.Default);
         _ = other.OrbitRadians(5, 12 * Hour);
         other.OrbitRadians(5, 1234.5).Should().Be(Motion.OrbitRadians(5, 1234.5));
-        other.SkySwingRadians(5, 9, 1234.5).Should().Be(Motion.SkySwingRadians(5, 9, 1234.5));
+        other.SpinRadians(5, 1234.5).Should().Be(Motion.SpinRadians(5, 1234.5));
     }
 
     [Fact]
@@ -61,7 +60,6 @@ public class CelestialMotionTests
             for (var t = -30.0; t < period + 60; t += Step)
             {
                 Apart(Motion.OrbitRadians(id, t + Step), Motion.OrbitRadians(id, t)).Should().BeApproximately(Math.Tau * Step / period, 1e-9);
-                Math.Abs(Motion.SkySwingRadians(id, 5, t + Step) - Motion.SkySwingRadians(id, 5, t)).Should().BeLessThan(1e-4);
             }
 
             Motion.OrbitRadians(id, -1e-30).Should().BeInRange(0, Math.Tau - 1e-12, "the range excludes 2π");
@@ -77,32 +75,6 @@ public class CelestialMotionTests
             perMinute.Should().BeInRange(4 - 1e-6, 6 + 1e-6, "degrees a minute");
             Apart(Motion.OrbitRadians(id, Motion.OrbitPeriod(id).TotalSeconds), 0).Should().BeLessThan(1e-6);
         }
-    }
-
-    [Theory]
-    [InlineData(1, 5)]
-    [InlineData(13, 5)]
-    [InlineData(14, 4)]
-    [InlineData(60, 4)]
-    public void The_skys_swing_is_bounded_reaches_both_sides_and_stays_slow(int childPads, float degrees)
-    {
-        Motion.SkySwingOf(childPads).Should().Be(Degrees.Of(degrees));
-        for (var id = 0; id < 50; id++)
-        {
-            var at = Enumerable.Range(0, 91 * 6).Select(i => Motion.SkySwingRadians(id, childPads, i * 10.0) * 180 / Math.PI).ToList();
-            at.Max().Should().BeInRange(degrees * 0.999, degrees + 1e-4);
-            at.Min().Should().BeInRange(-degrees - 1e-4, -degrees * 0.999);
-            // The fastest at any moment, degrees a minute (10 s steps).
-            at.Zip(at.Skip(1), (a, b) => Math.Abs(b - a) * 6).Max().Should().BeLessThan(1.1, "the stars' own pace is 1");
-        }
-    }
-
-    /// <summary>The surface's swing and the overview's ring are one phase (CMOT-8): the swing is A·sin(2·orbit).</summary>
-    [Fact]
-    public void The_swing_is_a_rendering_of_the_orbits_own_phase()
-    {
-        for (var t = 0.0; t < 3 * Hour; t += 137)
-            Motion.SkySwingRadians(17, 5, t).Should().BeApproximately(Motion.Tuning.SkySwing.Value * Math.PI / 180 * Math.Sin(2 * Motion.OrbitRadians(17, t)), 1e-7);
     }
 
     [Fact]
@@ -135,9 +107,6 @@ public class CelestialMotionTests
     public void Each_part_can_be_switched_off_alone()
     {
         const double T = 1000;
-        var noSwing = new CelestialMotion(CelestialTuning.Default with { SkySwing = Degrees.Zero, CrowdedSkySwing = Degrees.Zero });
-        (noSwing.SkySwingRadians(5, 5, T), noSwing.SkySwingRadians(5, 40, T)).Should().Be((0.0, 0.0));
-        noSwing.OrbitRadians(5, T).Should().Be(Motion.OrbitRadians(5, T));
         var noSpin = new CelestialMotion(CelestialTuning.Default with { FastestSpin = TimeSpan.Zero, SlowestSpin = TimeSpan.Zero });
         noSpin.SpinRadians(5, T).Should().Be(0);
         noSpin.OrbitRadians(5, T).Should().Be(Motion.OrbitRadians(5, T));
@@ -151,7 +120,7 @@ public class CelestialMotionTests
                  {
                      good with { FastestOrbit = TimeSpan.Zero },
                      good with { SlowestOrbit = TimeSpan.FromMinutes(10) },
-                     good with { SkySwing = Degrees.Of(float.NaN) },
+                     good with { Surface = good.Surface with { Motion = good.Surface.Motion with { DayDegreesPerMinute = float.NaN } } },
                      good with { FastestSpin = TimeSpan.Zero },
                      good with { LongestStep = TimeSpan.Zero },
                  })
