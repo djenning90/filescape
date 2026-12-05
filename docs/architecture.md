@@ -175,10 +175,11 @@ FileScape.Core/Planets, the living surface sky (AD-107): SurfaceSkyTuning (Celes
   crown's drift loop, tidal spin with its rim cap, BeltClears), DecorativeClocks (one decorative time per crown world,
   frozen while occupied or approached), CelestialSky (seat = rest × drift × spin); the far layer: OverviewAttention.
   SurfaceLayout (a pure layout with the overview's budget and rules) → FarSkyLayer on a worker (FarSky: groups and halos;
-  FarSkyLod: greedy angular level of detail, clusters, pins; FarSkyContinuity: append-only merge and fades) → two
+  FarSkyLod: greedy angular level of detail, clusters, pins; FarSkyContinuity: append-only merge, per-body fades and FarHazeFades, the hazes' own fades) → two
   MultiMeshes on a 2 km shell round the camera (PlanetWorld.FarSky, far_world and far_haze shaders); picking: SkyCandidate,
   SkyOcclusion, SkyPick (one rule over composed and far bodies, with an id-keyed hold), SkyFocusCycle (] and [);
-  Interaction/PathContext (the name's distinguishing path). In the app: PlanetWorld.Celestial (SurfaceNow, Sky),
+  Interaction/PathContext (the name's distinguishing path); SignIds (the sign layer's id ranges: world names, bench cards,
+  markers). The app's seats are built by CelestialSky.Seat. In the app: PlanetWorld.Celestial (SurfaceNow, Sky),
   PlanetWorld.CelestialSky (seats, the pole, O's advance), PlanetWorld.Sky (the backdrop drawn with O⁻¹),
   PlanetWorld.SkyMotionSeam, .FarSkySeam (what the frame, picking and travel ask of the far layer) and .FarSky (its job,
   drawing and fades), .SkyPick (the pick, far names, focus), .SkyHighlight (hover and selection rings, both views),

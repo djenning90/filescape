@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-05, a living surface sky (AD-107, LSKY-1..23): the surface sky wheels about the world above, near worlds keep station and spin, the discovered universe hangs in the sky and can be pointed at and travelled to; the overview's accepted motion unchanged; see "A living surface sky (2026-12-04)" and the [delivery checklist](briefs/living-surface-sky-checklist.md). Before it, 2026-12-04, the worlds move: celestial motion on the surface and in the overview, Subtle by default (AD-106, provisional until David judges it); see "Celestial motion (2026-12-03)". With it, the synth player's usability work and optimised exports; see the [delivery checklist](briefs/player-usability-celestial-motion-checklist.md) and "Exports run optimised (2026-12-04)". Before it, synth timbre, mapping-clarity and piano-roll corrections (synth-only, FileScape unaffected); see "Synth timbre, mapping and zoom corrections (2026-12-01)". Before it, synth 0.6 in FileScape: Expressive instrument voicing by default, reversible in Settings (AD-105), pinned to the final synth 0.6 commit `757f53c`; see "Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)". Before it, general music import, live tempo and optional repertoire (synth 0.5.0, AD-104); see "Music import and optional repertoire (2026-12-01)". Before it, the review and hardening of the synth extraction and platform layer (2026-11-30). Before that, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
+Last updated: 2026-12-05, a living surface sky (AD-107, LSKY-1..23; after its independent review): the surface sky wheels about the world above, near worlds keep station and spin, the discovered universe hangs in the sky and can be pointed at and travelled to; the overview's accepted motion unchanged; see "A living surface sky (2026-12-04)" and the [delivery checklist](briefs/living-surface-sky-checklist.md). Before it, 2026-12-04, the worlds move: celestial motion on the surface and in the overview, Subtle by default (AD-106, provisional until David judges it); see "Celestial motion (2026-12-03)". With it, the synth player's usability work and optimised exports; see the [delivery checklist](briefs/player-usability-celestial-motion-checklist.md) and "Exports run optimised (2026-12-04)". Before it, synth timbre, mapping-clarity and piano-roll corrections (synth-only, FileScape unaffected); see "Synth timbre, mapping and zoom corrections (2026-12-01)". Before it, synth 0.6 in FileScape: Expressive instrument voicing by default, reversible in Settings (AD-105), pinned to the final synth 0.6 commit `757f53c`; see "Synth 0.6 in FileScape: expressive voicing (FSND, 2026-12-01)". Before it, general music import, live tempo and optional repertoire (synth 0.5.0, AD-104); see "Music import and optional repertoire (2026-12-01)". Before it, the review and hardening of the synth extraction and platform layer (2026-11-30). Before that, the compound assignment (screenshot polish, synth extraction, platform layer); see "Compound assignment (2026-11-29)". Before that, screenshot capture (SHOT-01..13, AD-100, AD-101): F12 and 📷 in every view, a clean picture saved as a PNG and copied as an image, demonstrated in the app and with real input; see "Screenshot capture (2026-11-29)". Before it, the seventh pass (2026-11-21, PLANET-141..199, TEST-10..17, AD-89..99; final candidate `e229fa313504`, staged, not installed); see "Seventh pass".
 
 Publication preparation update (2026-11-25): the normal checkout now tracks the cleaned public GitHub
 history. Candidate `e07392560983` is freshly exported and packaged with MIT, third-party notices, and .NET 10.0.15;
@@ -24,10 +24,11 @@ The [brief](briefs/living-surface-sky.md) (David's playtest of AD-106). Requirem
 what to try: [planets-playthrough.md](planets-playthrough.md), "A living sky". Evidence:
 `%LOCALAPPDATA%\FileScape\evidence\2026-12-04-sky\` (`clips\README.txt`, `perf-after\README.txt`).
 
-**Build:** `C:\Users\David\AppData\Local\FileScape\staging-20261205-075823-3634700\FileScape.exe -- --root=sample --vis=planets`
-(commit `b1d7b39`, app code `a3c442e`; staged, optimised, not promoted). Branch `sky/integration` (merges of `sky/foundation`,
-`sky/motion`, `sky/universe`, `sky/interaction` and the integration commits); committed locally, not pushed by this run.
-Rider: `review/sky-before` (`4c7047b`) to `review/sky-after`.
+**Build:** `C:\Users\David\AppData\Local\FileScape\staging-20261205-092515-3795108\FileScape.exe -- --root=sample --vis=planets`
+(staged from commit `fa70485`, after the independent review's fixes; optimised, not promoted; later commits change documents
+only). Branch `sky/integration` (merges of `sky/foundation`, `sky/motion`, `sky/universe`, `sky/interaction`, the
+integration commits and the review fixes); committed locally, not pushed by this run. Rider: `review/sky-before`
+(`4c7047b`) to `review/sky-after`.
 
 **What changed for a player:** the stars and nebula wheel about the world above at 12°/min (the occupied world's day); crown
 worlds keep station over their pads on small never-resting loops and spin on their own axes (3-6 min); the belt orbits its
@@ -35,18 +36,30 @@ own ring; Off stops the stars too; the discovered universe (the overview's layou
 and glows round the bodies that lead to them, named on hover, selection or `]`/`[` focus, travelled to by G; a double-click
 on a far world faces it; the overview's globes spin faster; its orbits are unchanged.
 
-**Demonstrated** (final build): LSKY-2..17, 19, 20 by their acceptance (see requirements), including the transition (0.000 px
-after a 10-minute overview stay), the shared layout and true angular size, 1,321-1,375 far bodies drawn at the Vast root,
-picking, occlusion, labels, rings, focus and far travel on the real far layer, the extended screenshot instant.
-**Failed:** LSKY-1's forward-horizon item (0.28-0.95 px/s; every 2 s window passes) — a decision for David; one regression
-check each in planets-near-far-sample, planets-lookouts and planets-selection-actions (causes in the checklist).
-**Unknown:** everything about how the motion looks and feels (no clip watched), the OS real-input probe (`-SkyFar`, not run),
-David's home tree (private).
+**Review (2026-12-05):** an independent review found 19 items, all real; every one was fixed or recorded as a decision (the
+table in the checklist). Fixed: the backdrop drawn a frame stale at every touchdown, the world above rolling after a landing
+made under Off, far-layer merges hidden by a telescope zoom, hazes popping at merges and swapping at the cap, the show-hidden
+toggle not reaching the far layer, far bodies half-interactive in the telescope, names that could not be clicked, sign ids
+breaking past 100,000 entries, two different occlusion spheres, a Core landing test that tested nothing, far globes whose
+spin showed nothing, and stress figures that left out the pick cost. Recorded for David: D10-D13 (the overview's backdrop
+is still, the far layer fades on return, the world above never turns while you stand under it, far bodies are not
+interactive in the telescope) and LSKY-4/7's 2.5° figure.
 
-**Verification (final build):** WSL Core 1,367 passed / 0 failed / 23 skipped; Windows Core 1,365 / 0 / 25; behaviour baseline
-identical with main `ad66c5b` (819,177 bytes, `cmp`); smoke tier 16 of 16; regression set (23 journeys) 17 pass, 6 fail on
-the first run, of which planets-living-sky (except LSKY-1's 21 forward-horizon checks), -celestial and -screenshot pass after
-fixes; doc coverage 769 of 771 (the 2 known). Performance (`evidence\2026-12-04-sky\perf-after\README.txt`): walking within budget of before; far layer median 0.05-0.35 ms a frame; the largest-frame and first-apply budgets are not met (single far-section frames of 6.5-20 ms, cause unknown; first layer 5.7-6.9 ms); 6,000 synthetic far bodies p95 5.2-5.7 ms, 20,000 (diagnostic) p95 5.7-5.9 ms.
+**Demonstrated** (final build): LSKY-2, 3, 5, 8 (crown and overview), 9-17, 19, 20 by their acceptance (see requirements),
+including the transition (places 0.000 px after a 10-minute overview stay), the backdrop exact as drawn in the landing
+frame, the shared layout and true angular size, picking, occlusion, labels, rings, focus and far travel on the real layer,
+the extended screenshot instant. **Failed:** LSKY-1's forward-horizon item (0.28-0.95 px/s; every 2 s window passes) and
+LSKY-4/7's written 2.5° (2.81° measured, within the drift's 2.9° bound) — decisions for David; one check each in
+planets-near-far-sample (pad name against a drifting crown name) and planets-lookouts (instrument). **Unknown:** everything
+about how the motion looks and feels (no clip watched), the OS real-input probe (`-SkyFar`, not run), David's home tree.
+
+**Verification (final build):** WSL Core 1,378 / 0 / 23; Windows Core 1,376 / 0 / 25; smoke tier 16 of 16; behaviour baseline
+identical with main `ad66c5b` (819,177 bytes); planets-living-sky 219 / 21 (only LSKY-1), -vast 4 / 0, -celestial 209 / 0,
+-screenshot 181 / 0, -selection-actions 45 / 0, -near-far-sample 18 / 1, -lookouts 79 / 1; doc coverage 773 of 775 (the 2
+known). Performance (`evidence\2026-12-04-sky\perf-final\README.txt`, re-measured on this build): walking within budget
+of before; far and celestial sections median 0.06-0.28 ms; single 11-20 ms section frames and the first layer of a session
+(6.9-11.4 ms) fail their budgets; 6,000 synthetic far bodies (with the pick cost now included) p95 4.9-5.0 ms, 20,000
+(diagnostic) p95 5.4-5.9 ms. The six clips were re-recorded on this build (`clips\final`).
 
 ## Celestial motion (2026-12-03)
 

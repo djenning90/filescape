@@ -384,11 +384,14 @@ Launch the build named in docs/implementation-status.md with `-- --root=sample -
    are the other folders FileScape has discovered, the same ones the overview shows: round each world over a pad, its own
    subfolders; round the world above, everything else. Point at one: its name and where it is appear, with a ring. Click it:
    it is selected (the card shows its full path) and nothing travels. **G** goes there by the launcher that leads there
-   (toward a deeper folder, or the way back). A double-click on a far world only turns you to face it.
+   (toward a deeper folder, or the way back). A double-click on a far world only turns you to face it. Move the pointer up
+   onto the name: it stays, and a click on the name selects too. In the telescope the far worlds are drawn round the world
+   you frame but are not named or picked there (its keys and clicks are the telescope's).
 4. **Keys.** **]** and **[** step through the worlds in view, nearest the middle first, each named and ringed as it is
    selected; **Esc** clears. Tab still does nothing here.
-5. **The overview and back.** **T**, then **Esc**: the surface comes back exactly as you left it, however long you stayed.
-   The overview's own motion is unchanged (its globes now turn visibly, slowly, on their own axes).
+5. **The overview and back.** **T**, then **Esc**: the surface comes back exactly as you left it, however long you stayed;
+   the far worlds fade back in over a second and a half, at the same places. The overview's orbits are unchanged (its globes
+   now turn visibly, slowly, on their own axes); its starry backdrop now holds still while it is open.
 6. **Off.** F4, Display, **Celestial motion**: Off now slows everything to a stop in two seconds, stars included; the far
    worlds stay and can still be pointed at, selected and travelled to.
 7. **A big tree.** Open the vast fixture (Ctrl+O, `%TEMP%\FileScape-fixtures\vast-…\Vast Reach`) and wait a few seconds
@@ -396,4 +399,5 @@ Launch the build named in docs/implementation-status.md with `-- --root=sample -
 
 **To judge:** is the sky noticeably alive within a second or two and still calm; does the near crown keeping station under a
 wheeling sky read as depth or as layers slipping; is any spin or loop uncomfortable; do the far worlds add abundance without
-clutter, and is the nebula still beautiful; does a double-click that only faces a far world feel right (D2)?
+clutter, and is the nebula still beautiful; does a double-click that only faces a far world feel right (D2); is the still
+overview backdrop (D10), the far layer's fade on return (D11) and the still world above (D12) acceptable?
