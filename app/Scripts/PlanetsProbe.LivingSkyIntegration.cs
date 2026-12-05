@@ -11,8 +11,10 @@ namespace FileScape.App;
 /// <item><c>transition</c> (LSKY-6, LSKY-10's sense): on Constellations (a world with a world above, a crown, a belt and a
 /// far layer), the last surface frame before the overview and the first one after a ten-minute stay there ([direct], the
 /// overview's time only) are compared frame by frame: the surface's time, the sky's orientation O, every composed body's
-/// transform, the belt's moons and ten far bodies' directions are the same, so nothing on the surface moved (0.0 px); the
-/// overview's own time went on by the stay plus the time it was open, never faster. Then five surface minutes ([direct])
+/// transform and the belt's moons are the same, so nothing on the surface moved (0.0 px); the overview's own time went on
+/// by the stay plus the time it was open, never faster. A second round trip with the clock held compares every far body
+/// drawn in view on screen once the camera is back (the far halos are anchored as seen from the camera, and the first
+/// surface frame still has the camera at the end of its glide back). Then five surface minutes ([direct])
 /// turn the backdrop and the far bodies beyond your world the same way about the pole (the halo wheels with the stars).</item>
 /// <item><c>clip</c> with <c>--clip=sky-backdrop|spinning-neighbours|populated-sky|far-hover-select|overview-round-trip|flight-landing</c>:
 /// the six recordings (design 6.4), one scripted scene each, for <c>--write-movie X.avi --fixed-fps 30</c> at normal speed
@@ -120,7 +122,9 @@ public partial class PlanetsProbe
     {
         var root = App.Navigator.Current;
         if (!await LivingSkyScene(root, "Constellations")) return;
+        await FrameCrown(); // the crown and its family halos in view
         await Until(() => P.FarReady, FarReadySeconds * 2);
+        await Seconds(0.5);
         var farIds = P.FarDrawnSample().Select(d => d.Id).Distinct().Take(TransitionFarBodies).ToArray();
         if (!Check(farIds.Length > 0, F($"transition: Constellations has far bodies drawn in view ({farIds.Length})"))) { await LivingSkyHome(root); return; }
         _transition = new TransitionTrace(farIds);
@@ -148,11 +152,11 @@ public partial class PlanetsProbe
             F($"transition: all {before.Composed.Count} composed bodies (crown and the world above) are where they were, spin included: centres {composedPx:0.000} px at most, every basis equal {basisSame}"));
         var beltPx = before.Belt.Where(e => after.Belt.ContainsKey(e.Key)).Select(e => Seen(e.Value, after.Belt[e.Key])).DefaultIfEmpty(0f).Max();
         Check(beltPx <= TransitionSamePixels, F($"transition: the belt's {before.Belt.Count} moons are where they were ({beltPx:0.000} px at most)"));
-        var common = before.Far.Keys.Where(after.Far.ContainsKey).ToList();
-        var farPx = common.Select(id => MathF.Acos(Math.Clamp(NVector3.Dot(before.Far[id], after.Far[id]), -1f, 1f)) * ppr).DefaultIfEmpty(float.NaN).Max();
-        Check(common.Count > 0 && farPx <= TransitionSamePixels, F($"transition: {common.Count} of {before.Far.Count} far bodies followed are in the same direction ({farPx:0.000} px at most)"));
+        // The far bodies hang in halos round the crown worlds and the world above as seen from the camera, and the first surface
+        // frame after the overview still has the camera at the end of its glide back: their directions are compared on a
+        // second round trip below, with the camera back where it was.
         var cameraMoved = before.Camera.Origin.DistanceTo(after.Camera.Origin);
-        Log(F($"  transition: the camera {cameraMoved * 1000:0.0} mm from where it was; the overview was open {after.Clock - before.Clock:0.00} s by the clock"));
+        Log(F($"  transition: in that first frame the camera is {cameraMoved:0.0} m from where it was (the glide back ends on the surface); the overview was open {after.Clock - before.Clock:0.00} s by the clock"));
         var overviewOn = after.Overview - before.Overview;
         var open = after.Clock - before.Clock;
         Check(Math.Abs(overviewOn - TransitionStayMinutes * 60 - open) <= TransitionOverviewToleranceSeconds,
@@ -160,8 +164,43 @@ public partial class PlanetsProbe
         Log(F($"  transition: the stay was skipped {ClockSeconds - openedAt:0.0} s before now"));
         await Until(() => !P.Busy && P.CameraSettled, 8);
         await Shot("living-sky-transition-back");
+        await TransitionFarHeld();
         await LivingSkySense();
         await LivingSkyHome(root);
+    }
+
+    /// <summary>
+    /// LSKY-6's far part: with the clock held (as in the background: the eased rate 0, both views), an overview round trip
+    /// with a ten-minute stay leaves every far body drawn in view where it was on screen, with the camera back where it was:
+    /// opening and closing the overview merges what was discovered meanwhile but never moves a body (append-only).
+    /// </summary>
+    private async Task TransitionFarHeld()
+    {
+        App.HonourFocusLoss = true;
+        GetTree().Root.PropagateNotification((int)NotificationApplicationFocusOut); // [direct] the background's hold
+        await Until(() => P.CelestialTime.Rate <= 0, 4);
+        await Until(() => P.FarReady, FarReadySeconds);
+        await Seconds(0.3);
+        Dictionary<int, Vector2> OnScreen() => P.FarWorldsNow().Where(f => !f.Occluded).GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First().Centre);
+        var cam0 = P.Camera.GlobalTransform;
+        var at0 = OnScreen();
+        await Key(Godot.Key.T);
+        await Until(() => P.UniverseOpen && !P.Busy, 8);
+        P.AdvanceCelestial(TimeSpan.FromMinutes(TransitionStayMinutes), surface: false); // [direct] a long stay in the overview
+        await Seconds(1.5);
+        await Key(Godot.Key.Escape);
+        await Until(() => !P.UniverseOpen && !P.Busy && P.CameraSettled, 12);
+        await Until(() => P.FarReady, FarReadySeconds);
+        await Seconds(0.3);
+        var cam1 = P.Camera.GlobalTransform;
+        var at1 = OnScreen();
+        GetTree().Root.PropagateNotification((int)NotificationApplicationFocusIn);
+        App.HonourFocusLoss = false;
+        var common = at0.Keys.Where(at1.ContainsKey).ToList();
+        var px = common.Select(id => at0[id].DistanceTo(at1[id]) * To900).DefaultIfEmpty(float.NaN).Max();
+        Check(cam0.Origin.DistanceTo(cam1.Origin) < 1e-3f && common.Count == at0.Count && common.Count >= 3 && px <= TransitionSamePixels,
+            F($"transition: with the clock held, after an overview round trip the camera is back ({cam0.Origin.DistanceTo(cam1.Origin) * 1000:0.00} mm) and all {common.Count} of {at0.Count} far bodies drawn in view are where they were ({px:0.000} px at most; {at1.Count} drawn now)"));
+        await Until(() => P.CelestialTime.Rate >= 0.999, 4);
     }
 
     /// <summary>LSKY-10: the backdrop and the far bodies beyond your world turn the same way, by about the same angle, about the pole.</summary>

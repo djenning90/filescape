@@ -19,7 +19,7 @@ public class SurfaceSkyTuningTests
         t.Surface.Should().BeSameAs(SurfaceSkyTuning.Default);
         var m = t.Surface.Motion;
         (m.DayDegreesPerMinute, m.DriftAzimuth.Value, m.BeltDegreesPerMinute, m.FarOrbitFactor, m.SpinAxisTilt.Value).Should().Be((12f, 2.5f, 1.5f, 1f, 0f));
-        (m.FastestSpin, m.SlowestSpin, m.FastestDrift, m.SlowestDrift).Should().Be((TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(6), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(5)));
+        (m.FastestSpin, m.SlowestSpin, m.FastestDrift, m.SlowestDrift).Should().Be((TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(6), TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(7)));
         (t.Surface.Far.Shell.Value, t.Surface.Far.GlobeCap, t.Surface.Far.Placement).Should().Be((2000f, 1500, FarPlacement.Halo));
         (t.Surface.Interaction.PickMinPixels, t.Surface.Interaction.DoubleClickHold).Should().Be((8f, TimeSpan.FromSeconds(0.6)));
     }

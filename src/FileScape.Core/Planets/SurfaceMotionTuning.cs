@@ -9,8 +9,9 @@ namespace FileScape.Core.Planets;
 /// accepted overview (<see cref="CelestialTuning"/>'s orbit and spin values), which this record never touches.
 /// <para>
 /// Slice F (foundation) created this record with the design's first defaults; slice M (motion) owns it and its consumers
-/// (SurfaceSkyMotion, DecorativeClocks, PlanetWorld.CelestialSky); integration set the day and drift values chosen by the
-/// ladders. The values are provisional until David has watched the normal-speed clips (decision D1). Rates are in the units their names say; "px" is a viewport pixel of a 1600×900
+/// (SurfaceSkyMotion, DecorativeClocks, PlanetWorld.CelestialSky); integration set the day value chosen by the ladders.
+/// The values are provisional until David has watched the normal-speed clips (decision D1). Rates are in the units their
+/// names say; "px" is a viewport pixel of a 1600×900
 /// window at the 62° field of view (749 px per radian, 13.07 px per degree at the view's centre: docs/units.md).
 /// </para>
 /// <para>
@@ -46,15 +47,14 @@ public sealed record SurfaceMotionTuning
 
     /// <summary>
     /// The shortest drift period, spread per child by rank between this and <see cref="SlowestDrift"/> so the crown is not one
-    /// rigid piece. 3-5 minutes (integration, 2026-12-04; the first default was 4-7): the crown keeps station under a sky that
-    /// turns at 1.5-2 px/s, and at 4-7 minutes its centres moved only 0.3-1.3 px/s while the spin was already at its rim cap,
-    /// so the drift is the one way left to give the near worlds more life of their own within LSKY-2's 2 px/s (lead's
-    /// amendment b). About 1.4 times faster: peaks near 1.8 px/s by that measurement.
+    /// rigid piece. Kept at 4-7 minutes (integration, 2026-12-04): 3-5 minutes was tried to give the near worlds more life of
+    /// their own under the turning sky (lead's amendment b), but a crown world then moved 2.31 px/s from the Starter Sky's
+    /// arrival, over LSKY-2's 2 px/s, so the crown cannot be livelier within the calm caps (its spin is already at its rim cap).
     /// </summary>
-    public TimeSpan FastestDrift { get; init; } = TimeSpan.FromMinutes(3);
+    public TimeSpan FastestDrift { get; init; } = TimeSpan.FromMinutes(4);
 
     /// <summary>The longest drift period (ladder 3-5, 4-7, 6-10 minutes; see <see cref="FastestDrift"/>).</summary>
-    public TimeSpan SlowestDrift { get; init; } = TimeSpan.FromMinutes(5);
+    public TimeSpan SlowestDrift { get; init; } = TimeSpan.FromMinutes(7);
 
     /// <summary>A crown world's drift may use at most this share of its clearance to the nearest crown sphere (a_k = min(a, share × (gap − margin) / |offset|)).</summary>
     public float DriftClearanceShare { get; init; } = 0.4f;

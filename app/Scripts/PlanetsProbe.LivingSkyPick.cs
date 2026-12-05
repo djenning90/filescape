@@ -96,6 +96,9 @@ public partial class PlanetsProbe
             .ToList();
     }
 
+    /// <summary>Whether this run's N parts use the stand-in far layer (slice U's had fewer than three clickable worlds in view).</summary>
+    private bool _skyPickStandIn;
+
     /// <summary>
     /// Stands at the arrival with nothing selected, looks up at the sky, and makes sure far worlds are drawn: the far layer's,
     /// or the stand-in's ([direct]) when the far layer has none. False (with a failed check) when fewer than 3 are clickable.
@@ -111,7 +114,24 @@ public partial class PlanetsProbe
         await Until(() => P.CameraSettled, 4);
         await DragCamera(new Vector2(0, -SkyPickLookUpPixels));
         await Seconds(0.8);
-        var real = P.FarCounts.Laid > 0;
+        var real = P.FarCounts.Laid > 0 && P.FakeFarBodies.Count == 0;
+        if (real)
+        {
+            // Slice U's far layer draws the Starter Sky's far worlds at their true angular size (1.5-6 px), so few are picked
+            // straight up from the arrival; the crown's family halos hold more (integration). The stand-in only when they do
+            // not either (the log says which layer each part used).
+            await Frames(4);
+            if (SkyPickClickable().Count < 3)
+            {
+                await FrameCrown();
+                await Seconds(0.8);
+                await Frames(4);
+            }
+
+            real = SkyPickClickable().Count >= 3;
+        }
+
+        _skyPickStandIn = !real;
         if (!real)
         {
             // The stand-in hangs folders the tree knows; play discovery lists the sample's deeper folders at its own pace
@@ -121,7 +141,7 @@ public partial class PlanetsProbe
             var from = ClockSeconds;
             await Until(() => Known() >= SkyPickKnownFolders, 40);
             Log(F($"  {part}: {Known()} folders below the crown are known ({ClockSeconds - from:0.0} s of play discovery waited)"));
-            P.UseFakeFarSky(SkyPickFakeBodies); // [direct] the stand-in far layer (slice U's is empty here)
+            P.UseFakeFarSky(SkyPickFakeBodies); // [direct] the stand-in far layer (slice U's is empty or too sparse here)
         }
 
         await Frames(4);
@@ -258,7 +278,7 @@ public partial class PlanetsProbe
         await Shot("living-sky-labels-hover");
         // The composed names with the far layer on and off are the same (pads, crown look-at names, the way back).
         P.ProbePointer = SkyPointerAway;
-        if (P.FarCounts.Laid == 0)
+        if (_skyPickStandIn)
         {
             P.UseFakeFarSky(0); // [direct]
             await Frames(3);
@@ -266,6 +286,15 @@ public partial class PlanetsProbe
             P.UseFakeFarSky(SkyPickFakeBodies);
             await Frames(3);
             Check(composedOff.SequenceEqual(composedOn), F($"labels: the composed names are the same with the stand-in far layer on and off ({string.Join(",", composedOn)} | {string.Join(",", composedOff)})"));
+        }
+        else
+        {
+            P.FarHiddenForProbe = true; // [probe] slice U's far layer off (drawing and picking)
+            await Frames(3);
+            var composedOff = App.Signs.ShownIds.Order().ToList();
+            P.FarHiddenForProbe = false;
+            await Frames(3);
+            Check(composedOff.SequenceEqual(composedOn), F($"labels: the composed names are the same with slice U's far layer on and off ({string.Join(",", composedOn)} | {string.Join(",", composedOff)})"));
         }
 
         // Namesakes: two far worlds with the same name show different details.
@@ -472,7 +501,12 @@ public partial class PlanetsProbe
         await Until(() => P.CameraSettled, 6);
         await DragCamera(new Vector2(0, -SkyPickLookUpPixels));
         await Seconds(0.8);
-        if (P.FarCounts.Laid == 0) P.UseFakeFarSky(SkyPickFakeBodies); // [direct] rebuilt round this view
+        if (_skyPickStandIn) P.UseFakeFarSky(SkyPickFakeBodies); // [direct] rebuilt round this view
+        else if (!SkyPickClickable().Any(f => f.Kind == SkyCandidateKind.Far && !IsUnder(tree, f.Id, letters)))
+        {
+            await FrameCrown(); // slice U's layer: the beyond halo round the world above, or a family halo
+            await Seconds(0.8);
+        }
         await Frames(4);
         var elsewhere = SkyPickClickable().Where(f => f.Kind == SkyCandidateKind.Far && !IsUnder(tree, f.Id, letters)).OrderByDescending(f => f.Pixels).FirstOrDefault();
         if (!Check(elsewhere.Id > 0, "travel-far: from Letters, a far world elsewhere in the tree is clickable")) return;
