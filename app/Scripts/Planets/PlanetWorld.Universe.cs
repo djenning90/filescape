@@ -296,6 +296,7 @@ public partial class PlanetWorld
         OpenDiscovery(); // PlanetWorld.Discovery.cs (PLANET-76)
         ShowUniverseHint(); // PlanetWorld.UniverseNav.cs (PLANET-93): the controls, briefly
         UpdateUniverse(tree, 0f, true);
+        OnOverviewOpened(); // PlanetWorld.FarSkySeam (AD-107); surface time holds from this frame (SurfaceShown)
     }
 
     /// <summary>
@@ -713,6 +714,8 @@ public partial class PlanetWorld
             _camBlend = _camBlendTotal = 1.1f; // the way back down is a glide, never a cut
             _audio.Arrive();
         }
+
+        OnOverviewClosed(); // PlanetWorld.FarSkySeam (AD-107); surface time resumes from the next frame
     }
 
     private void UpdateUniverse(FsTree tree, float dt, bool blockedKeys)
@@ -794,6 +797,7 @@ public partial class PlanetWorld
         var overName = !_orbiting && !_uniPanning && SignTarget(mouse) is { } nm && _uniIndex.ContainsKey(nm) ? nm : -1;
         _uniHoverOnName = overName >= 0;
         _uniHovered = !_orbiting && !_uniPanning && !_s.Hud.BlockingRects.Any(r => r.HasPoint(mouse)) ? (overName >= 0 && PickUniverseDisc(mouse) is var disc && (disc < 0 || disc == overName) ? overName : PickUniverse(mouse)) : -1; // a world's disc beats another's name (as Click)
+        UpdateUniverseHoverRing(_uniHovered); // PlanetWorld.SkyHighlight (AD-107, D10): the restrained hover ring, as on the surface
         if (_uniSelectRing != null)
         {
             var sel = _uniIndex.TryGetValue(_uniSelected, out var si) ? _uniBodies[si] : default;
@@ -1264,44 +1268,4 @@ public partial class PlanetWorld
 
     /// <summary>Over a HUD panel or the planet's own list or preview: the GUI gets the event (scrolling a list, say).</summary>
     private bool OverHud(Vector2 p) => _s.Hud.BlockingRects.Any(r => r.HasPoint(p)) || OverOverlay(p);
-
-    // Distant worlds: the folders around the neighbourhood (siblings of the parent's folders, children of the worlds in
-    // the sky) drawn far off and small, so the space beyond reads as more of the same tree; never labelled. They stand still
-    // while the worlds you can fly to move (AD-106): their places are scattered, not a layout's, so there is no orbit to show.
-    private Node3D? _distantWorlds;
-
-    private void BuildDistantWorlds(FsTree tree, int parentId)
-    {
-        _distantWorlds?.QueueFree();
-        _distantWorlds = null;
-        if (_current == null) return;
-        var relatives = _children.Keys.SelectMany(id => tree[id].Children);
-        if (parentId >= 0 && tree.Contains(parentId)) relatives = relatives.Concat(tree[parentId].Children);
-        var ids = relatives.Where(id => tree.Contains(id) && id != _current.FolderId && !_children.ContainsKey(id) && tree[id].IsDirectory && _s.IsVisible(tree[id])).Distinct().Take(120).ToArray();
-        if (ids.Length == 0) return;
-        _distantWorlds = new Node3D { Name = "DistantWorlds" };
-        AddChild(_distantWorlds);
-        var directions = PlanetComposer.FibonacciSphere(ids.Length + 7);
-        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new SphereMesh { Radius = 1, Height = 2, RadialSegments = 12, Rings = 6 }, InstanceCount = ids.Length };
-        for (var i = 0; i < ids.Length; i++)
-        {
-            var h = (uint)(ids[i] * 2654435761u);
-            var distance = 320f + h % 9 * 70f;            // far off, at many depths
-            var size = 2.2f + h % 5 * 0.6f;               // small: their apparent size says "far"
-            var d = Gd(directions[i + 7]);
-            if (d.Dot(Vector3.Up) > 0.2f) d = (d - Vector3.Up * 0.6f).Normalized(); // mostly round the horizon of space, not overhead
-            mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(size, size, size)), d * distance));
-            var c = PlanetArt.Palette(PlanetComposer.ThemeOf(tree, ids[i], _s.IsVisible)).GroundHigh;
-            mm.SetInstanceColor(i, c.Darkened(0.25f));
-        }
-
-        _distantWorlds.AddChild(new MultiMeshInstance3D
-        {
-            Multimesh = mm,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.9f, RimEnabled = true, Rim = 0.5f },
-        });
-    }
-
-    public int DistantWorldCount => _distantWorlds?.GetChild<MultiMeshInstance3D>(0)?.Multimesh?.InstanceCount ?? 0;
 }

@@ -230,7 +230,8 @@ public partial class Main : Node3D
         _testCelestial = new Planets.CelestialInstruments(
             args.TestCelestial,
             TimeSpan.FromMinutes(args.TestCelestialMinutes ?? 0),
-            args.TestCelestialRate ?? 1);
+            args.TestCelestialRate ?? 1,
+            args.TestSky is { } testSky ? FileScape.Core.Planets.SurfaceSkyTuning.ApplyTestSky(FileScape.Core.Planets.CelestialTuning.Default, testSky) : null); // --test-sky (AD-107)
         _testRootLook = args.TestRootLook switch { "windows" => FileScape.Core.Planets.WorldKind.WindowsRoot, "wsl" => FileScape.Core.Planets.WorldKind.WslRoot, _ => null };
         _recordShell = args.TestShellRecord;
         if (args.SpaciousLayout) _placeParams = PlaceParams.Spacious;
@@ -319,7 +320,7 @@ public partial class Main : Node3D
     /// <summary>--test-play-discovery=off, --test-overview-detail=off, --test-overview-look=plain (AppArgs; PLANET-90..92 before/after instruments).</summary>
     private (bool PlayDiscoveryOff, bool DetailOff, bool LookPlain, int? OverviewBudget) _testInstruments;
 
-    /// <summary>--test-celestial, --test-celestial-minutes, --test-celestial-rate (instruments, CMOT-20); none of them for a person's launch.</summary>
+    /// <summary>--test-celestial, --test-celestial-minutes, --test-celestial-rate, --test-sky (instruments, CMOT-20, AD-107); none of them for a person's launch.</summary>
     private Planets.CelestialInstruments _testCelestial = FileScape.App.Planets.CelestialInstruments.None;
 
     /// <summary>--test-root-look (instrument, PLANET-119): the launch folder shown with a root's look; null for a person's launch.</summary>

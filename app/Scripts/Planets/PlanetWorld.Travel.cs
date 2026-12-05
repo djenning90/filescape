@@ -363,7 +363,7 @@ public partial class PlanetWorld
     {
         if (_children.TryGetValue(id, out var c)) return c.Node.GlobalPosition;
         if (_parent != null && _parent.FolderId == id) return _parent.Node.GlobalPosition;
-        return null;
+        return FarCentre(id, out var far) ? far : null; // a far body of the discovered universe (AD-107, PlanetWorld.FarSkySeam)
     }
 
     /// <summary>
@@ -392,6 +392,7 @@ public partial class PlanetWorld
             tr.From = Gd(_walker.Feet);
             tr.FromUp = Gd(_walker.Up);
             Mark("warp");
+            OnFlightReleased(change.To, warp: true); // PlanetWorld.FarSkySeam (AD-107)
             return;
         }
 
@@ -416,6 +417,7 @@ public partial class PlanetWorld
         _flightCamStarted = false;
         _flightTrail.Begin(tr.From);
         Mark("flight");
+        OnFlightReleased(change.To, warp: false); // PlanetWorld.FarSkySeam (AD-107)
     }
 
     /// <summary>
@@ -524,6 +526,7 @@ public partial class PlanetWorld
         camAfter.Basis = camAfter.Basis.Orthonormalized();
         _camera.GlobalTransform = camAfter;
         if (old != null) old.Node.Transform = inv * old.Node.Transform;
+        OnSkyLanded(inv); // PlanetWorld.SkyMotionSeam (AD-107): the sky's orientation by the same inverse, so the backdrop does not jump
         LastFlightSeconds = tr.T;
         if (old != null) RememberRoute(old.FolderId, body.FolderId);
         BuildCurrent(tree, body.FolderId, tr.ArriveFrom, reuse: body, keep: old);

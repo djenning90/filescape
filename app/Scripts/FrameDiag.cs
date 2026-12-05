@@ -33,6 +33,7 @@ public enum FrameSection
     Compose,
     StateWrite,
     Celestial,
+    FarSky,
 }
 
 /// <summary>

@@ -99,6 +99,14 @@ public sealed record CommandLine
 
     public double? TestCelestialRate { get; init; }
 
+    /// <summary>
+    /// --test-sky=day:8,drift:2.5,driftperiod:4-7,spin:3-6,belt:1.5,farorbit:1,ovspin:8-16 (diagnostic, AD-107): overrides the
+    /// living surface sky's tuning (and, with ovspin, the overview's globe spin) for recording the trial ladder without a
+    /// rebuild; <see cref="FileScape.Core.Planets.SurfaceSkyTuning.ApplyTestSky"/> parses and validates it (a typo throws).
+    /// Never for a person's launch.
+    /// </summary>
+    public string? TestSky { get; init; }
+
     /// <summary>--test-relief=classic (comparison instrument, PLANET-59): ordinary worlds keep the hills they had before 2026-11-17, for before/after screenshots in one build.</summary>
     public bool TestClassicRelief { get; init; }
 
@@ -164,6 +172,7 @@ public sealed record CommandLine
             TestCelestial = Get("test-celestial") is { } tc ? FileScape.Core.Planets.CelestialMotionSettings.FromKey(tc) ?? throw new FormatException($"--test-celestial={tc}: off or subtle") : null,
             TestCelestialMinutes = Get("test-celestial-minutes") is { } cm ? double.Parse(cm, CultureInfo.InvariantCulture) : null,
             TestCelestialRate = Get("test-celestial-rate") is { } cr ? double.Parse(cr, CultureInfo.InvariantCulture) : null,
+            TestSky = Get("test-sky") is { Length: > 0 } ts ? ts : null,
             TestClassicRelief = Get("test-relief") == "classic",
             TestBroad = Get("test-broad") != null,
             TestPlayDiscoveryOff = Get("test-play-discovery") == "off",

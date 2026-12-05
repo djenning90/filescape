@@ -42,8 +42,10 @@ namespace FileScape.App.Planets;
 /// names in the sky, the travel effects.</item>
 /// <item><b>.Universe</b>: the overview (T): every known folder as nested star systems, its camera and landing.
 /// <b>.Discovery</b>: what the open overview lists by itself, its indicator and pause (PLANET-76..78).</item>
-/// <item><b>.Celestial</b>: the one celestial time and motion model that the sky and the overview share (AD-106).
-/// <b>.CelestialSky</b>: where the worlds in the sky hang at that time.</item>
+/// <item><b>.Celestial</b>: the one celestial time and motion model that the sky and the overview share (AD-106), with the
+/// overview's and the surface's readings of it and the sky's carried orientation (AD-107).
+/// <b>.CelestialSky</b>: where the worlds in the sky hang at that time. The living surface sky's seams (AD-107):
+/// <b>.SkyMotionSeam</b> (motion hooks), <b>.FarSkySeam</b> (the discovered universe in the sky), <b>.SkyHighlight</b> (rings).</item>
 /// <item><b>.Bench</b>: the repository workbench (PLANET-29). <b>.Routes</b>: remembered routes. <b>.Probe</b>: what
 /// probes read.</item>
 /// <item><b>.Bell</b>: the bell tower and the telescope (PLANET-55/56/73); <b>.Telescope</b>: looking through it (AD-85). <b>.Whimsy</b>: the lighthouse and the
@@ -315,6 +317,8 @@ public partial class PlanetWorld : Node3D
         UpdateCelestialClock(delta); // PlanetWorld.Celestial: this frame's celestial time, before anything is placed by it
         UpdateCelestialSky(dt); // PlanetWorld.CelestialSky: the worlds in the sky, before every return below
         diagT = FrameDiag.Lap(FrameSection.Celestial, diagT);
+        UpdateFarSky(dt); // PlanetWorld.FarSkySeam (AD-107): the discovered universe in the sky, after the composed sky is placed
+        diagT = FrameDiag.Lap(FrameSection.FarSky, diagT);
         RunDeliveries();
         diagT = FrameDiag.Lap(FrameSection.Deliveries, diagT);
         _overlay.Visible = true;
@@ -629,6 +633,7 @@ public partial class PlanetWorld : Node3D
         UpdateDestinations();
         ResetBench(tree, recompose: arriveFrom == -2);
         OnHazardWorldBuilt(arriveFrom);
+        OnSkyArrived(folderId, arriveFrom, landed: reuse != null); // PlanetWorld.Celestial (AD-107): the sky's motion and far layer
     }
 
     /// <summary>Built planet visuals kept for a while after you leave (going back and forth reuses them; LRU, keyed by what they show).</summary>
@@ -861,7 +866,8 @@ public partial class PlanetWorld : Node3D
         foreach (var gone in reusable.Values) FreeBody(gone);
         // Kept worlds whose look changed since they were made: composed again in the background, swapped in by a slice.
         foreach (var id in Neighbourhood.Stale(tree, NeighboursShown())) RequestCompose(id);
-        BuildDistantWorlds(tree, parentId);
+        // The far scatter of unnamed worlds (BuildDistantWorlds) was removed by AD-107: the far layer (PlanetWorld.FarSkySeam)
+        // shows the discovered universe instead, and is not rebuilt with every neighbourhood.
     }
 
     /// <summary>

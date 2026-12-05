@@ -23,7 +23,7 @@ namespace FileScape.App.Planets;
 /// <item>a world that is being drawn never jumps when a listing hangs it elsewhere: it eases from where it is drawn. That
 /// needs its drawn transform to be in the current frame, so after a landing only the world you came from may ease.</item>
 /// </list>
-/// The far scatter of unnamed worlds (BuildDistantWorlds) stays still on purpose: it is decoration, not real places.
+/// The far scatter of unnamed worlds was removed by AD-107 (slice F); the far layer (PlanetWorld.FarSkySeam) replaces it.
 /// </summary>
 public partial class PlanetWorld
 {

@@ -82,6 +82,7 @@ public partial class PlanetWorld
         var pad = plan.Pad;
         var tr = new Transfer { LaunchTarget = target, Change = change, Released = false, FromPad = pad != null, PadDirection = pad?.Direction ?? _walker.Up, Release = release, Pad = pad };
         _transfer = tr;
+        OnDepartureBegins(target); // PlanetWorld.SkyMotionSeam (AD-107): the target's decorative time starts to freeze
         _faceToggle.Forget(); // leaving: F's way back belongs to this world (PlanetWorld.Interact)
         if (change != null) Prepare(change.To); // build it now, while the camera is still, not in the release frame
         CloseOverlays();
