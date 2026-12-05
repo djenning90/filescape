@@ -269,7 +269,10 @@ public partial class PlanetsProbe
     /// </summary>
     private async Task HiddenToggleReplacesFarLayer()
     {
-        bool Hidden(int id) => Tree.Contains(id) && (Tree[id].Flags & (NodeFlags.Hidden | NodeFlags.System)) != 0;
+        // The way to where you stand is always laid out, hidden or not (as the overview's; the sample lives under AppData).
+        var onTheWay = new HashSet<int>();
+        for (var a = App.Navigator.Current; a >= 0 && Tree.Contains(a); a = Tree[a].ParentId) onTheWay.Add(a);
+        bool Hidden(int id) => Tree.Contains(id) && !onTheWay.Contains(id) && (Tree[id].Flags & (NodeFlags.Hidden | NodeFlags.System)) != 0;
         var replaces = P.FarRuleReplaces;
         await Key(Godot.Key.H); // show hidden items
         await Frames(2);
@@ -280,7 +283,7 @@ public partial class PlanetsProbe
         await Until(() => P.FarReady, FarReadySeconds);
         var after = P.FarMemberIds().Count(Hidden);
         Check(P.FarRuleReplaces == replaces + 2 && P.FarReady && after == 0,
-            F($"discovery: the show-hidden toggle places the far layer afresh each way ({P.FarRuleReplaces - replaces} re-places); hidden or system far bodies: {shown} while shown, {after} once hidden again"));
+            F($"discovery: the show-hidden toggle places the far layer afresh each way ({P.FarRuleReplaces - replaces} re-places); hidden or system far bodies off the way to you: {shown} while shown, {after} once hidden again"));
         if (shown == 0) Log("  discovery: this sample has no hidden or system folder in the far layer: the re-place is exercised, the filtering is not");
     }
 

@@ -275,6 +275,9 @@ public partial class PlanetWorld
     /// <summary>The overview has a world for this folder.</summary>
     public bool UniverseKnows(int id) => _uniIndex.ContainsKey(id);
 
+    /// <summary>Forgets F's way back (probes: a fresh cell starts with no Face to turn back from, whatever heading it sets).</summary>
+    public void ForgetFaceForProbe() => _faceToggle.Forget();
+
     /// <summary>Turns the chase camera to look along a surface direction (probes).</summary>
     public void FaceCameraAlong(NVector3 tangent)
     {

@@ -161,6 +161,9 @@ public partial class PlanetsProbe
         App.Hud.Toast("", null, 0);
         await Frames(3);
         if (!overview) P.FaceCameraAlong(PlanetShape.Tangents(P.Walker.Up).A); // [direct] a known heading, so turning shows
+        // [direct] and no Face to turn back from: the fixed heading can lie within F's 20° "not looked away" of the last
+        // Face (root C:\, a far world since AD-107, does), and F would then turn back instead of facing as the button did.
+        if (!overview) P.ForgetFaceForProbe();
         await Frames(2);
     }
 

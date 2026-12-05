@@ -283,10 +283,11 @@ public partial class PlanetsProbe
             var onName = nameRect.GetCenter();
             P.ProbePointer = onName;
             await Frames(4);
-            var held = P.HoveredNodeId == target.Id && App.Signs.ShownIds.Contains(SignIds.World(target.Id));
+            var hoveredOnName = P.HoveredNodeId;
+            var held = hoveredOnName == target.Id && App.Signs.ShownIds.Contains(SignIds.World(target.Id));
             await ClickWorldAt(onName);
             Check(held && App.Selection.Selected == target.Id && !P.Busy,
-                F($"labels: with the pointer on the name ({onName.DistanceTo(target.Centre):0} px from the body) the hover holds (hovered #{P.HoveredNodeId}) and a click there selects #{target.Id} (selected #{App.Selection.Selected}; {P.LastClickTrace})"));
+                F($"labels: with the pointer on the name ({onName.DistanceTo(target.Centre):0} px from the body) the hover holds (hovered #{hoveredOnName}) and a click there selects #{target.Id} (selected #{App.Selection.Selected}; {P.LastClickTrace})"));
             if (App.Selection.Selected >= 0) { await Key(Godot.Key.Escape); await Frames(3); }
             P.ProbePointer = target.Centre;
             await Frames(3);
