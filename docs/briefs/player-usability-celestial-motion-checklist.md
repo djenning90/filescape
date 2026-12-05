@@ -318,6 +318,21 @@ Status words: **implemented** = in the code, with no measurement that could sett
 6. **A large folder tree:** beside a small world in the overview a neighbour can pass faster than the limit at moments (4.6 px/s in the worst of 59 views of a made-up tree; limit 3). Longer periods would slow everything.
 7. **New cloud art**, if you want more to turn.
 
+### Changed by the living surface sky (2026-12-04, [brief](living-surface-sky.md), AD-107)
+
+David's playtest of this build changed the agreed design. The rows above stand as the record of what was delivered then;
+where they conflict with the list below, the list wins. The new delivery record is [living-surface-sky-checklist.md](living-surface-sky-checklist.md).
+
+| Agreed design now | Replaces above |
+|---|---|
+| **The overview's motion is accepted** ("perfect": perceptible, gently animated, comfortable for selection). Its orbits are kept bit for bit; only its globes spin faster (12-24 min instead of 30-60, with a pattern tilt so the turn shows). | Goal row 1 for the overview; decision 2 (the overview stays a moving map) |
+| **Surface and overview rates may differ on purpose.** The surface has its own reading of the clock (`SurfaceSeconds`), held while the overview is open; the overview runs at 1x whether shown or not. | Section 3, "Surface skies and overview must represent the same moving systems at the same time" and its CMOT-8 measurement; decision 3 |
+| **Surface motion needs stronger perceptual visibility:** visibly alive within a second or two of deliberate watching, still calm. The swing (5°, there and back, with rests) is gone: the sky wheels about the world above at 12°/min, crown worlds keep station on small never-resting loops and spin on their own axes. | Section 1, "almost imperceptible over seconds"; CMOT-4's surface limits (≤ 0.45 px/s, 25 px after 3 min); decision 4 (the rests) and 5 (the belt now orbits its own ring when it clears the crown) |
+| **The surface exposes the broader discovered universe:** the overview's layout of what is discovered hangs in the sky as halos round the bodies that lead to it, at true angular size, with level of detail and clusters. | The far scatter of up to 120 unnamed spheres (removed) |
+| **Ordinary distant labels are contextual:** a far world is named only on hover, selection, `]`/`[` focus or as a trip's destination. Pad names, the way back and the crown's look-at names are unchanged. | — (new) |
+| **Off stops the stars too.** | Section 5, "Off should stop the motion": the stars kept their own turn under Off (PLANET-60) |
+| A double-click on a world in the sky acts on the first click's world for 0.6 s. | "A double-click on a world's disc in the sky picks again at the second click" (below): fixed |
+
 ### Seen on the way, older than this work, not changed
 
 - Faint rectangles (32-pixel blocks) on ground and worlds near or behind a small lamp: the traveller's lantern, the telescope's light. `app/Shaders/planet_toon.gdshader` adds its shade for every lamp of a screen tile, also beyond the lamp's reach (line 62 lacks `ATTENUATION` for lamps). Cause read from the code; a fix was not tried.

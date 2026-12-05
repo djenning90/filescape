@@ -625,8 +625,10 @@ public partial class PlanetWorld
     {
         _farOccluders.Clear();
         if (_current == null) return;
-        // The ground slightly inset, as the names' and the pick's own test (PlanetWorld.SkyPick.SkyOccluders), so one far body is hidden or not by one rule.
-        _farOccluders.Add(new SkySphere(Nv(GroundTransform.Origin), _current.Comp.Shape.Radius - OcclusionInsetMetres, _current.FolderId));
+        // The ground at its full radius, as the pick's own ray test (PickComposed's RayPlanet): a far body the ground hides from
+        // the click is never offered as a candidate (integration found one 0.3 m inset let a body near the horizon be offered
+        // that a click then could not reach).
+        _farOccluders.Add(new SkySphere(Nv(GroundTransform.Origin), _current.Comp.Shape.Radius, _current.FolderId));
         foreach (var b in _children.Values.Append(_parent).OfType<Body>())
         {
             if (!GodotObject.IsInstanceValid(b.Node)) continue;

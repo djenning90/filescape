@@ -337,6 +337,9 @@ This computer (or, for a check, a fixture with `--test-root-look=windows`).
 
 ## The worlds move (2026-12-03, CMOT-1..21, AD-106)
 
+*Superseded on the surface by the living sky below (2026-12-04, AD-107): the surface no longer swings, and Off now stops the
+stars too. The overview part (3) stands.*
+
 Nothing new to press; this is to look at. Started as a person starts it, the worlds move from the beginning.
 
 1. **The sky.** Stand on the Starter Sky's meadow and look at the light blue world over its pad. Watch it for ten seconds:
@@ -365,3 +368,32 @@ still sky: start with
 **To judge:** is Subtle comfortable enough to be the default; do the worlds still belong to their pads; do you miss the
 overview as a fixed map; does the surface swinging (a few degrees there and back) while the overview goes all the way round
 bother you?
+
+## A living sky (2026-12-04, LSKY-1..23, AD-107)
+
+Launch the build named in docs/implementation-status.md with `-- --root=sample --vis=planets`. About six minutes.
+
+1. **The sky turns.** Stand on the Starter Sky's meadow and look straight ahead for two seconds: the stars and the nebula
+   drift slowly sideways. Turn round and look up behind you, 45° above the horizon: that point stays still, and the whole sky
+   wheels round it once in half an hour. That wheeling is your world turning. The ground, you and the camera never move.
+2. **Neighbours spin.** Look at two or three of the worlds over the pads. Each turns slowly on its own axis (a full turn in
+   3 to 6 minutes: watch the pale path or the landmark on its face cross it) and traces a small loop of its own over its pad,
+   never resting and never in step with its neighbours. Fly down to one (**G**): it stops spinning as you go, and from its
+   ground the world you left hangs still behind you over the way-back pad while the sky wheels round it.
+3. **The wider universe.** Look up and around: besides the named worlds there are small coloured dots and soft glows. They
+   are the other folders FileScape has discovered, the same ones the overview shows: round each world over a pad, its own
+   subfolders; round the world above, everything else. Point at one: its name and where it is appear, with a ring. Click it:
+   it is selected (the card shows its full path) and nothing travels. **G** goes there by the launcher that leads there
+   (toward a deeper folder, or the way back). A double-click on a far world only turns you to face it.
+4. **Keys.** **]** and **[** step through the worlds in view, nearest the middle first, each named and ringed as it is
+   selected; **Esc** clears. Tab still does nothing here.
+5. **The overview and back.** **T**, then **Esc**: the surface comes back exactly as you left it, however long you stayed.
+   The overview's own motion is unchanged (its globes now turn visibly, slowly, on their own axes).
+6. **Off.** F4, Display, **Celestial motion**: Off now slows everything to a stop in two seconds, stars included; the far
+   worlds stay and can still be pointed at, selected and travelled to.
+7. **A big tree.** Open the vast fixture (Ctrl+O, `%TEMP%\FileScape-fixtures\vast-…\Vast Reach`) and wait a few seconds
+   on its meadow: the sky fills with hundreds of small worlds and glows, at their true size.
+
+**To judge:** is the sky noticeably alive within a second or two and still calm; does the near crown keeping station under a
+wheeling sky read as depth or as layers slipping; is any spin or loop uncomfortable; do the far worlds add abundance without
+clutter, and is the nebula still beautiful; does a double-click that only faces a far world feel right (D2)?

@@ -246,7 +246,22 @@ no world in the sky composed on the main thread); `check journeys planets-stalls
 
 `--write-movie X.avi --fixed-fps 30` (an engine argument, before `--`) records a probe; `planets-celestial` has clips for it
 (`--celestial-part=clip-surface|clip-overview|clip-flight`). No video tool is installed: `tools/avi-frames.py X.avi OUT 1 8 24`
-cuts out the frames at those seconds as JPEG files.
+cuts out the frames at those seconds as JPEG files. With `--fixed-fps` game time advances 1/30 s a frame, so playback is
+normal speed in game time; never combine a recording meant to show the motion with `--test-celestial-rate`.
+
+**The living surface sky (AD-107).** `--automate=planets-living-sky --root=sample [--part=all|NAME,…]`: the parts clock (F),
+pace, calm, rest, pads, tidal, landing, off (M), field, discovery (U), pick, occlusion, labels, rings, focus, doubleclick,
+travel-far (N) and transition (I) run in `all`; `vast` (needs `--root=<Vast Reach>`; registered as planets-living-sky-vast),
+`stress` (needs `--test-sky-population=N`; real-time clock, `--no-vsync`, for the performance runner) and `clip` run only when
+named. Recordings: `FileScape.exe --write-movie OUT\NAME.avi --fixed-fps 30 -- --automate=planets-living-sky --part=clip
+--clip=NAME --root=sample --window=1600x900 --ui-scale=1 --vis=planets --test-shell=record --out=OUT\NAME`, with NAME one of
+the ladder views `horizon|above|crown|overview` (with `--clip-world=Constellations` etc.) or the six scenes
+`sky-backdrop|spinning-neighbours|populated-sky|far-hover-select|overview-round-trip|flight-landing` (populated-sky with
+`--root=<Vast Reach>`). Diagnostic flags (never user-facing): `--test-sky=day:12,drift:2.5,driftperiod:4-7,spin:3-6,belt:1.5,
+farorbit:1,ovspin:12-24` overrides the surface sky's tuning without a rebuild (any subset); `--test-sky-population=N` adds N
+synthetic far bodies of the vast fixture's shape (built on the worker, never picked); `--test-sky-fake-far=N` hangs the
+probes' stand-in far layer. `tools/os-planets-probe.ps1 -SkyFar` does a real hover, click, double-click and drag on a far
+world (moves the real mouse: only on a free desktop).
 
 ## Launching and closing (AD-28, AD-76)
 

@@ -386,7 +386,9 @@ public partial class PlanetsProbe
         await Until(() => P.CameraSettled, 4);
         await Seconds(1.0);
         var view = App.GetViewport().GetVisibleRect().Grow(-60);
-        var (seen, missed, clicked) = (0, 0, -1);
+        var (seen, missed, clicked, covered) = (0, 0, -1, 0);
+        var crown = P.ChildWorldIds.ToHashSet();
+        var misses = new List<string>();
         foreach (var m in moons)
         {
             var now = Drawn(m.TargetId);
@@ -395,12 +397,20 @@ public partial class PlanetsProbe
             if (!view.HasPoint(at)) continue;
             var hit = P.Pick(at);
             if (hit.Id < 0) continue; // behind the ground
+            // A crown world nearer the camera than the moon covers it there: picking that world is right (AD-107: the crown
+            // drifts, so which moon a world covers changes with time).
+            if (hit.Id != m.TargetId && crown.Contains(hit.Id) && P.SkyTransform(hit.Id) is { } w && P.Camera.GlobalPosition.DistanceTo(w.Origin) < P.Camera.GlobalPosition.DistanceTo(now))
+            {
+                covered++;
+                continue;
+            }
+
             seen++;
-            if (hit.Id != m.TargetId) missed++;
+            if (hit.Id != m.TargetId) { missed++; misses.Add(F($"moon #{m.TargetId} at ({at.X:0},{at.Y:0}) picked #{hit.Id}")); }
             else if (clicked < 0 && at.Y > 200 && at.X < view.Size.X * 0.7f) clicked = m.TargetId; // clear of the bars and the card, where its name has room
         }
 
-        Check(missed == 0 && seen > 0, $"{seen} belt moons are in view eight minutes on; {missed} are not picked where they are drawn");
+        Check(missed == 0 && seen > 0, F($"{seen} belt moons are in view eight minutes on ({covered} more behind a nearer crown world); {missed} are not picked where they are drawn{(misses.Count > 0 ? ": " + string.Join("; ", misses) : "")}"));
         await Shot("celestial-constellations-belt-08min");
         if (clicked < 0)
         {

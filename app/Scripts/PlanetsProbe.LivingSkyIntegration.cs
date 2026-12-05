@@ -114,6 +114,25 @@ public partial class PlanetsProbe
         return new TransitionSample(ClockSeconds, P.UniverseOpen, P.SurfaceNow, P.CelestialNow, P.Sky.Orientation, cam, composed, belt, far);
     }
 
+    /// <summary>
+    /// The angle between two unit directions, radians, in double by atan2(|a×b|, a·b): acos of a float dot product near 1 has an
+    /// error floor of about 3.5e-4 rad (0.26 px at the view's centre), which first read here as far bodies moving.
+    /// </summary>
+    private static double AngleBetween(NVector3 a, NVector3 b)
+    {
+        double ax = a.X, ay = a.Y, az = a.Z, bx = b.X, by = b.Y, bz = b.Z;
+        double cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+        return Math.Atan2(Math.Sqrt(cx * cx + cy * cy + cz * cz), ax * bx + ay * by + az * bz);
+    }
+
+    /// <summary>The rotation angle between two orientations, radians (in double, as <see cref="AngleBetween"/>).</summary>
+    private static double AngleBetween(System.Numerics.Quaternion p, System.Numerics.Quaternion q)
+    {
+        var d = System.Numerics.Quaternion.Conjugate(p) * q;
+        double x = d.X, y = d.Y, z = d.Z, w = Math.Abs((double)d.W);
+        return 2 * Math.Atan2(Math.Sqrt(x * x + y * y + z * z), w);
+    }
+
     /// <summary>Pixels per radian at the view's centre, for a 900 px tall window.</summary>
     private float CentrePixelsPerRadian => 900f / (2f * MathF.Tan(Mathf.DegToRad(P.Camera.Fov) / 2f));
 
@@ -143,7 +162,7 @@ public partial class PlanetsProbe
         var ppr = CentrePixelsPerRadian;
         var eye = after!.Camera.Origin;
         Check(after.Surface == before!.Surface, F($"transition: the first surface frame after a {TransitionStayMinutes:0}-minute stay is at the surface time it was left at ({after.Surface:0.000000} s against {before.Surface:0.000000} s)"));
-        var turned = 2 * MathF.Acos(Math.Clamp(MathF.Abs(System.Numerics.Quaternion.Dot(before.Orientation, after.Orientation)), 0f, 1f)) * ppr;
+        var turned = AngleBetween(before.Orientation, after.Orientation) * ppr;
         Check(turned <= TransitionSamePixels, F($"transition: the sky's orientation (backdrop and the far beyond halo) is where it was: {turned:0.000} px at the view's centre (exactly equal: {before.Orientation == after.Orientation})"));
         float Seen(Vector3 a, Vector3 b) => a.DistanceTo(b) / MathF.Max(0.01f, eye.DistanceTo(b)) * ppr;
         var composedPx = before.Composed.Where(e => after.Composed.ContainsKey(e.Key)).Select(e => Seen(e.Value.Origin, after.Composed[e.Key].Origin)).DefaultIfEmpty(float.NaN).Max();
@@ -196,10 +215,8 @@ public partial class PlanetsProbe
 
         var ppr = CentrePixelsPerRadian;
         float Moved(Dictionary<int, NVector3> a, Dictionary<int, NVector3> b) =>
-            a.Keys.Where(b.ContainsKey).Select(id => MathF.Acos(Math.Clamp(NVector3.Dot(a[id], b[id]), -1f, 1f)) * ppr).DefaultIfEmpty(float.NaN).Max();
+            a.Keys.Where(b.ContainsKey).Select(id => (float)(AngleBetween(a[id], b[id]) * ppr)).DefaultIfEmpty(float.NaN).Max();
         // First a merge alone, standing (as play discovery makes every 15 s at most): existing bodies must not move either.
-        // Found at integration (2026-12-05): a merge steps bodies of the beyond halo once by 0.26 or 0.37 px (2^-11 rad or that
-        // over √2 at the view's centre, a float quantum), the overview round trip adds nothing; cause not found (slice U's code).
         var before = Directions();
         var jobsBefore = P.FarJobs;
         P.FarRelayoutNowForProbe(); // [direct] an append-only merge now
@@ -222,9 +239,9 @@ public partial class PlanetsProbe
         var at1 = Directions();
         P.CelestialHeldForProbe = false;
         var common = at0.Keys.Where(at1.ContainsKey).ToList();
-        var px = common.Select(id => MathF.Acos(Math.Clamp(NVector3.Dot(at0[id], at1[id]), -1f, 1f)) * ppr).DefaultIfEmpty(float.NaN).Max();
+        var px = Moved(at0, at1);
         var here = App.Navigator.Current;
-        Log(F($"  transition (held): {P.FarJobs - jobs0} far jobs ran meanwhile; per body: {string.Join(", ", common.Select(id => F($"#{id}{(IsUnder(Tree, id, here) ? "" : " beyond")} {MathF.Acos(Math.Clamp(NVector3.Dot(at0[id], at1[id]), -1f, 1f)) * ppr:0.000}")))}"));
+        Log(F($"  transition (held): {P.FarJobs - jobs0} far jobs ran meanwhile; per body: {string.Join(", ", common.Select(id => F($"#{id}{(IsUnder(Tree, id, here) ? "" : " beyond")} {AngleBetween(at0[id], at1[id]) * ppr:0.000}")))}"));
         Check(cam0.DistanceTo(cam1) < 1e-3f && common.Count == at0.Count && common.Count >= 3 && px <= TransitionSamePixels,
             F($"transition: with the clock held, after an overview round trip with a ten-minute stay the camera stands where it stood ({cam0.DistanceTo(cam1) * 1000:0.00} mm) and all {common.Count} of {at0.Count} far bodies the layer drew are in the same direction ({px:0.000} px at most at the view's centre)"));
         await Until(() => P.CelestialTime.Rate >= 0.999, 4);
