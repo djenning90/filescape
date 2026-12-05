@@ -108,6 +108,18 @@ public sealed record FarSkyTuning
     /// <summary>A newly discovered body that would land within this share of its siblings' minimum chord is deferred to the next re-place.</summary>
     public float DeferChordShare { get; init; } = 0.6f;
 
+    /// <summary>
+    /// Within a visit the append-only layer may grow to this many times the layout budget (6,000) before newly discovered
+    /// bodies wait for the next full re-place: bounds the per-frame composition cost of a very long visit.
+    /// </summary>
+    public float MergedBodiesShare { get; init; } = 1.5f;
+
+    /// <summary>
+    /// The level of detail is decided again (same layout) when the view's scale changes by more than this share since it was
+    /// decided: the telescope narrowing the field resolves more far bodies.
+    /// </summary>
+    public float RedecideScaleShare { get; init; } = 0.15f;
+
     /// <summary>Throws when a value would put the layer in front of the crown, draw nothing, or flicker (called through <see cref="CelestialTuning.Validate"/>).</summary>
     public void Validate()
     {
@@ -129,5 +141,7 @@ public sealed record FarSkyTuning
         Require(FamilyConeMin.Value > 0 && FamilyConeMax >= FamilyConeMin && FamilyConePerDecade.Value >= 0, "the family cone must be positive and its maximum not below its minimum");
         Require(HorizonFullElevation.Value > 0 && ViewCone.Value > 0 && ViewCone.Value <= 180, "the horizon elevation and the view cone must be positive");
         Require(Share(DeferChordShare), "the defer share must be between 0 and 1");
+        Require(MergedBodiesShare >= 1 && float.IsFinite(MergedBodiesShare), "the merged layer must be allowed at least the budget");
+        Require(RedecideScaleShare > 0 && float.IsFinite(RedecideScaleShare), "the re-decide share must be positive");
     }
 }
