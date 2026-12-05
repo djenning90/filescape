@@ -5,8 +5,15 @@
 // the folder's character and a seed of its names, so a world looks the same in every run.
 // Cheap: one or two octaves of value noise per pixel; the pattern lives on the unit sphere's own points, so it stays
 // put on the world as it is scaled and moved.
+// Pattern tilt (AD-107, LSKY-8): the globes spin about their vertical (the instance basis, PlanetWorld.Universe), and bands
+// and caps drawn about that same axis would turn without anything visibly moving. So each world's pattern is leaned about
+// its x axis by up to pattern_tilt_max (radians), the amount and side from its phase; 0 restores the upright patterns.
+// What a change must preserve: one material for every world (one MultiMesh draw), and the tilt depends only on the
+// instance's own data, so a world looks the same in every run and in both the overview and the surface's far layer.
 shader_type spatial;
 render_mode cull_back, shadows_disabled;
+
+uniform float pattern_tilt_max = 0.349; // 20°, radians: the most a pattern leans off the spin axis
 
 varying vec3 sphere_point;
 varying vec4 look;
@@ -35,6 +42,10 @@ void fragment() {
 	float pattern = floor(code + 0.001);
 	float phase = fract(code);
 	vec3 p = normalize(sphere_point);
+	// The lean: a fraction of the phase's own digits, so it does not follow the pattern's fineness.
+	float lean = (fract(phase * 7.31 + 0.17) * 2.0 - 1.0) * pattern_tilt_max;
+	float lc = cos(lean), ls = sin(lean);
+	p = vec3(p.x, lc * p.y - ls * p.z, ls * p.y + lc * p.z);
 	float n = value_noise(p * 3.0 + phase * 17.0);
 	float m;
 	if (pattern < 0.5) {

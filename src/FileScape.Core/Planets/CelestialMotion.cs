@@ -4,14 +4,16 @@ using FileScape.Core.Units;
 namespace FileScape.Core.Planets;
 
 /// <summary>
-/// Where the worlds have turned to at a moment (CMOT-1, AD-106): the one function from a folder and a celestial time
-/// (<see cref="CelestialClock.Seconds"/>) to an angle. The surface's sky and the overview both ask it, which is what makes
-/// them show the same systems at the same time. It keeps no state: the same folder and time always give the same angle,
-/// so opening the overview, changing folder or a rescan can never reset a phase.
+/// Where the overview's worlds have turned to at a moment (CMOT-1, AD-106): the one function from a folder and a celestial
+/// time (<see cref="CelestialClock.Seconds"/>) to an angle. It keeps no state: the same folder and time always give the same
+/// angle, so opening the overview, changing folder or a rescan can never reset a phase. Since AD-107 the surface's sky no
+/// longer asks it for a swing: the surface has its own model (<see cref="SurfaceSkyMotion"/>) and its own time
+/// (<see cref="CelestialClock.SurfaceSeconds"/>), so the surface can be tuned to be visibly alive without touching the
+/// accepted overview (LSKY-5). The far layer may still read <see cref="OrbitRadians"/> at surface time.
 /// <para>
 /// The unit of motion is a <b>system</b>: a folder and the ring of its child folders. Each system has one period (hashed
 /// from its folder id), and its whole ring turns by one angle about the ring's own axis (<see cref="UniverseBody.OrbitNormal"/>
-/// in the overview, the arrival pole +Y in a surface's sky). Positive is the right-handed turn about that axis. At time
+/// in the overview). Positive is the right-handed turn about that axis. At time
 /// zero every angle is zero, so every world stands where the layout put it.
 /// </para>
 /// <para>
@@ -36,14 +38,10 @@ public sealed class CelestialMotion
     /// <summary>Different salts, so a folder's spin is not tied to its orbit. Arbitrary odd numbers.</summary>
     private const uint OrbitSalt = 0x9e3779b1, SpinSalt = 0x5bd1e995;
 
-    private readonly double _skySwingRadians, _crowdedSkySwingRadians;
-
     public CelestialMotion(CelestialTuning tuning)
     {
         tuning.Validate();
         Tuning = tuning;
-        _skySwingRadians = tuning.SkySwing.Value * (Math.PI / 180);
-        _crowdedSkySwingRadians = tuning.CrowdedSkySwing.Value * (Math.PI / 180);
     }
 
     /// <summary>The values behind the angles.</summary>
@@ -54,16 +52,6 @@ public sealed class CelestialMotion
 
     /// <summary>How far the ring of <paramref name="folderId"/>'s child worlds has turned since time zero, [0, 2π).</summary>
     public double OrbitRadians(int folderId, double tSeconds) => Math.Tau * Fraction(tSeconds / OrbitSeconds(folderId));
-
-    /// <summary>How far the worlds in the sky of a surface with this many child pads swing to each side.</summary>
-    public Degrees SkySwingOf(int childPads) => childPads > Tuning.CrowdedPads ? Tuning.CrowdedSkySwing : Tuning.SkySwing;
-
-    /// <summary>
-    /// How far the worlds in <paramref name="folderId"/>'s sky stand from their usual places now, about the arrival pole:
-    /// a bounded rendering of the same phase as <see cref="OrbitRadians"/>, A·sin(n·orbit angle). Zero at time zero.
-    /// </summary>
-    public double SkySwingRadians(int folderId, int childPads, double tSeconds) =>
-        (childPads > Tuning.CrowdedPads ? _crowdedSkySwingRadians : _skySwingRadians) * Math.Sin(Tuning.SkySwingsPerOrbit * OrbitRadians(folderId, tSeconds));
 
     /// <summary>How far <paramref name="folderId"/>'s miniature globe has turned on its own axis, [0, 2π). Decoration: never use it for a position.</summary>
     public double SpinRadians(int folderId, double tSeconds) =>
@@ -92,7 +80,10 @@ public sealed class CelestialMotion
 
     /// <summary>A period between the two limits, spread evenly by the folder's hash.</summary>
     private static double PeriodSeconds(int folderId, uint salt, TimeSpan fastest, TimeSpan slowest) =>
-        fastest.TotalSeconds + (slowest - fastest).TotalSeconds * (Mix(unchecked((uint)folderId + salt)) / (double)uint.MaxValue);
+        fastest.TotalSeconds + (slowest - fastest).TotalSeconds * Unit(folderId, salt);
+
+    /// <summary>A number in [0, 1] spread evenly by the folder's hash with <paramref name="salt"/> (also the surface sky's, SurfaceSkyMotion, with salts of its own).</summary>
+    internal static double Unit(int folderId, uint salt) => Mix(unchecked((uint)folderId + salt)) / (double)uint.MaxValue;
 
     /// <summary>The part of a turn count after the whole turns, [0, 1), also for negative counts.</summary>
     private static double Fraction(double turns)

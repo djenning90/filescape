@@ -33,7 +33,12 @@ public sealed record SurfaceMotionTuning
     /// </summary>
     public Degrees DriftAzimuth { get; init; } = Degrees.Of(2.5f);
 
-    /// <summary>The ellipse's elevation reach as a share of <see cref="DriftAzimuth"/> (0.5: a/2), so a world never rests at a reversal.</summary>
+    /// <summary>
+    /// The loop's vertical reach as a share of <see cref="DriftAzimuth"/> (0.5: a/2), so a world never rests at a reversal:
+    /// its speed along the loop never falls below this share of its peak. The loop only rises from the composed height
+    /// (SurfaceSkyMotion.Drift: up by a·share·(1 + sin φ)), because the composer keeps each world just above the chase
+    /// camera's horizon with a 3° margin that a drift downwards would eat into (LSKY-4).
+    /// </summary>
     public float DriftElevationShare { get; init; } = 0.5f;
 
     /// <summary>The shortest drift period, hashed per child id between this and <see cref="SlowestDrift"/> so the crown is not one rigid piece.</summary>

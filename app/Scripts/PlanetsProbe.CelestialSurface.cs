@@ -7,10 +7,12 @@ using NVector3 = System.Numerics.Vector3;
 namespace FileScape.App;
 
 /// <summary>
-/// The surface's and the flights' part of <c>planets-celestial</c> (CMOT-2, CMOT-4, CMOT-6, CMOT-8, CMOT-9, CMOT-11..13):
-/// what the worlds in the sky do, seen from the arrival meadow, through the telescope and on a flight. It measures what is
-/// drawn (nodes, names, picks, route beads) against the model at the same celestial time, and takes the stills the look is
-/// judged by: one camera at 0, 2, 5 and 10 minutes on the Starter Sky, and 0 and 5 minutes on its other kinds of world.
+/// The surface's and the flights' part of <c>planets-celestial</c> (CMOT-2, CMOT-6, CMOT-9, CMOT-11..13; since AD-107 the
+/// living surface sky's LSKY-2, LSKY-4, LSKY-7 caps and bounds): what the worlds in the sky do, seen from the arrival meadow,
+/// through the telescope and on a flight. It measures what is drawn (nodes, names, picks, route beads) against the model's
+/// bounds (each crown world within its drift's reach of its pad's bearing, never below its composed height, clear of the
+/// others; the world above still while you stand there), and takes the stills the look is judged by: one camera at 0, 2, 5
+/// and 10 minutes on the Starter Sky, and 0 and 5 minutes on its other kinds of world.
 /// <para>
 /// Minutes pass by [direct] skips of the clock, which move the stars as well, so a still is what a player would see then.
 /// Each part starts and ends on the Starter Sky's surface, with the clock where a player's would be (never behind).
@@ -18,17 +20,23 @@ namespace FileScape.App;
 /// </summary>
 public partial class PlanetsProbe
 {
-    /// <summary>Standing still, the worlds may move at most this fast on screen, pixels per second at a 900 px tall window (CMOT-4).</summary>
-    private const float CelestialSurfaceLimitPxPerSecond = 0.45f;
+    /// <summary>Standing still, a crown world's centre may move at most this fast on screen, pixels per second at a 900 px tall window (LSKY-2; CMOT-4's 0.45 superseded by AD-107).</summary>
+    private const float CelestialSurfaceLimitPxPerSecond = 2f;
 
-    /// <summary>In an uncrowded world something has moved at least this far on screen after three minutes, pixels at 900 px (CMOT-4).</summary>
+    /// <summary>A belt moon may move at most this fast from any vantage, pixels per second at 900 px (LSKY-2).</summary>
+    private const float CelestialBeltLimitPxPerSecond = 2f;
+
+    /// <summary>Standing still, the world above moves no more than this, pixels per second (LSKY-7: still; a rounding allowance).</summary>
+    private const float CelestialAboveStillPxPerSecond = 0.01f;
+
+    /// <summary>After three minutes something in view (a world or the backdrop) has moved at least this far on screen, pixels at 900 px.</summary>
     private const float CelestialNoticeablePixels = 25f;
 
     /// <summary>A name may stand this far from where its world is, pixels, and a trail's end this far from the touchdown point, metres (CMOT-9).</summary>
     private const float CelestialNamePixels = 1f, CelestialRouteEndMetres = 0.03f;
 
-    /// <summary>The angle drawn may differ from the model's by this much, degrees (CMOT-8).</summary>
-    private const float CelestialAngleDegrees = 0.1f;
+    /// <summary>A drawn crown world may stray beyond its drift's reach (bearing) or below its composed height by this much, degrees (float rounding).</summary>
+    private const float CelestialAngleDegrees = 0.01f;
 
     private async Task CelestialSurfaceSteps()
     {
@@ -41,10 +49,15 @@ public partial class PlanetsProbe
         _recording = false;
     }
 
-    /// <summary>[direct] Moves celestial time and the stars to <paramref name="minutes"/> after the start.</summary>
+    /// <summary>
+    /// [direct] Moves the time of the view shown to <paramref name="minutes"/> after the start: on the surface its own time
+    /// (the overview's moves by as much), in the overview the overview's alone (a stay there, which the surface does not see:
+    /// AD-107). The worlds and the sky follow in the next frame.
+    /// </summary>
     private async Task CelestialTo(double minutes)
     {
-        P.AdvanceCelestial(TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(P.CelestialTime.Seconds));
+        if (P.UniverseOpen) P.AdvanceCelestial(TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(P.CelestialTime.Seconds), surface: false);
+        else P.AdvanceCelestial(TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(P.CelestialTime.SurfaceSeconds));
         await Frames(3);
     }
 
@@ -59,23 +72,35 @@ public partial class PlanetsProbe
         await Seconds(1.5);
     }
 
-    /// <summary>The drawn places of the world's crown against its composition: every world turned by the model's angle about the pole, and by nothing else.</summary>
+    /// <summary>
+    /// The drawn places of the world's crown against its composition (LSKY-4): each world at its composed distance from the
+    /// planet's centre, off its pad's bearing by no more than its drift's reach, never below its composed height (unless it
+    /// sits within that reach of the pole, where the loop goes over), and clear of every other crown world by the drift margin.
+    /// </summary>
     private void CelestialCrownCheck(string when)
     {
-        var model = Mathf.RadToDeg((float)P.SkySwingNow);
-        var limit = P.Celestial.SkySwingOf(CelestialSky.ChildPads(P.Composition!)).Value;
-        var (worlds, worst, lift, spread) = (0, 0f, 0f, 0f);
+        var comp = P.Composition!;
+        var (worlds, beyond, lower, radial, closest, slack) = (0, 0f, 0f, 0f, float.MaxValue, float.MaxValue);
+        var margin = P.CelestialTuning.Surface.Motion.DriftClearanceMargin.Value;
         var ids = P.ChildWorldIds.ToList();
+        float Radius(int id) => comp.SkyBodies.FirstOrDefault(k => k.TargetId == id && !k.InBelt && !k.IsParent)?.Radius ?? 0;
         foreach (var id in ids)
         {
             if (P.SkyPlaces(id) is not { } at) continue;
             worlds++;
-            var turned = Mathf.RadToDeg(new Vector2(at.Composed.Z, at.Composed.X).AngleTo(new Vector2(at.Now.Z, at.Now.X))); // about +Y, right-handed
-            worst = Mathf.Max(worst, Mathf.Abs(turned - model));
-            lift = Mathf.Max(lift, Mathf.Abs(at.Now.Y - at.Composed.Y));
+            var reach = Mathf.RadToDeg((float)P.SkyCrownMotion(id).DriftRadians);
+            var (c, n) = (at.Composed.Normalized(), at.Now.Normalized());
+            var east = Vector3.Up.Cross(c);
+            if (east.LengthSquared() > 1e-4f) beyond = Mathf.Max(beyond, Mathf.RadToDeg(Mathf.Asin(Mathf.Abs(east.Normalized().Dot(n)))) - reach);
+            if (Mathf.RadToDeg(c.AngleTo(Vector3.Up)) > 2 * reach * (float)P.SkyMotionModel.DriftReachFactor) lower = Mathf.Max(lower, Mathf.RadToDeg(Mathf.Asin(c.Y) - Mathf.Asin(n.Y)));
+            radial = Mathf.Max(radial, Mathf.Abs(at.Now.Length() - at.Composed.Length()));
             foreach (var other in ids)
             {
-                if (other != id && P.SkyPlaces(other) is { } o) spread = Mathf.Max(spread, Mathf.Abs(at.Now.DistanceTo(o.Now) - at.Composed.DistanceTo(o.Composed)));
+                if (other == id || P.SkyPlaces(other) is not { } o) continue;
+                // Against the composed gap too: a crowded world may compose two worlds closer than the margin (or touching); the drift must not bring them closer.
+                var (now, composed) = (at.Now.DistanceTo(o.Now) - Radius(id) - Radius(other), at.Composed.DistanceTo(o.Composed) - Radius(id) - Radius(other));
+                closest = Mathf.Min(closest, now);
+                slack = Mathf.Min(slack, now - Mathf.Min(composed, margin));
             }
         }
 
@@ -88,8 +113,8 @@ public partial class PlanetsProbe
             return;
         }
 
-        Check((worst < CelestialAngleDegrees && lift < 0.01f && spread < 0.02f && Mathf.Abs(model) <= limit + 1e-3f),
-            F($"{when}: at t {P.CelestialNow / 60:0.00} min the crown's {worlds} worlds have turned {model:+0.00;-0.00;0.00}° (of ±{limit:0}°), all within {worst:0.000}°; heights within {lift * 1000:0.0} mm, the distances between them within {spread * 1000:0.0} mm of the composed ones"));
+        Check(beyond < CelestialAngleDegrees && lower < CelestialAngleDegrees && radial < 0.01f && (worlds < 2 || slack >= -1e-3f),
+            F($"{when}: at surface t {P.SurfaceNow / 60:0.00} min the crown's {worlds} worlds keep their pads (beyond their drift's reach by {beyond:+0.000;-0.000}° at most), none below its composed height ({lower:+0.000;-0.000}°), distances from the planet within {radial * 1000:0.0} mm; the closest two {(worlds < 2 ? "-" : F($"{closest:0.00}"))} m apart, no pair closer than the lesser of its composed gap and {margin} m (slack {(worlds < 2 ? "-" : F($"{slack:+0.00;-0.00}"))} m)"));
     }
 
     /// <summary>The names over worlds stand on them, and a click at each world's centre would pick that world.</summary>
@@ -177,13 +202,13 @@ public partial class PlanetsProbe
         await Frames(2);
         var rates = at0.Select(w => (World: w.Key, At: w.Value, Rate: P.WorldOnScreen(w.Key).Centre.DistanceTo(w.Value) / 10 * scale)).OrderByDescending(w => w.Rate).ToList();
         var fastest = rates[0].Rate;
-        Log(F($"the Starter Sky's ring turns once in {P.Celestial.OrbitPeriod(App.Navigator.Current).TotalMinutes:0.0} min (60 is the fastest any ring may): {string.Join(", ", rates.Select(w => F($"{Tree.DisplayName(w.World)} at ({w.At.X:0},{w.At.Y:0}) {w.Rate:0.00} px/s")))}"));
-        Check(fastest <= CelestialSurfaceLimitPxPerSecond, F($"standing on the Starter Sky the fastest of {at0.Count} worlds in view moves {fastest:0.00} px/s at its swing's fastest (a star: 0.24 px/s)"));
+        Log(F($"the Starter Sky's crown drifts on loops of {P.CelestialTuning.Surface.Motion.FastestDrift.TotalMinutes:0}–{P.CelestialTuning.Surface.Motion.SlowestDrift.TotalMinutes:0} min: {string.Join(", ", rates.Select(w => F($"{Tree.DisplayName(w.World)} at ({w.At.X:0},{w.At.Y:0}) {w.Rate:0.00} px/s")))}"));
+        Check(fastest <= CelestialSurfaceLimitPxPerSecond, F($"standing on the Starter Sky the fastest of {at0.Count} worlds in view moves {fastest:0.00} px/s (LSKY-2: at most {CelestialSurfaceLimitPxPerSecond} px/s)"));
         await CelestialTo(3);
         var shift = at0.Select(w => P.WorldOnScreen(w.Key).Centre.DistanceTo(w.Value) * scale).Order().ToList();
         Check(shift[^1] >= CelestialNoticeablePixels, F($"after three minutes they have moved {shift[0]:0}–{shift[^1]:0} px (median {shift[shift.Count / 2]:0})"));
 
-        // That was from time zero, where a swing is at its fastest. At each end of it the sky rests.
+        // No rest (LSKY-3, the crown's part): over 45 minutes in steps of one, the farthest any world moves in three.
         var track = new List<Dictionary<int, Vector2>>();
         for (var minute = 0; minute <= 45; minute++)
         {
@@ -193,7 +218,7 @@ public partial class PlanetsProbe
 
         var threes = Enumerable.Range(0, track.Count - 3).Select(m => (From: m, Pixels: at0.Keys.Max(id => track[m + 3][id].DistanceTo(track[m][id]) * scale))).ToList();
         var (fast, slow) = (threes.MaxBy(w => w.Pixels), threes.MinBy(w => w.Pixels));
-        Log(F($"over 45 minutes the farthest a world moves in three of them is {fast.Pixels:0} px (from minute {fast.From}) and {slow.Pixels:0} px (from minute {slow.From}, the end of a swing); under {CelestialNoticeablePixels:0} px in {threes.Count(w => w.Pixels < CelestialNoticeablePixels)} of {threes.Count} such spans"));
+        Check(slow.Pixels >= CelestialNoticeablePixels, F($"over 45 minutes the farthest a crown world moves in three of them is {fast.Pixels:0} px (from minute {fast.From}) and never less than {slow.Pixels:0} px (from minute {slow.From}): no rest"));
 
         foreach (var minutes in new[] { 0, 2, 5, 10 })
         {
@@ -287,7 +312,7 @@ public partial class PlanetsProbe
         Check(App.Navigator.Current == root, "back on the Starter Sky");
     }
 
-    /// <summary>The world above, turned to: how fast the largest thing in the sky moves, and a still of it at 0 and 5 minutes.</summary>
+    /// <summary>The world above, turned to: the largest thing in the sky holds still while you stand below it (LSKY-7), and a still of it at 0 and 5 minutes.</summary>
     private async Task CelestialParentLook(string path, string name)
     {
         var parent = Tree[App.Navigator.Current].ParentId;
@@ -315,7 +340,7 @@ public partial class PlanetsProbe
         await Frames(2);
         var now = P.SkyTransform(parent)!.Value;
         var rates = spots.Select(q => P.Camera.UnprojectPosition(now * q.Local).DistanceTo(q.From) / 10 * 900 / view.Y).Order().ToList();
-        if (rates.Count > 0) Check(rates[^1] <= CelestialSurfaceLimitPxPerSecond, F($"{path}: the world above covers {spots.Count} of 120 spots of the view; its ground moves {rates[0]:0.00}–{rates[^1]:0.00} px/s (median {rates[rates.Count / 2]:0.00}) at its fastest; its ring turns in {P.Celestial.OrbitPeriod(parent).TotalMinutes:0} min; view {P.ViewPitchDegrees:+0;-0}°"));
+        if (rates.Count > 0) Check(rates[^1] <= CelestialAboveStillPxPerSecond, F($"{path}: the world above covers {spots.Count} of 120 spots of the view; standing here its ground moves {rates[0]:0.000}–{rates[^1]:0.000} px/s (LSKY-7: still); view {P.ViewPitchDegrees:+0;-0}°"));
         else Log(F($"{path}: the world above is not in this view ({P.ViewPitchDegrees:+0;-0}°)"));
         foreach (var minutes in new[] { 0, 5 })
         {
@@ -348,12 +373,13 @@ public partial class PlanetsProbe
         var c = P.Composition!;
         var moons = c.SkyBodies.Where(k => k.InBelt).ToList();
         if (!Check(moons.Count > 0, $"Constellations has a belt ({moons.Count} moons)")) return;
-        await CelestialTo(8); // near the end of the first swing, where it has moved most
+        await CelestialTo(8); // 12° along its ring at 1.5°/min
         var here = App.Navigator.Current;
         Vector3 Drawn(int id) => P.BeltMoonDrawn(here, id) ?? default;
         var apart = moons.Max(m => Drawn(m.TargetId).DistanceTo(P.SkyPlaces(m.TargetId)!.Value.Now));
         var carried = moons.Min(m => Drawn(m.TargetId).DistanceTo(P.SkyPlaces(m.TargetId)!.Value.Composed));
-        Check(apart < 0.01f && carried > 0.5f, F($"the {moons.Count} moons are drawn where they are picked and named (within {apart * 1000:0.0} mm), and all have moved {carried:0.0} m or more from their usual places"));
+        var (turns, belt) = P.CurrentBelt;
+        Check(apart < 0.01f && (turns ? carried > 0.5f : carried < 0.01f), F($"the {moons.Count} moons are drawn where they are picked and named (within {apart * 1000:0.0} mm); the belt {(turns ? "turns" : "holds still: it would meet a world")}, {Mathf.RadToDeg((float)belt):0.0}° along its ring, every moon {carried:0.0} m or more from its usual place"));
         // Look at the moon that stands highest, where the planet and the pads are out of the way.
         var high = moons.MaxBy(m => Drawn(m.TargetId).Y)!;
         P.AimCameraAlong(FlatTowards(Drawn(high.TargetId)));
@@ -404,7 +430,7 @@ public partial class PlanetsProbe
         await Frames(2);
         await Fly(Godot.Key.G, child, "The Teacup");
         await CelestialStand();
-        await CelestialTo(0); // the swing at its fastest
+        await CelestialTo(0);
         CelestialCrownCheck("The Teacup, reached by a flight");
         var (fastest, seen, where, best) = (0f, new HashSet<int>(), default(Vector2), (Facing: default(NVector3), Moons: 0));
         var view = App.GetViewport().GetVisibleRect();
@@ -441,7 +467,7 @@ public partial class PlanetsProbe
         }
         else
         {
-            Check(fastest <= CelestialSurfaceLimitPxPerSecond, F($"from a world below, {seen.Count} moons of the world above are in view round the traveller: the fastest moves {fastest:0.00} px/s at its swing's fastest, at ({where.X:0},{where.Y:0})"));
+            Check(fastest <= CelestialBeltLimitPxPerSecond, F($"from a world below, {seen.Count} moons of the world above are in view round the traveller: the fastest moves {fastest:0.00} px/s along its ring (LSKY-2: at most {CelestialBeltLimitPxPerSecond} px/s), at ({where.X:0},{where.Y:0})"));
             P.AimCameraAlong(best.Facing);
             await Until(() => P.CameraSettled, 4);
             await Seconds(5); // the arrival's title has gone
@@ -457,7 +483,7 @@ public partial class PlanetsProbe
 
     /// <summary>
     /// CMOT-13: a listing that takes a world out of Lantern Workshop's sky and then brings it back gives the others other
-    /// places: they go there without a step, in step with the swing. [direct] The listing marks src as hidden, in memory only.
+    /// places: they go there without a step, while they drift. [direct] The listing marks src as hidden, in memory only.
     /// </summary>
     private async Task CelestialRearranged()
     {
@@ -501,7 +527,7 @@ public partial class PlanetsProbe
 
     // ------------------------------------------------------------------ clips
 
-    /// <summary>A clip of the Starter Sky's surface, standing still: nothing should read as the camera drifting.</summary>
+    /// <summary>A clip of the Starter Sky's surface, standing still: the sky wheels about the world above, the ground and camera hold still.</summary>
     private async Task CelestialSurfaceClip() => await Seconds(CelestialClipSeconds);
 
     /// <summary>

@@ -440,10 +440,14 @@ public partial class PlanetVisual : Node3D
 
     private MultiMeshInstance3D? _belt;
 
-    /// <summary>Turns the belt of small moons with the rest of this planet's sky, about the arrival pole, radians (PlanetWorld.CelestialSky; CMOT-9). Nothing without a belt.</summary>
-    public void SetBeltTurn(float radians)
+    /// <summary>
+    /// Turns the belt of small moons about its own ring normal (unit, this planet's frame) by <paramref name="radians"/>
+    /// (PlanetWorld.CelestialSky; AD-107, LSKY-2): the moons orbit along their ring. The moons themselves are plain spheres
+    /// and are not spun (a spin would be invisible without a pattern). Nothing without a belt.
+    /// </summary>
+    public void SetBeltTurn(Godot.Vector3 unitNormal, float radians)
     {
-        if (_belt != null) _belt.Basis = new Basis(Godot.Vector3.Up, radians);
+        if (_belt != null) _belt.Basis = radians == 0 ? Basis.Identity : new Basis(unitNormal, radians);
     }
 
     /// <summary>Where a belt moon is drawn, in this planet's frame: read back from what is drawn, not worked out again (probes, CMOT-9). Null for anything else.</summary>
