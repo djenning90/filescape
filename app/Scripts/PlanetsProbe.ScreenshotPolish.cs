@@ -111,36 +111,54 @@ public partial class PlanetsProbe
         var sign = c!.Signs.First(s => s.TargetId < 0);
         var r = c.Shape.Radius;
         var side = MathF.Abs(NVector3.Dot(sign.Direction, NVector3.UnitY)) > 0.9f ? NVector3.UnitX : NVector3.UnitY;
-        var away = NVector3.Normalize(side - sign.Direction * NVector3.Dot(side, sign.Direction));
-        var start = PlanetFrame.Move(sign.Direction, away, GroveSignStandMetres, r);
-        P.Walker.Teleport(c.Surface, start, sign.Direction - start); // [direct] beside the grove, facing its sign
-        P.FaceCameraAlong(NVector3.Normalize(sign.Direction - start * NVector3.Dot(sign.Direction, start)));
-        await Seconds(1.2);
-
+        var first = NVector3.Normalize(side - sign.Direction * NVector3.Dot(side, sign.Direction));
         var cam = App.GetViewport().GetCamera3D();
         var view = App.GetViewport().GetVisibleRect();
+        // The label is told from what is behind it by its region's difference with and without the info text. The sky behind
+        // it turns (AD-107: 12°/min), so a pale nebula can stand behind the white text: the sign is approached from up to four
+        // sides and the first view where the label stands out is used (an instrument choice; the capture's own check is the same).
         Rect2? best = null;
-        var bestDistance = float.MaxValue;
-        foreach (var label in visual!.InfoLabels)
+        Image? withLabel = null, withoutLabel = null;
+        var tried = new List<string>();
+        for (var k = 0; k < 4; k++)
         {
-            if (!IsInstanceValid(label) || !label.IsVisibleInTree()) continue;
-            var d = cam.GlobalPosition.DistanceTo(label.GlobalPosition);
-            if (d < 4f || d > 14f || cam.IsPositionBehind(label.GlobalPosition)) continue; // fully faded in (begin 2.5 + 1.5 m fade; end 16 m)
-            if (LabelRect(label, cam) is not { } rect || !view.Encloses(rect) || d >= bestDistance) continue;
-            (best, bestDistance) = (rect, d);
+            var away = NVector3.Transform(first, System.Numerics.Quaternion.CreateFromAxisAngle(sign.Direction, k * MathF.PI / 2));
+            var start = PlanetFrame.Move(sign.Direction, away, GroveSignStandMetres, r);
+            P.Walker.Teleport(c.Surface, start, sign.Direction - start); // [direct] beside the grove, facing its sign
+            P.FaceCameraAlong(NVector3.Normalize(sign.Direction - start * NVector3.Dot(sign.Direction, start)));
+            await Seconds(1.2);
+            Rect2? here = null;
+            var bestDistance = float.MaxValue;
+            foreach (var label in visual!.InfoLabels)
+            {
+                if (!IsInstanceValid(label) || !label.IsVisibleInTree()) continue;
+                var d = cam.GlobalPosition.DistanceTo(label.GlobalPosition);
+                if (d < 4f || d > 14f || cam.IsPositionBehind(label.GlobalPosition)) continue; // fully faded in (begin 2.5 + 1.5 m fade; end 16 m)
+                if (LabelRect(label, cam) is not { } rect || !view.Encloses(rect) || d >= bestDistance) continue;
+                (here, bestDistance) = (rect, d);
+            }
+
+            if (here == null) { tried.Add("none in view"); continue; }
+            var on = await GrabFrame(clean: true);
+            var off = await GrabFrame(clean: true, noInfoText: true);
+            var stands = RegionDiff(on, off, PixelRect(here.Value, on));
+            tried.Add(F($"{stands:0.0}"));
+            (best, withLabel, withoutLabel) = (here, on, off);
+            if (stands > ShotDifferentLabelRegion) break;
         }
 
-        if (!Check(best != null, F($"a grove's name label is in view, 4–14 m away ({visual.InfoLabels.Count} labels)"))) return;
+        Log($"grove label: views tried from the sign's sides, the label's difference from its background: {string.Join(", ", tried)}");
+        if (!Check(best != null, F($"a grove's name label is in view, 4–14 m away ({visual!.InfoLabels.Count} labels)"))) return;
         await Shot("screenshot-grove-label-with-interface");
-        var withLabel = await GrabFrame(clean: true);
-        var withoutLabel = await GrabFrame(clean: true, noInfoText: true);
+        withLabel = await GrabFrame(clean: true); // again, just before the capture (as before: the sky moves on meanwhile)
+        withoutLabel = await GrabFrame(clean: true, noInfoText: true);
         var files = await CaptureByKey(CurrentShotFolder);
         Check(files.Count == 1 && App.ScreenshotInfoTextHidden, $"F12 beside a grove: a picture ({files.Count}), read with the info text layer culled (infoTextHidden {App.ScreenshotInfoTextHidden})");
         Check(IsInstanceValid(cam) && (cam.CullMask & Visual.CaptureLayers.InfoText) != 0, "the camera draws the labels again after the capture");
         if (files.Count == 1)
         {
             Log($"grove label capture: {files[0]}");
-            CheckClean("F12 beside a grove", files[0], withLabel, withoutLabel, ShotDifferentLabelRegion, ("grove name label", best!.Value));
+            CheckClean("F12 beside a grove", files[0], withLabel!, withoutLabel!, ShotDifferentLabelRegion, ("grove name label", best!.Value));
         }
     }
 

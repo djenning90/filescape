@@ -179,6 +179,7 @@ public partial class PlanetsProbe
         App.HonourFocusLoss = true;
         GetTree().Root.PropagateNotification((int)NotificationApplicationFocusOut); // [direct] the background's hold
         await Until(() => P.CelestialTime.Rate <= 0, 4);
+        var along = await FrameCrown(); // the overview's return levels the view: the same look is taken again after it
         await Until(() => P.FarReady, FarReadySeconds);
         await Seconds(0.3);
         Dictionary<int, Vector2> OnScreen() => P.FarWorldsNow().Where(f => !f.Occluded).GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First().Centre);
@@ -190,6 +191,7 @@ public partial class PlanetsProbe
         await Seconds(1.5);
         await Key(Godot.Key.Escape);
         await Until(() => !P.UniverseOpen && !P.Busy && P.CameraSettled, 12);
+        if (along is { } a) await FaceAndLookUp(a);
         await Until(() => P.FarReady, FarReadySeconds);
         await Seconds(0.3);
         var cam1 = P.Camera.GlobalTransform;
@@ -198,8 +200,9 @@ public partial class PlanetsProbe
         App.HonourFocusLoss = false;
         var common = at0.Keys.Where(at1.ContainsKey).ToList();
         var px = common.Select(id => at0[id].DistanceTo(at1[id]) * To900).DefaultIfEmpty(float.NaN).Max();
-        Check(cam0.Origin.DistanceTo(cam1.Origin) < 1e-3f && common.Count == at0.Count && common.Count >= 3 && px <= TransitionSamePixels,
-            F($"transition: with the clock held, after an overview round trip the camera is back ({cam0.Origin.DistanceTo(cam1.Origin) * 1000:0.00} mm) and all {common.Count} of {at0.Count} far bodies drawn in view are where they were ({px:0.000} px at most; {at1.Count} drawn now)"));
+        var turned = Mathf.RadToDeg(cam0.Basis.Z.AngleTo(cam1.Basis.Z));
+        Check(cam0.Origin.DistanceTo(cam1.Origin) < 1e-3f && turned < 0.01f && common.Count == at0.Count && common.Count >= 3 && px <= TransitionSamePixels,
+            F($"transition: with the clock held, after an overview round trip and the same look again (camera {cam0.Origin.DistanceTo(cam1.Origin) * 1000:0.00} mm and {turned:0.000}° from where it was), all {common.Count} of {at0.Count} far bodies drawn in view are where they were ({px:0.000} px at most; {at1.Count} drawn now)"));
         await Until(() => P.CelestialTime.Rate >= 0.999, 4);
     }
 
@@ -287,18 +290,26 @@ public partial class PlanetsProbe
         foreach (var path in new[] { "Constellations", "Lantern Workshop" })
         {
             if (!await LivingSkyScene(root, path)) continue;
-            await FrameCrown();
+            _ = await FrameCrown();
             await Seconds(11);
         }
     }
 
     /// <summary>Faces the middle of the two or three crown worlds nearest the forward view, a little up (as the clip part's crown view).</summary>
-    private async Task FrameCrown()
+    private async Task<NVector3?> FrameCrown()
     {
         var ids = P.ChildWorldIds.Where(id => P.SkyTransform(id) is not null).OrderBy(id => Mathf.Abs(P.CameraTurnTo(Planets.PlanetWorld.Nv(P.SkyTransform(id)!.Value.Origin.Normalized())))).Take(3).ToList();
-        if (ids.Count == 0) return;
+        if (ids.Count == 0) return null;
         var mid = ids.Aggregate(Vector3.Zero, (s, id) => s + P.SkyTransform(id)!.Value.Origin) / ids.Count;
-        P.AimCameraAlong(FlatTowards(mid)); // [direct] the view a player turns to
+        var along = FlatTowards(mid);
+        await FaceAndLookUp(along);
+        return along;
+    }
+
+    /// <summary>Faces along <paramref name="along"/> ([direct], the view a player turns to) and looks a little up by a real drag.</summary>
+    private async Task FaceAndLookUp(NVector3 along)
+    {
+        P.AimCameraAlong(along);
         await Until(() => P.CameraSettled, 4);
         await DragCamera(new Vector2(0, -120));
     }
