@@ -81,7 +81,7 @@ public class CelestialMotionTests
     public void The_spin_has_its_own_period()
     {
         var spin = Enumerable.Range(0, 500).Select(id => Motion.SpinRadians(id, Minute) * 180 / Math.PI).ToList(); // degrees in the first minute
-        spin.Should().OnlyContain(d => d >= 6 - 1e-6 && d <= 12 + 1e-6);
+        spin.Should().OnlyContain(d => d >= 15 - 1e-6 && d <= 30 + 1e-6, "12–24 minute periods (AD-107, ladder D)");
         // Not a function of the orbit: folders ordered by one are not ordered by the other.
         var orbit = Enumerable.Range(0, 500).Select(id => Motion.OrbitRadians(id, Minute)).ToList();
         double ms = spin.Average(), mo = orbit.Average();

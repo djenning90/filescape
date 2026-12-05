@@ -30,11 +30,17 @@ public sealed record CelestialTuning
     /// <summary>The longest time a system's ring takes to turn once (4° a minute). Longer and five minutes change nothing you would notice.</summary>
     public TimeSpan SlowestOrbit { get; init; } = TimeSpan.FromMinutes(90);
 
-    /// <summary>The shortest time one of the overview's miniature globes takes to turn on its own axis (12° a minute). Decoration only.</summary>
-    public TimeSpan FastestSpin { get; init; } = TimeSpan.FromMinutes(30);
+    /// <summary>
+    /// The shortest time one of the overview's miniature globes takes to turn on its own axis (30° a minute). Decoration only:
+    /// it never enters a position, so the accepted orbits are unchanged by it. AD-107 (ladder D, 2026-12-04): 30–60 minutes
+    /// (6–12° a minute) could not be seen turning; 12–24 minutes was chosen over the design's 8–16 because the overview's
+    /// character was accepted as it is and this is the smaller change that makes the patterns visibly turn (a 60 px globe's
+    /// rim at 0.26–0.52 px/s, below its orbit's own 0.5–1.2 px/s). Provisional until David watches the ladder clips.
+    /// </summary>
+    public TimeSpan FastestSpin { get; init; } = TimeSpan.FromMinutes(12);
 
-    /// <summary>The longest time one of the overview's miniature globes takes to turn on its own axis (6° a minute).</summary>
-    public TimeSpan SlowestSpin { get; init; } = TimeSpan.FromMinutes(60);
+    /// <summary>The longest time one of the overview's miniature globes takes to turn on its own axis (15° a minute).</summary>
+    public TimeSpan SlowestSpin { get; init; } = TimeSpan.FromMinutes(24);
 
     /// <summary>How long the motion takes to slow to a stop or to get going again (the setting, the window losing or regaining focus): it never cuts.</summary>
     public TimeSpan RateEase { get; init; } = TimeSpan.FromSeconds(2);
