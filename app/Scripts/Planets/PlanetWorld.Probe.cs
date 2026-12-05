@@ -107,11 +107,17 @@ public partial class PlanetWorld
         return (a, hidden);
     }
 
-    /// <summary>Where a world in the sky is anchored (above it, along the camera's up), for the label check.</summary>
+    /// <summary>Where a world in the sky is anchored (above it, along the camera's up), for the label check; a far world's
+    /// name anchor as <c>AddFarSigns</c> places it (AD-107).</summary>
     public Godot.Vector3? WorldAnchor(int folderId)
     {
         Body? b = _children.GetValueOrDefault(folderId) ?? (_parent?.FolderId == folderId ? _parent : null);
-        if (b == null) return null;
+        if (b == null)
+        {
+            if (FarCandidateOf(folderId) is not { } far) return null;
+            return _camera.ProjectPosition(new Vector2(far.ScreenCentre.X, far.ScreenCentre.Y - far.DrawnPixels - FarNameLiftPixels), far.Depth);
+        }
+
         return b.Node.GlobalPosition + _camera.GlobalBasis.Y * (b.Comp.Shape.Radius * b.Node.Transform.Basis.Scale.X * WorldNameLiftRadii);
     }
 
@@ -119,11 +125,37 @@ public partial class PlanetWorld
     public (Vector2 Centre, float Radius) WorldOnScreen(int folderId)
     {
         Body? b = _children.GetValueOrDefault(folderId) ?? (_parent?.FolderId == folderId ? _parent : null);
+        if (b == null && FarCandidateOf(folderId) is { } far) return (new Vector2(far.ScreenCentre.X, far.ScreenCentre.Y), far.DrawnPixels); // a far world drawn now (AD-107)
         if (b == null || _camera.IsPositionBehind(b.Node.GlobalPosition)) return (new Vector2(-9999, -9999), 0);
         var c = _camera.UnprojectPosition(b.Node.GlobalPosition);
         var edge = _camera.UnprojectPosition(b.Node.GlobalPosition + _camera.GlobalBasis.Y * (b.Comp.Shape.Radius * b.Node.Transform.Basis.Scale.X));
         return (c, c.DistanceTo(edge));
     }
+
+    /// <summary>
+    /// The far worlds and clusters drawn now (AD-107): id, kind, screen centre and drawn radius (viewport units), whether
+    /// occluded, and whether a click at the centre would pick it (probes: planets-living-sky's interaction parts).
+    /// </summary>
+    public List<(int Id, SkyCandidateKind Kind, Vector2 Centre, float Pixels, bool Occluded, bool Picks)> FarWorldsNow()
+    {
+        var list = new List<(int, SkyCandidateKind, Vector2, float, bool, bool)>();
+        foreach (var c in FarSkyCandidates().ToList())
+        {
+            var at = new Vector2(c.ScreenCentre.X, c.ScreenCentre.Y);
+            list.Add((c.Id, c.Kind, at, c.DrawnPixels, c.Occluded, PickHit(at, -1).Id == c.Id));
+        }
+
+        return list;
+    }
+
+    /// <summary>Whether <paramref name="id"/> is a far world or cluster drawn in this sky (not a composed neighbour).</summary>
+    public bool IsFarWorld(int id) => IsFarSkyBody(id);
+
+    /// <summary>Where the far world <paramref name="id"/> hangs now (world space), or null (probes: project it after a turn).</summary>
+    public Godot.Vector3? FarWorldCentre(int id) => SkyFarCentre(id);
+
+    /// <summary>The ] / [ snapshot order now (probes, LSKY-20).</summary>
+    public IReadOnlyList<int> SkyFocusOrder => _skyFocus.Order;
 
     /// <summary>The biggest world in the sky that a click at its centre would pick (for the real-input probe), or null.</summary>
     public (int Id, Vector2 Centre)? ClickableWorld()

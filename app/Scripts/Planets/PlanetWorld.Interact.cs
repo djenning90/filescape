@@ -257,23 +257,67 @@ public partial class PlanetWorld
         if (Busy) { TraceClick($"{how} at ({at.X:0},{at.Y:0}): ignored (travelling)"); return; }
         var tile = PickBenchTile(at);
         if (ClickedBenchTile(at, doubleClick)) { TraceClick($"{how} at ({at.X:0},{at.Y:0}): bench card #{tile} → {ActionWord(tile, doubleClick)}"); return; }
+        // AD-107 (design 2.7.3): a double-click's second press within the hold acts on the sky body the first click selected,
+        // wherever the sky has turned it since (a far body is small and moves; the second press could miss it or hit another).
+        if (HeldSkyClick(doubleClick) is { } heldSky)
+        {
+            _lastSkyClick = -1;
+            if (IsFarSkyBody(heldSky))
+            {
+                TraceClick($"double at ({at.X:0},{at.Y:0}): held on far world #{heldSky} → select and face it (G goes)");
+                ClickFar(heldSky, true);
+            }
+            else
+            {
+                TraceClick($"double at ({at.X:0},{at.Y:0}): held on world in the sky #{heldSky} → {ActionWord(heldSky, true)}");
+                ClickBrowse(heldSky, true, true);
+            }
+
+            return;
+        }
+
         // A name on screen is what you see at that point, so a click on it acts on what it names (PLANET-58): where a
         // near and a far pad line up, each name selects its own destination.
-        if (SignTarget(at) is { } named)
+        var signNamed = SignTarget(at);
+        // A far world drawn under the pointer beats another world's name lying over it (as in the overview, seventh pass): the
+        // hover, which follows the bodies, is on that world, and the click must agree with it (AD-107, LSKY-15).
+        if (signNamed is { } covering && FarBodyOnBareDisc(at) is { } under && under != covering) signNamed = null;
+        if (signNamed is { } named)
         {
+            if (IsFarSkyBody(named))
+            {
+                // A far world's name (AD-107): select it; a double-click selects and faces it, never a journey (D2).
+                TraceClick($"{how} at ({at.X:0},{at.Y:0}): the name of far world #{named} → {(doubleClick ? "select and face it (G goes)" : "select")}");
+                NoteSkyClick(named, true, doubleClick);
+                ClickFar(named, doubleClick);
+                return;
+            }
+
             TraceClick($"{how} at ({at.X:0},{at.Y:0}): the name of #{named} → {ActionWord(named, doubleClick)}");
             ClickBrowse(named, false, doubleClick);
             return;
         }
 
-        var hit = Pick(at);
+        var hitFull = PickHit(at, _skyHoverHeld);
+        var hit = (hitFull.Id, hitFull.Sky);
         if (hit.Id < 0)
         {
             var bench = ClickedBench(at);
             // AD-94: a click on empty ground beside an open preview puts it away and does nothing else.
+            _lastSkyClick = -1; // a click on nothing ends the double-click hold
             var dismissed = !bench && ClickBrowse(-1, false, doubleClick);
             TraceClick($"{how} at ({at.X:0},{at.Y:0}): nothing picked → {(bench ? "the workbench (reveal)" : dismissed ? "closed the preview, nothing else" : "nothing")}");
             if (dismissed) _lastLeftWasDrag = true; // the next press starts afresh
+            return;
+        }
+
+        NoteSkyClick(hit.Id, hit.Sky, doubleClick);
+        if (hitFull.Far)
+        {
+            // A far world or cluster (AD-107, decision D2): a click selects it; a double-click selects and faces it, and the
+            // prompt offers G. A far world may be many levels away: one incidental click never starts that journey.
+            TraceClick($"{how} at ({at.X:0},{at.Y:0}): far {(hitFull.Kind == SkyCandidateKind.Cluster ? "cluster" : "world")} #{hit.Id} → {(doubleClick ? "select and face it (G goes)" : "select")}");
+            ClickFar(hit.Id, doubleClick);
             return;
         }
 
@@ -355,6 +399,12 @@ public partial class PlanetWorld
             case InputEventKey { Pressed: true, Echo: false } j when j.IsAction(InputBindings.Destinations):
                 ToggleContents();
                 return true;
+            case InputEventKey { Pressed: true, PhysicalKeycode: Key.Bracketleft or Key.Bracketright, CtrlPressed: false, AltPressed: false } step:
+                // AD-107 (LSKY-20): ] and [ step through the worlds in the sky in view, nearest the centre first (PlanetWorld.SkyPick).
+                // Free on the surface (the overview's ] and [ step round a ring in UniverseCommand, above); a panel that owns the
+                // keyboard has them first (Main.KeyboardOwner).
+                if (!Busy) StepSkyFocus(step.PhysicalKeycode == Key.Bracketright ? 1 : -1);
+                return true;
         }
 
         return false;
@@ -372,13 +422,26 @@ public partial class PlanetWorld
     }
 
     /// <summary>
-    /// A ray from the camera against the objects on this planet and the worlds in the sky. Each is tested as a sphere
-    /// (generous, so small things are easy to hit) and the nearest hit wins; the planet itself blocks what is behind it.
-    /// <c>Sky</c> is true for a world in the sky (a double-click launches there rather than walking to it).
+    /// What is under a screen point: the objects on this planet and the worlds in the sky by ray (<see cref="PickComposed"/>),
+    /// then, when the ray meets nothing composed and not the ground, the far bodies of the discovered universe by Core's
+    /// <see cref="SkyPick"/> (AD-107, PlanetWorld.SkyPick). <c>Sky</c> is true for a world in the sky. A pick from nothing:
+    /// the hover's hold applies only to the hover itself (and so to what a click on the hovered body selects).
     /// </summary>
     public (int Id, bool Sky) Pick(Vector2 screen)
     {
-        if (_current == null) return (-1, false);
+        var h = PickHit(screen, _skyHoverHeld);
+        return (h.Id, h.Sky);
+    }
+
+    /// <summary>
+    /// A ray from the camera against the objects on this planet and the worlds in the sky. Each is tested as a sphere
+    /// (generous, so small things are easy to hit) and the nearest hit wins; the planet itself blocks what is behind it.
+    /// <c>Sky</c> is true for a world in the sky (a double-click launches there rather than walking to it); <c>Blocked</c>
+    /// is true when nothing composed was hit but the ray meets the ground (so nothing beyond it may be picked either).
+    /// </summary>
+    private (int Id, bool Sky, bool Blocked) PickComposed(Vector2 screen)
+    {
+        if (_current == null) return (-1, false, true);
         var o = _camera.ProjectRayOrigin(screen);
         var d = _camera.ProjectRayNormal(screen);
         var best = float.MaxValue;
@@ -416,8 +479,8 @@ public partial class PlanetWorld
         if (_parent != null) Test(_parent.Node.GlobalPosition, _parent.Node.Transform.Basis.Scale.X * _parent.Comp.Shape.Radius, _parent.FolderId, true);
         // The ground in front blocks what is behind it.
         var groundT = RayPlanet(o, d, surf.Radius);
-        if (groundT is { } gt && gt < best) return (-1, false);
-        return (id, sky);
+        if (groundT is { } gt && gt < best) return (-1, false, true);
+        return (id, sky, id < 0 && groundT != null);
     }
 
     /// <summary>
@@ -576,6 +639,10 @@ public partial class PlanetWorld
         else if (UpdateSceneryPrompt())
         {
             // PLANET-75: beside a piece of scenery that answers a twirl, while its prompt is still news (PlanetWorld.Whimsy.cs)
+        }
+        else if (FarSelectionPrompt() is { } far)
+        {
+            SetPrompt(far.Prompt, far.Detail); // AD-107 (D2): a far world selected (a click, ] or [): G goes, from the pad the planner chooses
         }
         else
         {
@@ -758,7 +825,7 @@ public partial class PlanetWorld
         return true;
     }
 
-    /// <summary>Whether <see cref="FaceSelection"/> could face <paramref name="id"/>: an object on this world, a child world or the parent world in its sky.</summary>
+    /// <summary>Whether <see cref="FaceSelection"/> could face <paramref name="id"/>: an object on this world, a child world, the parent world, a belt moon or a far world drawn in its sky.</summary>
     public bool CanFace(int id) => _current != null && FacePoint(id) != null;
 
     /// <summary>Where <paramref name="id"/> is to be faced (world space), or null when it is not on this world or in its sky.</summary>
@@ -768,7 +835,8 @@ public partial class PlanetWorld
         if (_current.Comp.Items.FirstOrDefault(i => i.NodeId == id) is { } it) return Gd(_current.Comp.Surface.PointAt(it.Direction));
         if (_children.TryGetValue(id, out var b)) return b.Node.GlobalPosition;
         if (_parent?.FolderId == id) return _parent.Node.GlobalPosition;
-        return null;
+        if (_current.Comp.SkyBodies.FirstOrDefault(k => k.InBelt && k.TargetId == id) is { } moon) return SkyPlaceNow(moon);
+        return SkyFarCentre(id); // a far world of the discovered universe drawn in this sky (AD-107), or null
     }
 
     /// <summary>Esc: close the planet's own overlays first (list, preview); false when there was nothing to close.</summary>
@@ -857,7 +925,8 @@ public partial class PlanetWorld
         foreach (var c in tree[_current.FolderId].Children.Where(c => tree[c].IsDirectory || tree[c].Kind == NodeKind.Link).Where(c => _s.IsVisible(tree[c])).OrderBy(c => tree[c].Name, NaturalNameOrder.Instance))
         {
             var n = tree[c];
-            var shown = _current.Comp.Launchers.Any(l => l.TargetId == c) ? "a launcher on this planet" : _current.Comp.SkyBodies.Any(k => k.TargetId == c && k.InBelt) ? "a moon in the ring (select it, then G)" : "not in the sky (select it, then G)";
+            var shown = _current.Comp.Launchers.Any(l => l.TargetId == c) ? "a launcher on this planet" : _current.Comp.SkyBodies.Any(k => k.TargetId == c && k.InBelt) ? "a moon in the ring (select it, then G)"
+                : SkyFarCentre(c) != null ? "far in the sky (point at it to name it; select it, then G)" : "not in the sky (select it, then G)"; // AD-107: an omitted child drawn in the far layer
             items.Add((c, $"{n.Name}   ·  {_s.Summary(c)}", PlanetArt.Palette(PlanetComposer.ThemeOf(tree, c)).Accent.Lightened(0.25f), $"{shown}. {tree.FullPath(c)}", FileIcons.Get(FileIcons.For(n))));
         }
 
