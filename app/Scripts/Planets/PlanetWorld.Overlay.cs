@@ -586,7 +586,8 @@ public partial class PlanetWorld
     /// Names on screen (2026-11-11, after DJ's playtest), every frame so they stay attached as the camera turns:
     /// <list type="bullet">
     /// <item>every launcher pad within reach is named, pinned above its pad with a stem (which pad is plain);</item>
-    /// <item>a world in the sky is named when you look at it, point at it or select it, pinned above the body;</item>
+    /// <item>a world in the sky is named when you look at it, point at it or select it, pinned above the body; a far world of
+    /// the discovered universe only when pointed at, selected, focused with ] or [, or a trip's destination (AD-107);</item>
     /// <item>nothing is named when the planet stands between the camera and it (a pad over the horizon, a world behind
     /// the planet);</item>
     /// <item>when names overlap, the selected or pointed-at one wins, then the one nearest the middle of the view,
@@ -596,9 +597,13 @@ public partial class PlanetWorld
     private void UpdateSigns(FsTree tree)
     {
         if (_current == null) return;
+        HideFakeFarWhenIdle(); // the probes' stand-in far layer (PlanetWorld.SkyFakeFar), only while walking
         if (Busy)
         {
             _s.Signs.Clear();
+            ClearSkyRings(); // PlanetWorld.SkyHighlight
+            _hoverHit = SkyHit.None;
+            _skyHoverHeld = -1;
             return;
         }
 
@@ -608,12 +613,16 @@ public partial class PlanetWorld
         var screenUp = _camera.GlobalBasis.Y;
         var mouse = ProbePointer ?? GetViewport().GetMousePosition();
         _hovered = -1;
+        _hoverHit = SkyHit.None;
         if (!_s.Hud.BlockingRects.Any(r => r.HasPoint(mouse)) && !OverOverlay(mouse) && !_orbiting)
         {
-            var picked = Pick(mouse);
-            if (picked.Id >= 0 && tree.Contains(picked.Id)) _hovered = picked.Id;
+            // AD-107 (PlanetWorld.SkyPick): the one pick rule, with the far body hovered last frame as the hover's hold.
+            var picked = PickHit(mouse, _skyHoverHeld);
+            if (picked.Id >= 0 && tree.Contains(picked.Id)) (_hovered, _hoverHit) = (picked.Id, picked);
             else if (PickBenchTile(mouse) is >= 0 and var tileId) _hovered = tileId;
         }
+
+        _skyHoverHeld = _hoverHit.Far ? _hovered : -1;
 
         var selected = _s.Selection.Selected;
         // Looking at it: within ≈ 12° of the middle of the view gives a boost that grows towards the centre.
@@ -664,9 +673,12 @@ public partial class PlanetWorld
 
         foreach (var b in _children.Values) AddWorld(b, false);
         if (_parent != null) AddWorld(_parent, true);
+        // Far worlds of the discovered universe (AD-107, PlanetWorld.SkyPick): named only when hovered, selected, focused with
+        // ] or [, or a trip's destination; never by look-at or on the overlook (that would be the swarm of labels the brief rules out).
+        AddFarSigns(tree, selected);
 
         // Whatever else the mouse points at (a moon in the ring, an object) is named too.
-        if (_hovered >= 0 && _hovered != _focusItem?.NodeId && !_children.ContainsKey(_hovered) && _parent?.FolderId != _hovered && _current.Comp.Launchers.All(l => l.TargetId != _hovered))
+        if (_hovered >= 0 && !_hoverHit.Far && _hovered != _focusItem?.NodeId && !_children.ContainsKey(_hovered) && _parent?.FolderId != _hovered && _current.Comp.Launchers.All(l => l.TargetId != _hovered))
         {
             var hn = tree[_hovered];
             Godot.Vector3? anchor = null;
@@ -707,6 +719,7 @@ public partial class PlanetWorld
         _s.Signs.Layout(_camera, _signs, blocked, (sign, distance) =>
             RayPlanet(camPos, (sign.Anchor - camPos).Normalized(), groundR) is { } hit && hit < distance - OcclusionSlackMetres);
         SignsOccludedTest = groundR;
+        UpdateSkyRings(); // PlanetWorld.SkyHighlight (AD-107): the hover and selection rings on sky bodies, after the hover is decided
     }
 
     /// <summary>The ground radius used for the occlusion test (probes).</summary>

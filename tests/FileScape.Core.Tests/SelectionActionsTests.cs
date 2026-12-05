@@ -175,4 +175,14 @@ public class SelectionActionsTests
         var link = SelectionActions.For(CardView.PlanetSurface, T(CardTarget.Link), opensFolderOnly).Reveal.Tooltip;
         link.Should().Contain("not its target's");
     }
+
+    /// <summary>AD-107 (LSKY-18): a far world drawn in the surface sky can be faced; one that is not says why, naming the far sky's reasons.</summary>
+    [Fact]
+    public void Face_on_the_surface_follows_what_is_drawn_in_the_sky_and_says_why_not()
+    {
+        SelectionActions.For(CardView.PlanetSurface, T(CardTarget.Folder, inView: true)).Fly.Enabled.Should().BeTrue("a far world drawn and not hidden can be faced");
+        var off = SelectionActions.For(CardView.PlanetSurface, T(CardTarget.Folder, inView: false)).Fly;
+        off.Enabled.Should().BeFalse();
+        off.Tooltip.Should().Contain("drawn in its sky").And.Contain("behind a world").And.Contain("Go inside (G)");
+    }
 }

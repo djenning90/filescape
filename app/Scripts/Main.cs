@@ -1975,7 +1975,10 @@ public partial class Main : Node3D
         if (worldCard)
         {
             var current = node.Id == _nav.Current ? _place != null && KindOf(node.Id) is { } k && (k.Kind != FileScape.Core.Places.PlaceKind.Ordinary || k.Overridden) ? $"You are here · {k.Label}: {string.Join(", ", k.Evidence)}\n" : "You are here\n" : "";
-            _hud.SetInspectorCard(compact: true, visible: true, current + Brief(node), FileIcons.Get(FileIcons.For(node)));
+            // AD-107 (LSKY-16): on the planets the card also says where the selection is, the full path shortened in the
+            // middle, so a world picked far in the sky (or a namesake of another) is known before G takes you there.
+            var path = _experience == Experience.Planets && node.Id != _nav.Current ? "\n" + FileScape.Core.Interaction.PathContext.MiddleEllipsis(_tree.FullPath(node.Id), CardPathChars) : "";
+            _hud.SetInspectorCard(compact: true, visible: true, current + Brief(node) + path, FileIcons.Get(FileIcons.For(node)));
             UpdateCardExtras(node);
         }
         else
@@ -1991,6 +1994,9 @@ public partial class Main : Node3D
             places ? (node.Id == _nav.Current ? "You are here" : node.Kind == NodeKind.Link ? "Follow link (G)" : "Go inside (G)") : "Go here in Places (G)");
         if (places) _hud.HighlightDestination(node.Id);
     }
+
+    /// <summary>The planets' card shows the selection's full path in at most this many characters (≈ one line of its 14 px text in the 370 px card), middle-ellipsised.</summary>
+    private const int CardPathChars = 48;
 
     private static bool NeedsRetry(FsNode n) =>
         (n.Kind == NodeKind.Directory && (n.ScanState is DirScanState.Failed or DirScanState.Cancelled || (n.Flags & (NodeFlags.AccessDenied | NodeFlags.Unavailable | NodeFlags.EnumerationError)) != 0)) ||
