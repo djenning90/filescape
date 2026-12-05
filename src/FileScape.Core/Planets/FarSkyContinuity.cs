@@ -117,13 +117,21 @@ public static class FarSkyContinuity
 /// </summary>
 public sealed class FarSkyFades
 {
-    private readonly Dictionary<int, (float Fade, float Grow, bool Target)> _state = [];
+    /// <summary>One body's state, a mutable cell so a frame updates it without writing the dictionary (no allocation per frame).</summary>
+    private sealed class Cell
+    {
+        public float Fade, Grow;
+        public bool Target;
+    }
+
+    private readonly Dictionary<int, Cell> _state = [];
+    private readonly List<int> _gone = [];
 
     /// <summary>Forgets everything and shows exactly <paramref name="shown"/> at full strength, grown (a full re-place).</summary>
     public void Reset(IEnumerable<int> shown)
     {
         _state.Clear();
-        foreach (var id in shown) _state[id] = (1f, 1f, true);
+        foreach (var id in shown) _state[id] = new Cell { Fade = 1f, Grow = 1f, Target = true };
     }
 
     /// <summary>
@@ -132,15 +140,10 @@ public sealed class FarSkyFades
     /// </summary>
     public void Want(IReadOnlySet<int> shown)
     {
-        foreach (var id in _state.Keys.ToList())
-        {
-            var s = _state[id];
-            _state[id] = s with { Target = shown.Contains(id) };
-        }
-
+        foreach (var (id, c) in _state) c.Target = shown.Contains(id);
         foreach (var id in shown)
         {
-            if (!_state.ContainsKey(id)) _state[id] = (0f, 0f, true);
+            if (!_state.ContainsKey(id)) _state[id] = new Cell { Fade = 0f, Grow = 0f, Target = true };
         }
     }
 
@@ -150,32 +153,32 @@ public sealed class FarSkyFades
         var seconds = (float)Math.Max(0, dt.TotalSeconds);
         var growStep = tuning.NewBodyGrow > TimeSpan.Zero ? seconds / (float)tuning.NewBodyGrow.TotalSeconds : 1f;
         var fadeStep = tuning.RemovedFade > TimeSpan.Zero ? seconds / (float)tuning.RemovedFade.TotalSeconds : 1f;
-        List<int>? gone = null;
-        foreach (var (id, s) in _state.ToList())
+        _gone.Clear();
+        foreach (var (id, c) in _state)
         {
             if (pinned.Contains(id))
             {
-                _state[id] = (1f, 1f, s.Target);
+                c.Fade = c.Grow = 1f;
                 continue;
             }
 
-            var fade = s.Target ? MathF.Min(1f, s.Fade + growStep) : MathF.Max(0f, s.Fade - fadeStep);
-            var grow = MathF.Min(1f, s.Grow + growStep);
-            if (!s.Target && fade <= 0f) (gone ??= []).Add(id);
-            else _state[id] = (fade, grow, s.Target);
+            if (c.Target && c.Fade >= 1f && c.Grow >= 1f) continue; // settled: the common case costs nothing more
+            c.Fade = c.Target ? MathF.Min(1f, c.Fade + growStep) : MathF.Max(0f, c.Fade - fadeStep);
+            c.Grow = MathF.Min(1f, c.Grow + growStep);
+            if (!c.Target && c.Fade <= 0f) _gone.Add(id);
         }
 
-        if (gone != null)
-        {
-            foreach (var id in gone) _state.Remove(id);
-        }
+        foreach (var id in _gone) _state.Remove(id);
     }
 
+    /// <summary>The ids known now (wanted, or fading out).</summary>
+    public IEnumerable<int> Ids => _state.Keys;
+
     /// <summary>How strongly <paramref name="id"/> is drawn now, 0…1 (0: unknown or faded out).</summary>
-    public float Fade(int id) => _state.TryGetValue(id, out var s) ? s.Fade : 0f;
+    public float Fade(int id) => _state.TryGetValue(id, out var c) ? c.Fade : 0f;
 
     /// <summary>How far <paramref name="id"/> has grown out of its parent's place, 0…1 (1: at its own place, full size).</summary>
-    public float Grow(int id) => _state.TryGetValue(id, out var s) ? s.Grow : 1f;
+    public float Grow(int id) => _state.TryGetValue(id, out var c) ? c.Grow : 1f;
 
     /// <summary>Ids with a fade above 0 (drawn, fading in or out).</summary>
     public IEnumerable<int> Visible => _state.Where(kv => kv.Value.Fade > 0f).Select(kv => kv.Key);

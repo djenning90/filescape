@@ -69,7 +69,7 @@ public partial class PlanetWorld
 
     /// <summary>The visit's layer (null: none yet) and the job building the next one.</summary>
     private FarSkyLayer? _farLayer;
-    private Task<(FarSkyLayer Layer, List<UniverseBody>? Stress, int StressAnchor)>? _farTask;
+    private Task<(FarSkyLayer Layer, Color[] Base, Color[] Custom, List<UniverseBody>? Stress, int StressAnchor)>? _farTask;
     private int _farTaskGeneration;
 
     /// <summary>Bumped by every arrival and new tree: a job started under an older generation is dropped when collected.</summary>
@@ -93,6 +93,9 @@ public partial class PlanetWorld
     /// <summary>The bodies drawn or fading (indices into the layer): accepted, pinned members, and those fading out.</summary>
     private readonly List<int> _farDrawList = [];
     private Color[] _farBase = [], _farCustom = [];
+
+    /// <summary>The colours of the layer just collected (made on the worker), taken with it.</summary>
+    private Color[] _farNextBase = [], _farNextCustom = [];
     private NVector3[] _farPlaces = [];
 
     /// <summary>The Beyond halo's reference in sky coordinates (fixed at the layer's arrival, turned with the sky by O).</summary>
@@ -237,8 +240,9 @@ public partial class PlanetWorld
             FarSkyLayer? made = null;
             try
             {
-                var (layer, stress, stressAnchor) = done.Result;
+                var (layer, baseColors, customColors, stress, stressAnchor) = done.Result;
                 made = layer;
+                (_farNextBase, _farNextCustom) = (baseColors, customColors);
                 if (stress != null) (_farStressBodies, _farStressParent) = (stress, stressAnchor); // kept for the visit's merges
             }
             catch (Exception e) { GD.PushWarning($"far layer job failed: {e.GetBaseException().Message}"); }
@@ -310,10 +314,14 @@ public partial class PlanetWorld
                     var stressBodies = stressKept ?? StressBodies(stressAnchor, stress);
                     var layout = OverviewAttention.SurfaceLayout(tree, j.Visible, j.Root, j.OnTheWay, j.Attention!);
                     j = j with { Layout = layout.Concat(stressBodies).ToList() };
-                    return (FarSkyLayer.Build(j), stressBodies, stressAnchor);
+                    var built = FarSkyLayer.Build(j);
+                    var (b, c) = FarColors(built);
+                    return (built, b, c, stressBodies, stressAnchor);
                 }
 
-                return (FarSkyLayer.Build(j), (List<UniverseBody>?)null, stressAnchor);
+                var layer = FarSkyLayer.Build(j);
+                var (baseColors, customColors) = FarColors(layer);
+                return (layer, baseColors, customColors, (List<UniverseBody>?)null, stressAnchor);
             }
             finally
             {
@@ -346,13 +354,7 @@ public partial class PlanetWorld
         _farLayer = layer;
         _farPlaces = new NVector3[layer.Bodies.Count];
         Array.Copy(layer.Places, _farPlaces, layer.Places.Length);
-        _farBase = new Color[layer.Bodies.Count];
-        _farCustom = new Color[layer.Bodies.Count];
-        for (var i = 0; i < layer.Bodies.Count; i++)
-        {
-            if (layer.Group[i] < 0) continue;
-            (_farBase[i], _farCustom[i]) = FarLookColors(layer.Looks[i], layer.Bodies[i].Discovery);
-        }
+        (_farBase, _farCustom) = (_farNextBase, _farNextCustom); // worked out on the worker with the layer
 
         if (layer.FullReplace)
         {
@@ -388,17 +390,31 @@ public partial class PlanetWorld
         return shown;
     }
 
-    /// <summary>The draw list: every member that is shown or still fading out.</summary>
+    /// <summary>The draw list: every member that is shown (the fades know every wanted id) or still fading out.</summary>
     private void RebuildFarDrawList()
     {
         _farDrawList.Clear();
         if (_farLayer is not { } layer) return;
-        for (var i = 0; i < layer.Bodies.Count; i++)
+        foreach (var id in _farFades.Ids)
         {
-            if (layer.Group[i] < 0) continue;
-            var id = layer.Bodies[i].NodeId;
-            if (layer.Lod.Accepted[i] || _farPinned.Contains(id) || _farFades.Fade(id) > 0f) _farDrawList.Add(i);
+            if (layer.Index.TryGetValue(id, out var i) && layer.Group[i] >= 0) _farDrawList.Add(i);
         }
+
+        _farDrawList.Sort(); // layer order: parents before their children, the same order every frame
+    }
+
+    /// <summary>Every member's colours as the far shader takes them (on the worker: pure arithmetic on the layer's looks).</summary>
+    private static (Color[] Base, Color[] Custom) FarColors(FarSkyLayer layer)
+    {
+        var n = layer.Bodies.Count;
+        var baseColors = new Color[n];
+        var custom = new Color[n];
+        for (var i = 0; i < n; i++)
+        {
+            if (layer.Group[i] >= 0) (baseColors[i], custom[i]) = FarLookColors(layer.Looks[i], layer.Bodies[i].Discovery);
+        }
+
+        return (baseColors, custom);
     }
 
     /// <summary>At a full re-place: the Beyond halo's reference fixed in sky coordinates, and the Own group's rotation onto the belt.</summary>
