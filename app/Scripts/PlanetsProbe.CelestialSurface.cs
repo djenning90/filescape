@@ -80,7 +80,8 @@ public partial class PlanetsProbe
     private void CelestialCrownCheck(string when)
     {
         var comp = P.Composition!;
-        var (worlds, beyond, lower, radial, closest) = (0, 0f, 0f, 0f, float.MaxValue);
+        var (worlds, beyond, lower, radial, closest, slack) = (0, 0f, 0f, 0f, float.MaxValue, float.MaxValue);
+        var margin = P.CelestialTuning.Surface.Motion.DriftClearanceMargin.Value;
         var ids = P.ChildWorldIds.ToList();
         float Radius(int id) => comp.SkyBodies.FirstOrDefault(k => k.TargetId == id && !k.InBelt && !k.IsParent)?.Radius ?? 0;
         foreach (var id in ids)
@@ -95,7 +96,11 @@ public partial class PlanetsProbe
             radial = Mathf.Max(radial, Mathf.Abs(at.Now.Length() - at.Composed.Length()));
             foreach (var other in ids)
             {
-                if (other != id && P.SkyPlaces(other) is { } o) closest = Mathf.Min(closest, at.Now.DistanceTo(o.Now) - Radius(id) - Radius(other));
+                if (other == id || P.SkyPlaces(other) is not { } o) continue;
+                // Against the composed gap too: a crowded world may compose two worlds closer than the margin (or touching); the drift must not bring them closer.
+                var (now, composed) = (at.Now.DistanceTo(o.Now) - Radius(id) - Radius(other), at.Composed.DistanceTo(o.Composed) - Radius(id) - Radius(other));
+                closest = Mathf.Min(closest, now);
+                slack = Mathf.Min(slack, now - Mathf.Min(composed, margin));
             }
         }
 
@@ -108,9 +113,8 @@ public partial class PlanetsProbe
             return;
         }
 
-        var margin = P.CelestialTuning.Surface.Motion.DriftClearanceMargin.Value;
-        Check(beyond < CelestialAngleDegrees && lower < CelestialAngleDegrees && radial < 0.01f && (worlds < 2 || closest >= margin - 1e-3f),
-            F($"{when}: at surface t {P.SurfaceNow / 60:0.00} min the crown's {worlds} worlds keep their pads (beyond their drift's reach by {beyond:+0.000;-0.000}° at most), none below its composed height ({lower:+0.000;-0.000}°), distances from the planet within {radial * 1000:0.0} mm; the closest two {(worlds < 2 ? "-" : F($"{closest:0.00}"))} m apart"));
+        Check(beyond < CelestialAngleDegrees && lower < CelestialAngleDegrees && radial < 0.01f && (worlds < 2 || slack >= -1e-3f),
+            F($"{when}: at surface t {P.SurfaceNow / 60:0.00} min the crown's {worlds} worlds keep their pads (beyond their drift's reach by {beyond:+0.000;-0.000}° at most), none below its composed height ({lower:+0.000;-0.000}°), distances from the planet within {radial * 1000:0.0} mm; the closest two {(worlds < 2 ? "-" : F($"{closest:0.00}"))} m apart, no pair closer than the lesser of its composed gap and {margin} m (slack {(worlds < 2 ? "-" : F($"{slack:+0.00;-0.00}"))} m)"));
     }
 
     /// <summary>The names over worlds stand on them, and a click at each world's centre would pick that world.</summary>

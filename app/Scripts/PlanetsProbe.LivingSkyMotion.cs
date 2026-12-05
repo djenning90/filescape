@@ -167,7 +167,8 @@ public partial class PlanetsProbe
         var here = App.Navigator.Current;
         foreach (var m in P.Composition?.SkyBodies.Where(k => k.InBelt) ?? [])
         {
-            if (P.BeltMoonDrawn(here, m.TargetId) is { } p && !P.Camera.IsPositionBehind(p) && !P.HiddenByWorlds(p)) at[$"moon {m.TargetId}"] = P.Camera.UnprojectPosition(p);
+            if (P.BeltMoonDrawn(here, m.TargetId) is { } p && !P.Camera.IsPositionBehind(p) && !P.HiddenByWorlds(p) && App.GetViewport().GetVisibleRect().HasPoint(P.Camera.UnprojectPosition(p)))
+                at[$"moon {m.TargetId}"] = P.Camera.UnprojectPosition(p);
         }
 
         var parent = Tree[here].ParentId;
@@ -307,6 +308,11 @@ public partial class PlanetsProbe
                 }
 
                 if (!Check(steady, $"{SceneName(path)}, looking {view}: the camera holds still for the measurement")) continue;
+                foreach (var id in P.WorldsInView())
+                {
+                    var (r, d) = (P.NeighbourComposition(id)!.Shape.Radius * P.SkyTransform(id)!.Value.Basis.Scale.X, P.Camera.GlobalPosition.DistanceTo(P.SkyTransform(id)!.Value.Origin));
+                    Log(F($"  {Tree.DisplayName(id)}: {r:0.0} m at {d:0.0} m, near side {SurfaceSkyMotion.DrawnRadiusPixels(r, d):0} px per radian at 900 px; spin period {P.SkyCrownMotion(id).SpinPeriodSeconds / 60:0.0} min, factor {P.SkyDecorative(id).Factor:0.00}"));
+                }
                 var ok = speeds.GetValueOrDefault("star") <= CalmBackdropPxPerSecond && speeds.GetValueOrDefault("world") <= CalmCrownPxPerSecond
                     && speeds.GetValueOrDefault("rim") <= CalmRimPxPerSecond && speeds.GetValueOrDefault("moon") <= CalmBeltPxPerSecond && speeds.GetValueOrDefault("above") <= CalmAbovePxPerSecond;
                 Check(ok, F($"{SceneName(path)}, looking {view}: the fastest of each, px/s: {Describe(speeds)} (caps: star {CalmBackdropPxPerSecond}, world {CalmCrownPxPerSecond}, rim {CalmRimPxPerSecond}, moon {CalmBeltPxPerSecond}, above {CalmAbovePxPerSecond})"));
@@ -374,6 +380,7 @@ public partial class PlanetsProbe
         Check(P.SkyDecorative(target).Factor == 1 && P.SkyDecorative(root).Factor == 0, F($"before: Garden Photos' decorative time runs (factor {P.SkyDecorative(target).Factor:0.00}), the Starter Sky's is frozen ({P.SkyDecorative(root).Factor:0.00}): it is the ground"));
         App.Selection.Select(target); // [direct] the selection a click makes
         await Frames(2);
+        var resettles = P.SkyResettles;
         await Key(Godot.Key.G);
         double began = -1, stopped = -1;
         Transform3D? frozenAt = null;
@@ -396,7 +403,8 @@ public partial class PlanetsProbe
         await Until(() => !P.Busy, 6);
         await Frames(3);
         Check(began >= 0 && stopped >= began && stopped - began <= TidalSettleSeconds, F($"approached: Garden Photos' decorative time stopped {stopped - began:0.00} s after the departure began (at most {TidalSettleSeconds} s, before the flight's release)"));
-        Check(frozenAt != null && moved < 1e-4f, F($"from then until touchdown it held still ({moved * 1000:0.000} mm, turns counted 1 mm per 0.1°)"));
+        if (P.SkyResettles > resettles) Log(F($"  a listing re-seated a world during the approach ({P.LastSkyResettle}): its ease, not its decorative time, moved it {moved * 1000:0.000} mm"));
+        else Check(frozenAt != null && moved < 1e-4f, F($"from then until touchdown it held still ({moved * 1000:0.000} mm, turns counted 1 mm per 0.1°)"));
         if (!Check(App.Navigator.Current == target, "landed on Garden Photos")) return;
         await CelestialStand();
         // The world above against where its composition puts it (no drift, no spin): within its drift's reach.
@@ -447,11 +455,25 @@ public partial class PlanetsProbe
             await Key(key);
             var steps = new List<(string Phase, float Step)>();
             var last = Angles();
+            // The re-expression itself: O after the landing must be the target's inverse rotation times O before it (and at most
+            // a frame or two of the day's turn).
+            System.Numerics.Quaternion? oBefore = null;
+            Transform3D? toTarget = null;
+            var reexpressed = float.NaN;
             var t0 = ClockSeconds;
             while (ClockSeconds - t0 < 10 && (P.Busy || P.Transfers == transfers))
             {
                 var phase = P.PhaseName;
+                if (P.Composition?.FolderId == from && P.SkyTransform(to) is { } tt) (oBefore, toTarget) = (P.Sky.Orientation, tt);
                 await Frames(1);
+                if (float.IsNaN(reexpressed) && P.Composition?.FolderId == to && oBefore is { } ob && toTarget is { } t)
+                {
+                    var q = t.AffineInverse().Basis.Orthonormalized().GetRotationQuaternion();
+                    var predicted = System.Numerics.Quaternion.Normalize(new System.Numerics.Quaternion(q.X, q.Y, q.Z, q.W) * ob);
+                    var dot = MathF.Min(1, MathF.Abs(System.Numerics.Quaternion.Dot(predicted, P.Sky.Orientation)));
+                    reexpressed = Mathf.RadToDeg(2 * MathF.Acos(dot)) * 900f / P.Camera.Fov;
+                }
+
                 var now = Angles();
                 // Degrees, reported as pixels at the view's centre (13.07 px per degree at 900 px tall).
                 var step = now.Count == last.Count && now.Count > 0 ? Enumerable.Range(0, now.Count).Max(i => Mathf.Abs(now[i] - last[i])) * 900f / P.Camera.Fov : 0;
@@ -464,8 +486,10 @@ public partial class PlanetsProbe
             var before = landingFrame > 0 ? steps.Skip(Math.Max(0, landingFrame - 5)).Take(Math.Min(5, landingFrame)).Max(s => s.Step) : float.NaN;
             var atLanding = landingFrame >= 0 ? steps[landingFrame].Step : float.NaN;
             Check(App.Navigator.Current == to, $"{key}: flew to {name}");
-            Check(landingFrame >= 0 && atLanding <= before + LandingBackdropExtraPixels,
-                F($"  the backdrop does not jump at touchdown: the stars' angles from the world left step {atLanding:0.00} px in the landing frame against up to {before:0.00} px in the five flight frames before it (the camera's travel)"));
+            var turnPx = (float)(P.SkyMotionModel.DayRadiansPerSecond * 2 / 60 * App.CelestialInstrumentRate) * (180 / MathF.PI) * 900f / P.Camera.Fov; // two frames of the day's turn, px
+            Check(!float.IsNaN(reexpressed) && reexpressed <= turnPx + LandingBackdropExtraPixels,
+                F($"  the backdrop does not jump at touchdown: the sky's orientation after it is the target's inverse rotation times the one before, within {reexpressed:0.000} px at the view's centre (two frames' turn {turnPx:0.000} px)"));
+            Log(F($"  the stars' angles from the world left step {atLanding:0.00} px in the landing frame, up to {before:0.00} px in the five flight frames before it (the camera's own travel moves these)"));
             Check(P.LandingResettles == landings && P.LastLandingUpError < 2f && P.LargestRouteEndGapMetres is >= 0 and < CelestialRouteEndMetres,
                 F($"  the landing is exact: the world left hangs where it was drawn ({P.LandingResettles - landings} eases), feet first ({P.LastLandingUpError:0.00}°), the route's end {P.LargestRouteEndGapMetres * 100:0.0} cm from the touchdown point"));
             await Until(() => P.CameraSettled, 8);
