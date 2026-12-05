@@ -56,6 +56,9 @@ public partial class PlanetWorld
     /// <summary>Synthetic ids of the diagnostic population start here: far above any tree's ids, never a folder.</summary>
     private const int FarStressIdBase = 1 << 29;
 
+    /// <summary>The diagnostic population's extent and distance from the world you stand on, overview metres: bodies of 1.2–4 m then span about 1–20 px, so the level of detail and the globe cap are exercised.</summary>
+    private const float StressExtentMetres = 400f;
+
     /// <summary>Segments of a far globe's sphere (radial × rings ≈ 100 triangles): a globe is at most 48 px across.</summary>
     private const int FarGlobeRadialSegments = 10, FarGlobeRings = 5;
 
@@ -183,8 +186,19 @@ public partial class PlanetWorld
 
     // ------------------------------------------------------------------ the frame
 
-    /// <summary>The frame's far layer: collects and starts jobs, then maps, culls and draws (see the class summary).</summary>
+    /// <summary>The main-thread milliseconds of the last frame's far layer (collect, start, map, cull and write): probes' measurements.</summary>
+    public double FarUpdateMs { get; private set; }
+
+    /// <summary>The frame's far layer, timed (see <see cref="UpdateFarSkyTimed"/>).</summary>
     private void UpdateFarSkyNow(float dt)
+    {
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        UpdateFarSkyTimed(dt);
+        FarUpdateMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+    }
+
+    /// <summary>The frame's far layer: collects and starts jobs, then maps, culls and draws (see the class summary).</summary>
+    private void UpdateFarSkyTimed(float dt)
     {
         var tree = _s.Tree;
         if (!ReferenceEquals(tree, _farTree))
@@ -697,15 +711,17 @@ public partial class PlanetWorld
 
         tree.Apply(batch);
         var laid = UniverseLayout.Compute(tree, null, 0, null, new UniverseLayout.Attention { Foci = [new AttentionFocus(0, 0)], Budget = count + 1 });
-        // Hung beside the world you stand on, a few of its own ring radii out, so the beyond halo carries it.
-        var reach = MathF.Max(50f, laid.Count > 0 ? laid.Max(b => b.Position.Length()) : 50f);
-        var offset = new NVector3(reach * 1.5f, reach * 0.3f, -reach);
+        // Shrunk to StressExtentMetres and hung that far beside the world you stand on, so most of it is resolved and drawn (a
+        // cost test of a full sky, not a picture of a real one): the beyond halo carries it.
+        var reach = MathF.Max(1f, laid.Count > 0 ? laid.Max(b => b.Position.Length()) : 1f);
+        var shrink = StressExtentMetres / reach;
+        var offset = new NVector3(StressExtentMetres, StressExtentMetres * 0.2f, -StressExtentMetres * 0.6f);
         var bodies = new List<UniverseBody>(laid.Count);
         foreach (var b in laid)
         {
             var id = FarStressIdBase + b.NodeId;
             var parent = b.ParentId < 0 ? anchor : FarStressIdBase + b.ParentId;
-            bodies.Add(b with { NodeId = id, ParentId = parent, Offset = b.ParentId < 0 ? offset : b.Offset, Discovery = Discovery.Listed });
+            bodies.Add(b with { NodeId = id, ParentId = parent, Offset = b.ParentId < 0 ? offset : b.Offset * shrink, Position = b.Position * shrink, Discovery = Discovery.Listed });
         }
 
         _farStressBodies = bodies;

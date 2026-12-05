@@ -277,16 +277,17 @@ public partial class PlanetsProbe
         await Until(() => P.FarReady, FarReadySeconds * 2);
         if (!Check(P.FarReady, F($"stress: the far layer with {n} synthetic bodies is ready (job {P.FarLastJobMs:0} ms on a worker)"))) return;
         await Seconds(1);
-        var standing = await FrameTimes(4, turn: false);
-        var turning = await FrameTimes(4, turn: true);
+        var far = new List<double>();
+        var standing = await FrameTimes(4, turn: false, far);
+        var turning = await FrameTimes(4, turn: true, far);
         var c = P.FarCounts;
-        Log(F($"perf stress population {n}: {c.Laid} far bodies, {P.FarAccepted} drawn one by one, {c.Folded} folded; job {P.FarLastJobMs:0} ms; standing {FrameStats(standing)}; turning {FrameStats(turning)}"));
+        Log(F($"perf stress population {n}: {c.Laid} far bodies, {P.FarAccepted} drawn one by one ({c.Globes} globes and {c.Clusters} hazes in view), {c.Folded} folded; job {P.FarLastJobMs:0} ms; standing {FrameStats(standing)}; turning {FrameStats(turning)}; far layer main thread {FrameStats(far)}"));
         await Shot($"living-sky-stress-{n}");
         Check(true, "stress: measured (the numbers are the result)");
     }
 
-    /// <summary>Frame times (ms) over <paramref name="seconds"/> of wall time, standing still or turning with the arrow key.</summary>
-    private async Task<List<double>> FrameTimes(double seconds, bool turn)
+    /// <summary>Frame times (ms) over <paramref name="seconds"/> of wall time, standing still or turning with the arrow key; the far layer's own main-thread ms per frame go into <paramref name="far"/>.</summary>
+    private async Task<List<double>> FrameTimes(double seconds, bool turn, List<double>? far = null)
     {
         var frames = new List<double>();
         if (turn) Key1(Godot.Key.Left, true);
@@ -297,6 +298,7 @@ public partial class PlanetsProbe
             await Frames(1);
             var t = Time.GetTicksUsec();
             frames.Add((t - t0) / 1000.0);
+            far?.Add(P.FarUpdateMs);
             t0 = t;
         }
 
@@ -326,6 +328,9 @@ public partial class PlanetsProbe
         await Until(() => P.FarReady && P.FarCounts.Laid > 0, FarReadySeconds * 2);
         await Seconds(1);
         var c = P.FarCounts;
+        var far = new List<double>();
+        await FrameTimes(3, turn: false, far);
+        Log(F($"perf vast: far layer main thread standing {FrameStats(far)} (simulated clock: costs, not frame rates)"));
         Check(P.FarAccepted >= VastDrawnMinimum, F($"vast: at the Vast root fully listed, {P.FarAccepted} far bodies are drawn one by one (at least {VastDrawnMinimum}); {c.Laid} laid out, {c.Folded} folded into clusters; the last job took {P.FarLastJobMs:0} ms on a worker"));
         await NebulaKept("vast", "arrival");
         await Shot("living-sky-vast-arrival");
