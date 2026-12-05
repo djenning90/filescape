@@ -213,8 +213,14 @@ public sealed class SurfaceSkyMotion
         return true;
     }
 
-    /// <summary>The angular radius of a ball of <paramref name="radius"/> seen from <paramref name="distance"/> away, in pixels at 900 px tall (0 when the eye is inside it).</summary>
-    public static double DrawnRadiusPixels(double radius, double distance) => distance > radius && radius > 0 ? Math.Asin(radius / distance) * PixelsPerRadian : 0;
+    /// <summary>
+    /// How far a spinning ball's fastest visible point moves on screen per radian of spin, in pixels at 900 px tall: its
+    /// nearest surface point, at <c>distance − radius</c> from the eye, carries <c>radius</c> per radian, so radius /
+    /// (distance − radius) radians. Larger than its drawn angular radius when it is close (by 1/(1 − r/d)), which is why the
+    /// rim cap uses this and not the drawn size (measured in the app: a world 0.3 of its distance away moved 1.3× faster
+    /// at its near side than ω times its drawn radius). 0 when the eye is inside it.
+    /// </summary>
+    public static double DrawnRadiusPixels(double radius, double distance) => distance > radius && radius > 0 ? radius / (distance - radius) * PixelsPerRadian : 0;
 
     /// <summary>East and north (towards +Y) unit tangents at a direction; at the pole any pair (the same for the same input).</summary>
     private static (Vector3 East, Vector3 North) Tangents(Vector3 u)

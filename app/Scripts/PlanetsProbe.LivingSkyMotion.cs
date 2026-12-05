@@ -62,6 +62,9 @@ public partial class PlanetsProbe
     /// <summary>LSKY-10: in the landing frame the backdrop may step at most this much more than in the flight's frames before it, px.</summary>
     private const float LandingBackdropExtraPixels = 0.5f;
 
+    /// <summary>A frame's step smaller than this is no motion, px (float rounding of a still projection).</summary>
+    private const float StillStepPixels = 1e-3f;
+
     /// <summary>A recording clip: how long it holds still, and the settling margin left out of its measurements, seconds.</summary>
     private const float ClipSeconds = 20f, ClipSettleSeconds = 3f;
 
@@ -168,7 +171,7 @@ public partial class PlanetsProbe
         }
 
         var parent = Tree[here].ParentId;
-        if (parent >= 0 && P.WorldOnScreen(parent) is { Radius: > 0 } above) at["above"] = above.Centre;
+        if (parent >= 0 && P.WorldOnScreen(parent) is { Radius: > 0 } above && App.GetViewport().GetVisibleRect().HasPoint(above.Centre)) at["above"] = above.Centre;
         return at;
     }
 
@@ -245,17 +248,20 @@ public partial class PlanetsProbe
                 samples.Add((ClockSeconds - t0, SkySample(stars)));
                 var span = (float)(samples[^1].T - samples[0].T);
                 var backdrop = samples[0].At.TryGetValue("star 0", out var a) && samples[^1].At.TryGetValue("star 0", out var b) ? a.DistanceTo(b) * To900 / span : 0;
-                // Each 2 s window: the largest move of anything (but a rim, which is relative to its world) in the middle half at the window's start.
+                var upper = Enumerable.Range(1, stars.Count - 1).Select(i => samples[0].At.TryGetValue($"star {i}", out var p) && samples[^1].At.TryGetValue($"star {i}", out var q) ? p.DistanceTo(q) * To900 / span : 0).DefaultIfEmpty(0).Max();
+                // Each 2 s window: the largest move of anything in the middle half at the window's start (a rim point counts by its
+                // motion round its own world's centre, a lower bound of what is seen).
                 var windows = new List<float>();
                 for (var w = 0f; w + PaceWindowSeconds <= span + 1e-3f; w += PaceWindowSeconds)
                 {
                     var from = samples.First(s => s.T >= w).At;
                     var to = samples.First(s => s.T >= w + PaceWindowSeconds - 1e-3).At;
-                    windows.Add(from.Where(e => !e.Key.StartsWith("rim", StringComparison.Ordinal) && middle.HasPoint(e.Value) && to.ContainsKey(e.Key)).Select(e => e.Value.DistanceTo(to[e.Key]) * To900).DefaultIfEmpty(0).Max());
+                    bool InMiddle(KeyValuePair<string, Vector2> e) => middle.HasPoint(e.Key.StartsWith("rim", StringComparison.Ordinal) ? from.GetValueOrDefault("world " + e.Key[4..e.Key.IndexOf('/')]) + e.Value : e.Value);
+                    windows.Add(from.Where(e => InMiddle(e) && to.ContainsKey(e.Key)).Select(e => e.Value.DistanceTo(to[e.Key]) * To900).DefaultIfEmpty(0).Max());
                 }
 
                 Check(backdrop >= PaceBackdropPxPerSecond && windows.Count > 0 && windows.Min() >= PaceWindowPixels,
-                    F($"{SceneName(path)}, surface minute {minutes}: the backdrop at the view's centre moves {backdrop:0.00} px/s (at least {PaceBackdropPxPerSecond}); in each 2 s window something in the middle of the view moves {string.Join(", ", windows.Select(x => F($"{x:0.0}")))} px (at least {PaceWindowPixels})"));
+                    F($"{SceneName(path)}, surface minute {minutes}: the backdrop at the view's centre moves {backdrop:0.00} px/s (at least {PaceBackdropPxPerSecond}; the fastest reference star higher in the view {upper:0.00}); in each 2 s window something in the middle of the view moves {string.Join(", ", windows.Select(x => F($"{x:0.0}")))} px (at least {PaceWindowPixels})"));
                 if (minutes == 0) await Shot($"living-sky-pace-{Slug(path)}");
             }
         }
@@ -279,14 +285,28 @@ public partial class PlanetsProbe
                     var towards = parent >= 0 && P.SkyTransform(parent) is { } above ? above.Origin : Planets.PlanetWorld.Gd(P.Sky.Pole) * 100f;
                     P.AimCameraAlong(FlatTowards(towards));
                     await Until(() => P.CameraSettled, 4);
-                    await Frames(10);
+                    await DragCamera(new Vector2(0, -300)); // look up towards it
+                    await Seconds(1.0);
                 }
 
-                var stars = ReferenceStars();
-                var a = SkySample(stars);
-                P.AdvanceCelestial(TimeSpan.FromSeconds(10)); // [direct] ten seconds of surface time
-                await Frames(2);
-                var speeds = Speeds(a, SkySample(stars), 10);
+                // The camera must hold still across the measurement (a hazard world's ground, a camera still settling): else again.
+                Dictionary<string, float> speeds = [];
+                var steady = false;
+                for (var attempt = 0; attempt < 4 && !steady; attempt++)
+                {
+                    await Until(() => P.CameraSettled && P.Walker.Grounded, 4);
+                    var stars = ReferenceStars();
+                    var cam = P.Camera.GlobalTransform;
+                    var a = SkySample(stars);
+                    P.AdvanceCelestial(TimeSpan.FromSeconds(10)); // [direct] ten seconds of surface time
+                    await Frames(2);
+                    speeds = Speeds(a, SkySample(stars), 10);
+                    var now = P.Camera.GlobalTransform;
+                    steady = cam.Origin.DistanceTo(now.Origin) < 1e-3f && (-cam.Basis.Z).AngleTo(-now.Basis.Z) < Mathf.DegToRad(0.01f);
+                    if (!steady) await Seconds(1);
+                }
+
+                if (!Check(steady, $"{SceneName(path)}, looking {view}: the camera holds still for the measurement")) continue;
                 var ok = speeds.GetValueOrDefault("star") <= CalmBackdropPxPerSecond && speeds.GetValueOrDefault("world") <= CalmCrownPxPerSecond
                     && speeds.GetValueOrDefault("rim") <= CalmRimPxPerSecond && speeds.GetValueOrDefault("moon") <= CalmBeltPxPerSecond && speeds.GetValueOrDefault("above") <= CalmAbovePxPerSecond;
                 Check(ok, F($"{SceneName(path)}, looking {view}: the fastest of each, px/s: {Describe(speeds)} (caps: star {CalmBackdropPxPerSecond}, world {CalmCrownPxPerSecond}, rim {CalmRimPxPerSecond}, moon {CalmBeltPxPerSecond}, above {CalmAbovePxPerSecond})"));
@@ -418,18 +438,23 @@ public partial class PlanetsProbe
         await Frames(2);
         foreach (var (key, to, name) in new[] { (Godot.Key.G, target, "Garden Photos"), (Godot.Key.Backspace, root, "the Starter Sky") })
         {
-            var (landings, transfers) = (P.LandingResettles, P.Transfers);
+            var (landings, transfers, from) = (P.LandingResettles, P.Transfers, App.Navigator.Current);
             var stars = ReferenceStars();
+            // Each star's angle from the world being left, seen from the camera: the camera's own turning does not enter it,
+            // and a landing re-expresses the camera, the worlds and the sky by one rotation, so it must not step then.
+            Vector3? Left() => P.Composition?.FolderId == from ? P.GroundTransform.Origin : P.SkyTransform(from)?.Origin;
+            List<float> Angles() => Left() is { } w ? stars.Select(st => Mathf.RadToDeg(Planets.PlanetWorld.Gd(P.Sky.ToPlanet(st)).AngleTo(w - P.Camera.GlobalPosition))).ToList() : [];
             await Key(key);
             var steps = new List<(string Phase, float Step)>();
-            var last = stars.Select(StarOnScreen).ToList();
+            var last = Angles();
             var t0 = ClockSeconds;
             while (ClockSeconds - t0 < 10 && (P.Busy || P.Transfers == transfers))
             {
                 var phase = P.PhaseName;
                 await Frames(1);
-                var now = stars.Select(StarOnScreen).ToList();
-                var step = Enumerable.Range(0, stars.Count).Where(i => last[i] is not null && now[i] is not null).Select(i => last[i]!.Value.DistanceTo(now[i]!.Value) * To900).DefaultIfEmpty(0).Max();
+                var now = Angles();
+                // Degrees, reported as pixels at the view's centre (13.07 px per degree at 900 px tall).
+                var step = now.Count == last.Count && now.Count > 0 ? Enumerable.Range(0, now.Count).Max(i => Mathf.Abs(now[i] - last[i])) * 900f / P.Camera.Fov : 0;
                 steps.Add((phase == "Flying" && P.PhaseName != "Flying" ? "landing" : phase, step));
                 last = now;
             }
@@ -440,7 +465,7 @@ public partial class PlanetsProbe
             var atLanding = landingFrame >= 0 ? steps[landingFrame].Step : float.NaN;
             Check(App.Navigator.Current == to, $"{key}: flew to {name}");
             Check(landingFrame >= 0 && atLanding <= before + LandingBackdropExtraPixels,
-                F($"  the backdrop does not jump at touchdown: {atLanding:0.00} px in the landing frame against up to {before:0.00} px in the five flight frames before it (the camera turning)"));
+                F($"  the backdrop does not jump at touchdown: the stars' angles from the world left step {atLanding:0.00} px in the landing frame against up to {before:0.00} px in the five flight frames before it (the camera's travel)"));
             Check(P.LandingResettles == landings && P.LastLandingUpError < 2f && P.LargestRouteEndGapMetres is >= 0 and < CelestialRouteEndMetres,
                 F($"  the landing is exact: the world left hangs where it was drawn ({P.LandingResettles - landings} eases), feet first ({P.LastLandingUpError:0.00}°), the route's end {P.LargestRouteEndGapMetres * 100:0.0} cm from the touchdown point"));
             await Until(() => P.CameraSettled, 8);
@@ -467,7 +492,13 @@ public partial class PlanetsProbe
         var overridden = Arg("test-celestial") != null;
         void Stop(bool stop)
         {
-            if (overridden) P.CelestialHeld = stop; // [direct] the window in the background: the same eased shared rate
+            if (overridden)
+            {
+                // [direct] the window in the background, as planets-celestial's focus checks send it: the same eased shared rate.
+                App.HonourFocusLoss = true;
+                GetTree().Root.PropagateNotification((int)(stop ? NotificationApplicationFocusOut : NotificationApplicationFocusIn));
+                if (!stop) App.HonourFocusLoss = false;
+            }
             else App.SetPreferences(App.Preferences with { CelestialMotion = stop ? CelestialMotionSetting.Off : CelestialMotionSetting.Subtle }); // [direct] what the Settings row does
         }
 
@@ -486,14 +517,14 @@ public partial class PlanetsProbe
             var now = SkySample(stars);
             var step = now.Where(e => last.ContainsKey(e.Key)).Select(e => e.Value.DistanceTo(last[e.Key]) * To900).DefaultIfEmpty(0).Max();
             if (steps.Count > 0 && step > steps[^1] + 1e-3f) grew++;
-            if (stoppedAt < 0 && step == 0 && P.CelestialTime.Rate == 0) stoppedAt = ClockSeconds - t0;
+            if (stoppedAt < 0 && step < StillStepPixels && P.CelestialTime.Rate == 0) stoppedAt = ClockSeconds - t0;
             steps.Add(step);
             last = now;
         }
 
         var turned = P.SkyTurnDegrees;
         await Seconds(1.0);
-        Check(stoppedAt > 0 && grew == 0 && steps[^1] == 0 && P.SkyTurnDegrees == turned,
+        Check(stoppedAt > 0 && grew == 0 && steps[^1] < StillStepPixels && P.SkyTurnDegrees == turned,
             F($"{how}: everything, the stars included, slows from {full:0.000} px a frame to a stop in {stoppedAt:0.00} s; no frame's step grew ({grew}); a second later the stars have not turned"));
         // Navigation works while stopped: out and back.
         var target = Child(root, "Garden Photos");
