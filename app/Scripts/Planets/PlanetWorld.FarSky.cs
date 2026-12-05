@@ -69,7 +69,7 @@ public partial class PlanetWorld
 
     /// <summary>The visit's layer (null: none yet) and the job building the next one.</summary>
     private FarSkyLayer? _farLayer;
-    private Task<FarSkyLayer>? _farTask;
+    private Task<(FarSkyLayer Layer, List<UniverseBody>? Stress, int StressAnchor)>? _farTask;
     private int _farTaskGeneration;
 
     /// <summary>Bumped by every arrival and new tree: a job started under an older generation is dropped when collected.</summary>
@@ -235,7 +235,12 @@ public partial class PlanetWorld
         {
             _farTask = null;
             FarSkyLayer? made = null;
-            try { made = done.Result; }
+            try
+            {
+                var (layer, stress, stressAnchor) = done.Result;
+                made = layer;
+                if (stress != null) (_farStressBodies, _farStressParent) = (stress, stressAnchor); // kept for the visit's merges
+            }
             catch (Exception e) { GD.PushWarning($"far layer job failed: {e.GetBaseException().Message}"); }
             if (made != null && _farTaskGeneration == _farGeneration && _current != null && made.Scene.Occupied == _current.FolderId) ApplyFarLayer(made);
         }
@@ -281,7 +286,8 @@ public partial class PlanetWorld
             Tuning = FarTuning,
         };
         var stress = StressPopulation();
-        var stressBodies = stress > 0 ? StressBodies(scene, stress) : null;
+        var stressAnchor = scene.Parent >= 0 ? scene.Parent : scene.Occupied;
+        var stressKept = _farStressParent == stressAnchor ? _farStressBodies : null;
         var lookCache = new Dictionary<int, WorldLook>();
         job = job with
         {
@@ -298,13 +304,16 @@ public partial class PlanetWorld
             try
             {
                 var j = job;
-                if (stressBodies != null && !j.ReuseLayout)
+                if (stress > 0 && !j.ReuseLayout)
                 {
+                    // The diagnostic population is made here, on the worker (an in-memory tree and its layout: tens of ms).
+                    var stressBodies = stressKept ?? StressBodies(stressAnchor, stress);
                     var layout = OverviewAttention.SurfaceLayout(tree, j.Visible, j.Root, j.OnTheWay, j.Attention!);
                     j = j with { Layout = layout.Concat(stressBodies).ToList() };
+                    return (FarSkyLayer.Build(j), stressBodies, stressAnchor);
                 }
 
-                return FarSkyLayer.Build(j);
+                return (FarSkyLayer.Build(j), (List<UniverseBody>?)null, stressAnchor);
             }
             finally
             {
@@ -695,12 +704,10 @@ public partial class PlanetWorld
     /// The diagnostic population's bodies: an in-memory tree of the vast fixture's shape (regions, sectors, clusters, systems and
     /// moons, fan-out 6, twelve moons) cut at <paramref name="count"/> folders, laid out by the overview's layout and hung as a
     /// sibling of the world you stand on (under the world above; under it, as omitted children, at the tree's root). Synthetic
-    /// ids from <see cref="FarStressIdBase"/>; made once per visit's world above.
+    /// ids from <see cref="FarStressIdBase"/>. Made on the far layer's worker, once per world above (the caller keeps it).
     /// </summary>
-    private List<UniverseBody> StressBodies(FarSkyScene scene, int count)
+    private static List<UniverseBody> StressBodies(int anchor, int count)
     {
-        var anchor = scene.Parent >= 0 ? scene.Parent : scene.Occupied;
-        if (_farStressBodies != null && _farStressParent == anchor) return _farStressBodies;
         var tree = new FsTree(new DataSourceInfo(DataOrigin.Synthetic, "synthetic://sky-population", "sky population"));
         var batch = new ScanBatch();
         batch.NewNodes.Add(new NodeRecord(0, -1, "Population", NodeKind.Directory, 0, 0, 0, null, null, null, 0, DirScanState.Complete));
@@ -735,8 +742,6 @@ public partial class PlanetWorld
             bodies.Add(b with { NodeId = id, ParentId = parent, Offset = b.ParentId < 0 ? offset : b.Offset, Discovery = Discovery.Listed });
         }
 
-        _farStressBodies = bodies;
-        _farStressParent = anchor;
         return bodies;
     }
 

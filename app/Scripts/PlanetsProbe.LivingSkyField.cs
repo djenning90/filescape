@@ -282,8 +282,21 @@ public partial class PlanetsProbe
         var turning = await FrameTimes(4, turn: true, far);
         var c = P.FarCounts;
         Log(F($"perf stress population {n}: {c.Laid} far bodies, {P.FarAccepted} drawn one by one ({c.Globes} globes and {c.Clusters} hazes in view), {c.Folded} folded; job {P.FarLastJobMs:0} ms; standing {FrameStats(standing)}; turning {FrameStats(turning)}; far layer main thread {FrameStats(far)}; taking a layer in: last {P.FarLastApplyMs:0.00} ms, longest {P.FarLongestApplyMs:0.00} ms over {P.FarJobs} jobs"));
+        await FarApplyAgain($"stress {n}");
         await Shot($"living-sky-stress-{n}");
         Check(true, "stress: measured (the numbers are the result)");
+    }
+
+    /// <summary>
+    /// Forces one more append-only merge and logs how long taking it in took on the main thread: the first layer taken in
+    /// includes the methods' first compilation (JIT), a later one is the steady cost (LSKY-22's ≤ 2 ms budget).
+    /// </summary>
+    private async Task FarApplyAgain(string what)
+    {
+        var jobs = P.FarJobs;
+        P.FarRelayoutNowForProbe();
+        await Until(() => P.FarJobs > jobs, 20);
+        Log(F($"perf {what}: a later merge taken in on the main thread in {P.FarLastApplyMs:0.00} ms (job {P.FarLastJobMs:0} ms on a worker; the longest so far {P.FarLongestApplyMs:0.00} ms, the first one including compilation)"));
     }
 
     /// <summary>Frame times (ms) over <paramref name="seconds"/> of wall time, standing still or turning with the arrow key; the far layer's own main-thread ms per frame go into <paramref name="far"/>.</summary>
@@ -332,6 +345,7 @@ public partial class PlanetsProbe
         await FrameTimes(3, turn: false, far);
         Log(F($"perf vast: far layer main thread standing {FrameStats(far)} (simulated clock: costs, not frame rates); taking a layer in: longest {P.FarLongestApplyMs:0.00} ms over {P.FarJobs} jobs"));
         Check(P.FarAccepted >= VastDrawnMinimum, F($"vast: at the Vast root fully listed, {P.FarAccepted} far bodies are drawn one by one (at least {VastDrawnMinimum}); {c.Laid} laid out, {c.Folded} folded into clusters; the last job took {P.FarLastJobMs:0} ms on a worker"));
+        await FarApplyAgain("vast");
         await NebulaKept("vast", "arrival");
         await Shot("living-sky-vast-arrival");
         await FarCloseUps("living-sky-vast-arrival");
