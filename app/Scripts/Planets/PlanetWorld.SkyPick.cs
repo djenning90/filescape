@@ -494,5 +494,25 @@ public partial class PlanetWorld
 
     /// <summary>Slice N's part of the probe state's <c>"sky"</c> object (see PlanetWorld.SkyHighlight).</summary>
     private string SkyPickStateJson() => System.FormattableString.Invariant(
-        $",\"hover\":{_hovered},\"hoverKind\":\"{(_hoverHit.Sky ? _hoverHit.Kind.ToString() : "")}\",\"hoverHeld\":{_skyHoverHeld},\"focused\":{_skyFocusedId},\"focusSteps\":{SkyFocusSteps},\"farFaces\":{FarDoubleClickFaces},\"farDrawn\":{FarSkyCandidates().Count},\"fakeFar\":{(FakeFarOn ? _fakeFar.Count : 0)}");
+        $",\"hover\":{_hovered},\"hoverKind\":\"{(_hoverHit.Sky ? _hoverHit.Kind.ToString() : "")}\",\"hoverHeld\":{_skyHoverHeld},\"focused\":{_skyFocusedId},\"focusSteps\":{SkyFocusSteps},\"farFaces\":{FarDoubleClickFaces},\"farDrawn\":{FarSkyCandidates().Count},\"fakeFar\":{(FakeFarOn ? _fakeFar.Count : 0)},\"farOnScreen\":{(ClickableFarWorld() is { } cf ? $"[{cf.Id},{cf.Centre.X:0},{cf.Centre.Y:0},{cf.Pixels:0.#}]" : "null")}");
+
+    /// <summary>
+    /// The largest far world drawn now that a click at its centre would pick, clear of the screen's edges and the HUD (the
+    /// real-input probe's target, as <c>worldOnScreen</c> is for neighbours), or null. Viewport units.
+    /// </summary>
+    public (int Id, Vector2 Centre, float Pixels)? ClickableFarWorld()
+    {
+        var size = GetViewport().GetVisibleRect().Size;
+        foreach (var c in FarSkyCandidates().Where(c => c.Pickable && c.Kind == SkyCandidateKind.Far).OrderByDescending(c => c.DrawnPixels).Take(ClickableFarTries).ToList())
+        {
+            var at = new Vector2(c.ScreenCentre.X, c.ScreenCentre.Y);
+            if (at.X < 60 || at.Y < 160 || at.X > size.X - 60 || at.Y > size.Y - 120 || OverHud(at)) continue; // as ClickableWorld: clear of the edges and the HUD bars
+            if (PickHit(at, -1).Id == c.Id) return (c.Id, at, c.DrawnPixels);
+        }
+
+        return null;
+    }
+
+    /// <summary>How many of the largest far worlds <see cref="ClickableFarWorld"/> tries (each costs one pick).</summary>
+    private const int ClickableFarTries = 8;
 }

@@ -74,6 +74,12 @@
   indicator's button resuming it, Enter landing on a world and Backspace returning, and T again keeping what was learned.
 
 
+  -SkyFar (AD-107 slice N, LSKY-18; 2026-12-04) on the Starter Sky with the recording test shell and the stand-in far
+  layer (--test-sky-fake-far=24, until slice U's far layer is merged; the state then names slice U's bodies the same way):
+  a real right-drag looks up; the real cursor on a far world hovers it (planets.sky.hover, hoverKind Far, a hover ring);
+  a real click selects it and nothing departs; a real double-click selects and faces it (sky.farFaces) and does not
+  depart (D2); a real left-drag across one selects nothing. Targets come from planets.sky.farOnScreen.
+
   -Depart (PLANET-120..123, AD-84, 2026-11-20) with real keys on the Starter Sky: J, "old bridge", Shift+Enter (Straight
   there) runs to the pad on the way down before warping; Backspace leaves by the way back; the same choice with a real Esc
   in the run is taken back (still home, history as before); a real click on a world, F faces it, F again turns back.
@@ -170,7 +176,7 @@
   .\tools\os-planets-probe.ps1 -Exe "...\FileScape.exe" -Out C:\dir [-ReproOnly | -Route | -Tutorial | -Hazard [-Recovery] | -Play | -Audio | -Landmarks | -Dialogs | -OverviewEnter | -Depart | -Gallery [-GalleryRoot <dir>] | -Screenshot [-SkipChooser] | -ShotCheck default|reveal|clipboard|close-burst [-ShotWindow WxH] | -Look [-LookPrefs default|usual|reversed] | -Discovery -DiscoveryRoot <dir> | -InputFocus [-ReaderRoot \\wsl.localhost\…] [-RealOpen]]
 #>
 param([string]$Exe, [string]$Out, [switch]$ReproOnly, [switch]$Route, [switch]$Tutorial, [switch]$Hazard, [switch]$Recovery, [switch]$Play, [switch]$Audio, [switch]$Landmarks, [string]$HearthWorld = 'Constellations', [string]$AudioRoot = 'sample', [string]$AudioWindow = '1600x900',
-  [switch]$InputFocus, [string]$ReaderRoot = '', [switch]$RealOpen, [switch]$Discovery, [string]$DiscoveryRoot = '', [switch]$Look, [ValidateSet('default', 'usual', 'reversed')][string]$LookPrefs = 'default', [switch]$Dialogs, [switch]$OverviewEnter, [switch]$Depart, [switch]$Gallery, [string]$GalleryRoot = '', [switch]$AirIntent, [switch]$Screenshot, [switch]$SkipChooser, [ValidateSet('default', 'reveal', 'clipboard', 'close-burst')][string]$ShotCheck, [string]$ShotWindow = '3840x2160', [switch]$Steps, [int]$StateIntervalMs = -1)
+  [switch]$InputFocus, [string]$ReaderRoot = '', [switch]$RealOpen, [switch]$Discovery, [string]$DiscoveryRoot = '', [switch]$Look, [ValidateSet('default', 'usual', 'reversed')][string]$LookPrefs = 'default', [switch]$Dialogs, [switch]$OverviewEnter, [switch]$Depart, [switch]$Gallery, [string]$GalleryRoot = '', [switch]$AirIntent, [switch]$Screenshot, [switch]$SkipChooser, [ValidateSet('default', 'reveal', 'clipboard', 'close-burst')][string]$ShotCheck, [string]$ShotWindow = '3840x2160', [switch]$Steps, [switch]$SkyFar, [int]$StateIntervalMs = -1)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'os-input-probe.ps1')
 Add-Type -TypeDefinition @"
@@ -371,12 +377,13 @@ function Launch {
   $root = if ($script:LaunchRoot) { $script:LaunchRoot } elseif ($Audio) { $AudioRoot } else { 'sample' }
   $winArg = if ($script:LaunchWindow) { $script:LaunchWindow } elseif ($Audio) { $AudioWindow } else { '1600x900' }
   $a = if ($Tutorial) { @('--', '--window=1600x900', '--ui-scale=1', "`"--state-file=$state`"", "`"--prefs=$prefs`"") } else { @('--', "`"--root=$root`"", '--vis=planets', "--window=$winArg", '--ui-scale=1', "`"--state-file=$state`"", "`"--prefs=$prefs`"") }
-  if ($Play -or $Landmarks -or $Discovery -or $Dialogs -or $OverviewEnter -or $Depart -or $Gallery -or ($InputFocus -and -not $script:RealShell)) { $a += '--test-shell=record' }
+  if ($Play -or $Landmarks -or $Discovery -or $Dialogs -or $OverviewEnter -or $Depart -or $Gallery -or $SkyFar -or ($InputFocus -and -not $script:RealShell)) { $a += '--test-shell=record' }
+  if ($SkyFar) { $a += '--test-sky-fake-far=24' } # AD-107: the stand-in far layer (PlanetWorld.SkyFakeFar) until slice U's is merged
   if ($Screenshot -and $script:ShotClip -ne 'real') { $a += '--test-shell=record' } # SHOT-13: a non-text clipboard is never overwritten
   if ($Discovery) { $a += '--test-broad' } # PLANET-76: only discovery lists the fixture (as on a drive root)
   if ($script:RootLook) { $a += "--test-root-look=$($script:RootLook)" } # PLANET-119: a fixture with a root's look, never a real root
   # Stream 2 (2026-11-19): presses timed from the state file need it fresh (every frame for -Hazard and -Look).
-  $interval = if ($StateIntervalMs -ge 0) { $StateIntervalMs } elseif ($Hazard -or $Look -or $Depart -or $Gallery -or $AirIntent -or $Steps -or $Route) { 0 } else { -1 }
+  $interval = if ($StateIntervalMs -ge 0) { $StateIntervalMs } elseif ($Hazard -or $Look -or $Depart -or $Gallery -or $AirIntent -or $Steps -or $Route -or $SkyFar) { 0 } else { -1 }
   if ($interval -ge 0) { $a += "--state-interval-ms=$interval" }
   # -Audio: the app records what it mixed to a WAV (FILESCAPE_AUDIO_RECORD, SkyAudio) so gaps can be found in the output.
   if ($Audio) { $env:FILESCAPE_AUDIO_RECORD = (Join-Path $Out 'output.wav') } else { Remove-Item Env:FILESCAPE_AUDIO_RECORD -ErrorAction SilentlyContinue }
@@ -460,6 +467,41 @@ try {
   Start-Sleep -Seconds 3 # the establishing shot
   $s = State
   Check ($s.planets -and $s.planets.phase -eq 'Walking') "arrives on the Starter Sky on foot (phase=$($s.planets.phase))"
+
+  if ($SkyFar) {
+    # AD-107 slice N (LSKY-18): real hover, click, double-click and drag on a far world in the surface sky (see the header).
+    function Sky { return (State).planets.sky }
+    function Far-Target { $f = (Sky).farOnScreen; if ($f) { return @([int]$f[0], [int]$f[1], [int]$f[2], [double]$f[3]) }; return $null }
+    Client-Pos $script:w 800 450; Drag 'right' 0 -200 # look up at the sky
+    Start-Sleep -Milliseconds 1500
+    $t = Far-Target
+    if (-not $t) { Check $false "a far world is on screen to aim at (planets.sky.farOnScreen; drawn $((Sky).farDrawn))"; throw "no far world on screen: stopping" }
+    Log "a far world on screen: #$($t[0]) at ($($t[1]), $($t[2])), $($t[3]) px"
+    Shot 'sky-far-before' | Out-Null
+    Client-Pos $script:w $t[1] $t[2]; Start-Sleep -Milliseconds 500
+    $k = Sky
+    Check ($k.hover -eq $t[0] -and $k.hoverKind -eq 'Far' -and @($k.rings | Where-Object { $_[0] -eq 'hover' -and $_[1] -eq $t[0] }).Count -eq 1) "the real cursor on far world #$($t[0]) hovers it with a ring (hover $($k.hover), kind '$($k.hoverKind)', $(@($k.rings).Count) ring(s))"
+    Shot 'sky-far-hover' | Out-Null
+    $transfers = (State).planets.transfers
+    $t = Far-Target; Client-Click $script:w $t[1] $t[2]; Start-Sleep -Milliseconds 800
+    $s = State
+    Check ($s.selected -eq $t[0] -and $s.planets.transfers -eq $transfers -and $s.planets.phase -eq 'Walking') "a real click on far world #$($t[0]) selects it and nothing departs (selected $($s.selected), transfers $transfers -> $($s.planets.transfers))"
+    Hold-Key 'Escape' 60; Start-Sleep -Milliseconds 500
+    $faces = [int](Sky).farFaces
+    $t = Far-Target; Client-DoubleClick $script:w $t[1] $t[2]; Start-Sleep -Milliseconds 1500
+    $s = State
+    Check ($s.selected -eq $t[0] -and [int]$s.planets.sky.farFaces -eq $faces + 1 -and $s.planets.transfers -eq $transfers -and $s.planets.phase -eq 'Walking') "a real double-click on far world #$($t[0]) selects and faces it and does not depart (faces $faces -> $($s.planets.sky.farFaces), transfers $($s.planets.transfers), phase $($s.planets.phase); D2)"
+    Shot 'sky-far-double-click' | Out-Null
+    Hold-Key 'Escape' 60; Start-Sleep -Milliseconds 800
+    $t = Far-Target
+    if ($t) {
+      Client-Pos $script:w ($t[1] - 40) $t[2]; Drag 'left' 80 0
+      $s = State
+      Check ($s.selected -ne $t[0] -and $s.planets.transfers -eq $transfers) "a real left-drag across far world #$($t[0]) selects nothing (selected $($s.selected))"
+    } else { Check $false "a far world on screen to drag across" }
+    Shot 'end' | Out-Null
+    exit $fails
+  }
 
   if ($Screenshot) {
     # SHOT-01..13 (2026-11-29) with real keys, the real mouse and the real clipboard; see the header. Every key and click
