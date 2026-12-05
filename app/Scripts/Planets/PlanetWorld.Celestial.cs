@@ -96,6 +96,13 @@ public partial class PlanetWorld
     /// <summary>The window is in the background or minimised: the motion eases to a stop and goes on when it returns (CMOT-16).</summary>
     public bool CelestialHeld { get; set; }
 
+    /// <summary>
+    /// [direct] Holds the clock as the background does (the same 2 s ease to a stop, both views), without taking the window's
+    /// focus, so a probe can still look and click (planets-living-sky's transition compares the far layer before and after an
+    /// overview round trip at one surface time). Never set outside probes.
+    /// </summary>
+    public bool CelestialHeldForProbe { get; set; }
+
     /// <summary>The measurement arguments, given when the world is made. An overriding setting always wins over the preferences.</summary>
     public CelestialInstruments CelestialInstruments
     {
@@ -138,7 +145,7 @@ public partial class PlanetWorld
     private void UpdateCelestialClock(double deltaSeconds)
     {
         _celestialClock.SurfaceShown = SurfaceShown;
-        _celestialClock.Advance(deltaSeconds, CelestialHeld);
+        _celestialClock.Advance(deltaSeconds, CelestialHeld || CelestialHeldForProbe);
         CelestialNow = _celestialClock.Seconds;
         SurfaceNow = _celestialClock.SurfaceSeconds;
     }

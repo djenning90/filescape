@@ -170,14 +170,13 @@ public partial class PlanetsProbe
     }
 
     /// <summary>
-    /// LSKY-6's far part: with the clock held (as in the background: the eased rate 0, both views), an overview round trip
+    /// LSKY-6's far part: with the clock held ([direct], as in the background: the eased rate 0, both views), an overview round trip
     /// with a ten-minute stay leaves every far body drawn in view where it was on screen, with the camera back where it was:
     /// opening and closing the overview merges what was discovered meanwhile but never moves a body (append-only).
     /// </summary>
     private async Task TransitionFarHeld()
     {
-        App.HonourFocusLoss = true;
-        GetTree().Root.PropagateNotification((int)NotificationApplicationFocusOut); // [direct] the background's hold
+        P.CelestialHeldForProbe = true; // [direct] the background's hold, without taking the window's focus
         await Until(() => P.CelestialTime.Rate <= 0, 4);
         var along = await FrameCrown(); // the overview's return levels the view: the same look is taken again after it
         await Until(() => P.FarReady, FarReadySeconds);
@@ -196,8 +195,7 @@ public partial class PlanetsProbe
         await Seconds(0.3);
         var cam1 = P.Camera.GlobalTransform;
         var at1 = OnScreen();
-        GetTree().Root.PropagateNotification((int)NotificationApplicationFocusIn);
-        App.HonourFocusLoss = false;
+        P.CelestialHeldForProbe = false;
         var common = at0.Keys.Where(at1.ContainsKey).ToList();
         var px = common.Select(id => at0[id].DistanceTo(at1[id]) * To900).DefaultIfEmpty(float.NaN).Max();
         var turned = Mathf.RadToDeg(cam0.Basis.Z.AngleTo(cam1.Basis.Z));
