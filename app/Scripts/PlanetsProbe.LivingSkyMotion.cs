@@ -616,6 +616,13 @@ public partial class PlanetsProbe
         var b = name == "overview" ? P.UniverseOnScreen().ToDictionary(w => $"globe {w.Id}", w => w.At) : SkySample(stars);
         var span = (float)(ClockSeconds - t0);
         var means = a.Where(e => b.ContainsKey(e.Key)).GroupBy(e => e.Key.Split(' ')[0]).Select(g => F($"{g.Key} {g.Average(e => e.Value.DistanceTo(b[e.Key])) * To900 / span:0.00} ({g.Count()})"));
+        // Where the reference stars are predicted to go (the sky's orientation through the camera), to compare with the
+        // backdrop's own features in the clip's frames: this pins the shader's sense of the turn against SkyFrame's.
+        foreach (var (key, from) in a.Where(e => e.Key.StartsWith("star", StringComparison.Ordinal)))
+        {
+            if (b.TryGetValue(key, out var to)) Log(F($"  {key}: ({from.X:0},{from.Y:0}) → ({to.X:0},{to.Y:0}) in viewport units over {span:0.0} s"));
+        }
+
         Log(F($"clip {name}: over {span:0.0} s the fastest of each, px/s: {Describe(Speeds(a, b, span))}; the mean of each: {string.Join(", ", means)}"));
         await Shot($"living-sky-clip-{name}");
         if (name == "overview")
