@@ -281,7 +281,7 @@ public partial class PlanetsProbe
         var standing = await FrameTimes(4, turn: false, far);
         var turning = await FrameTimes(4, turn: true, far);
         var c = P.FarCounts;
-        Log(F($"perf stress population {n}: {c.Laid} far bodies, {P.FarAccepted} drawn one by one ({c.Globes} globes and {c.Clusters} hazes in view), {c.Folded} folded; job {P.FarLastJobMs:0} ms; standing {FrameStats(standing)}; turning {FrameStats(turning)}; far layer main thread {FrameStats(far)}"));
+        Log(F($"perf stress population {n}: {c.Laid} far bodies, {P.FarAccepted} drawn one by one ({c.Globes} globes and {c.Clusters} hazes in view), {c.Folded} folded; job {P.FarLastJobMs:0} ms; standing {FrameStats(standing)}; turning {FrameStats(turning)}; far layer main thread {FrameStats(far)}; taking a layer in: last {P.FarLastApplyMs:0.00} ms, longest {P.FarLongestApplyMs:0.00} ms over {P.FarJobs} jobs"));
         await Shot($"living-sky-stress-{n}");
         Check(true, "stress: measured (the numbers are the result)");
     }
@@ -330,7 +330,7 @@ public partial class PlanetsProbe
         var c = P.FarCounts;
         var far = new List<double>();
         await FrameTimes(3, turn: false, far);
-        Log(F($"perf vast: far layer main thread standing {FrameStats(far)} (simulated clock: costs, not frame rates)"));
+        Log(F($"perf vast: far layer main thread standing {FrameStats(far)} (simulated clock: costs, not frame rates); taking a layer in: longest {P.FarLongestApplyMs:0.00} ms over {P.FarJobs} jobs"));
         Check(P.FarAccepted >= VastDrawnMinimum, F($"vast: at the Vast root fully listed, {P.FarAccepted} far bodies are drawn one by one (at least {VastDrawnMinimum}); {c.Laid} laid out, {c.Folded} folded into clusters; the last job took {P.FarLastJobMs:0} ms on a worker"));
         await NebulaKept("vast", "arrival");
         await Shot("living-sky-vast-arrival");

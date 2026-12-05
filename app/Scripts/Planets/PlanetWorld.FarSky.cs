@@ -56,8 +56,8 @@ public partial class PlanetWorld
     /// <summary>Synthetic ids of the diagnostic population start here: far above any tree's ids, never a folder.</summary>
     private const int FarStressIdBase = 1 << 29;
 
-    /// <summary>The diagnostic population's extent and distance from the world you stand on, overview metres: bodies of 1.2–4 m then span about 1–20 px, so the level of detail and the globe cap are exercised.</summary>
-    private const float StressExtentMetres = 400f;
+    /// <summary>The diagnostic population's extent and distance from the world you stand on, overview metres: bodies of 1.2–4 m then span about 4–20 px, so the level of detail and the globe cap are exercised.</summary>
+    private const float StressExtentMetres = 150f;
 
     /// <summary>Segments of a far globe's sphere (radial × rings ≈ 100 triangles): a globe is at most 48 px across.</summary>
     private const int FarGlobeRadialSegments = 10, FarGlobeRings = 5;
@@ -314,6 +314,19 @@ public partial class PlanetWorld
 
     /// <summary>Takes a finished layer: a full re-place shows it afresh (the layer fades in); a merge or a new level of detail only adds and folds.</summary>
     private void ApplyFarLayer(FarSkyLayer layer)
+    {
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        ApplyFarLayerNow(layer);
+        FarLastApplyMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        FarLongestApplyMs = Math.Max(FarLongestApplyMs, FarLastApplyMs);
+    }
+
+    /// <summary>The main-thread milliseconds of the last far layer taken in, and the longest this session (LSKY-22's apply budget).</summary>
+    public double FarLastApplyMs { get; private set; }
+
+    public double FarLongestApplyMs { get; private set; }
+
+    private void ApplyFarLayerNow(FarSkyLayer layer)
     {
         FarJobs++;
         FarLastJobMs = layer.Elapsed.TotalMilliseconds;
