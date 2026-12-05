@@ -56,8 +56,8 @@ public partial class PlanetWorld
     /// <summary>Synthetic ids of the diagnostic population start here: far above any tree's ids, never a folder.</summary>
     private const int FarStressIdBase = 1 << 29;
 
-    /// <summary>The diagnostic population's extent and distance from the world you stand on, overview metres: bodies of 1.2–4 m then span about 4–20 px, so the level of detail and the globe cap are exercised.</summary>
-    private const float StressExtentMetres = 150f;
+    /// <summary>The diagnostic population's root hangs this far from the world you stand on, overview metres (inside it, as at the Vast root, so the level of detail and the caps are exercised).</summary>
+    private const float StressOffsetMetres = 40f;
 
     /// <summary>Segments of a far globe's sphere (radial × rings ≈ 100 triangles): a globe is at most 48 px across.</summary>
     private const int FarGlobeRadialSegments = 10, FarGlobeRings = 5;
@@ -208,6 +208,7 @@ public partial class PlanetWorld
         }
 
         _farPixelsPerRadian = GetViewport().GetVisibleRect().Size.Y / (2f * MathF.Tan(Mathf.DegToRad(_camera.Fov) / 2f));
+        if (_current != null) EnsureFarNodes(); // once, with the first world (its shader load is not part of taking a layer in)
         PumpFarSky(tree);
         _farDrawn.Clear();
         _farDrawnIndex.Clear();
@@ -359,7 +360,6 @@ public partial class PlanetWorld
         }
 
         RebuildFarDrawList();
-        EnsureFarNodes();
     }
 
     /// <summary>What should be drawn one by one: the accepted bodies and every pinned member.</summary>
@@ -724,17 +724,15 @@ public partial class PlanetWorld
 
         tree.Apply(batch);
         var laid = UniverseLayout.Compute(tree, null, 0, null, new UniverseLayout.Attention { Foci = [new AttentionFocus(0, 0)], Budget = count + 1 });
-        // Shrunk to StressExtentMetres and hung that far beside the world you stand on, so most of it is resolved and drawn (a
-        // cost test of a full sky, not a picture of a real one): the beyond halo carries it.
-        var reach = MathF.Max(1f, laid.Count > 0 ? laid.Max(b => b.Position.Length()) : 1f);
-        var shrink = StressExtentMetres / reach;
-        var offset = new NVector3(StressExtentMetres, StressExtentMetres * 0.2f, -StressExtentMetres * 0.6f);
+        // Hung StressOffsetMetres beside the world you stand on, so you look at it from inside, as from the Vast root: near
+        // systems resolve and far ones fold (a cost test of a full sky; shrinking it instead piled its worlds on each other).
+        var offset = new NVector3(StressOffsetMetres, StressOffsetMetres * 0.25f, -StressOffsetMetres * 0.6f);
         var bodies = new List<UniverseBody>(laid.Count);
         foreach (var b in laid)
         {
             var id = FarStressIdBase + b.NodeId;
             var parent = b.ParentId < 0 ? anchor : FarStressIdBase + b.ParentId;
-            bodies.Add(b with { NodeId = id, ParentId = parent, Offset = b.ParentId < 0 ? offset : b.Offset * shrink, Position = b.Position * shrink, Discovery = Discovery.Listed });
+            bodies.Add(b with { NodeId = id, ParentId = parent, Offset = b.ParentId < 0 ? offset : b.Offset, Discovery = Discovery.Listed });
         }
 
         _farStressBodies = bodies;
