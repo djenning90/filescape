@@ -29,7 +29,8 @@ namespace FileScape.App;
 /// path and places panel; <c>PlanetsProbe.Landmarks.cs</c>), planets-lookouts (PLANET-55/56, PLANET-73..75: the telescope from its approach, scenery that answers, the
 /// bell tower and the lighthouse; <c>PlanetsProbe.Lookouts.cs</c>), planets-music (AD-79, AD-85: which music plays where — the overlook, the telescope and its departure, the overview — and its playback;
 /// <c>PlanetsProbe.Music.cs</c>), planets-celestial (CMOT-1..21: the worlds' slow motion, its setting and its clock;
-/// <c>PlanetsProbe.Celestial.cs</c>), planets-screenshot (SHOT-01..13: F12 and the camera button in every view, a clean and still frame,
+/// <c>PlanetsProbe.Celestial.cs</c>), planets-living-sky (LSKY-1..23: the living surface sky, AD-107; <c>PlanetsProbe.LivingSky.cs</c>
+/// and its slices' files), planets-screenshot (SHOT-01..13: F12 and the camera button in every view, a clean and still frame,
 /// the file and the recorded clipboard, bursts and the bound, panels open, a failing folder; <c>PlanetsProbe.Screenshot.cs</c>), planets-reel (a short recording) and planets-camera-trace (a
 /// frame-by-frame trace of the overview camera for comparing a refactor). Timing: waits use <see cref="ProbeBase"/>'s
 /// clock, which is simulated time while a movie is written, so the same thresholds hold for a recording; frame times
@@ -74,6 +75,7 @@ public partial class PlanetsProbe : ProbeBase
         TrackMusic(); // PlanetsProbe.Music.cs
         TrackTravelFrame(); // PlanetsProbe.Travel.cs
         TrackPlayFrame(delta); // PlanetsProbe.Detail.cs
+        TrackLivingSkyFrame(); // PlanetsProbe.LivingSky.cs (AD-107)
         if (!_recording || !P.Active) return;
         var phase = P.PhaseName;
         _frames.Add((delta * 1000, phase));
@@ -132,6 +134,7 @@ public partial class PlanetsProbe : ProbeBase
         else if (Mode == "planets-relief") await ReliefRun(); // PlanetsProbe.Relief.cs (PLANET-59)
         else if (Mode == "planets-sky") await SkyRun(); // PlanetsProbe.Sky.cs (PLANET-60)
         else if (Mode == "planets-celestial") await CelestialRun(); // PlanetsProbe.Celestial.cs (CMOT-1..21, AD-106)
+        else if (Mode == "planets-living-sky") await LivingSkyRun(); // PlanetsProbe.LivingSky.cs (LSKY-1..23, AD-107)
         else if (Mode == "planets-overview-discovery") await OverviewDiscoveryRun(); // PlanetsProbe.Discovery.cs (PLANET-76..78)
         else if (Mode == "planets-play-discovery") await PlayDiscoveryRun(); // PlanetsProbe.Detail.cs (PLANET-90)
         else if (Mode == "planets-overview-navigate") await OverviewNavigateRun(); // PlanetsProbe.Detail.cs (PLANET-91..93)

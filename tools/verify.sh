@@ -331,6 +331,10 @@ if [[ "$LEVEL" == full || "$LEVEL" == release ]]; then
   # CMOT-1..21 (AD-106): the worlds' slow motion: its Settings row by mouse and keys, the clock through Off, a background
   # window, the overview and a skip; then the surface's and the overview's own checks.
   journey planets-celestial planets-celestial.log 300 --automate=planets-celestial --root=sample --vis=planets --test-shell=record --ui-scale=1 --tier=functional
+  # LSKY-1..23 (AD-107): the living surface sky, --part=all (PlanetsProbe.LivingSky.cs). Slice F's part "clock": the surface's
+  # time holds while the overview is open (its flash and pull-back show the universe, never the frozen surface) and resumes
+  # exactly; the slices add their parts to "all". Subtle is fixed so a system asking for less motion cannot stop the clock.
+  journey planets-living-sky planets-living-sky.log 400 --automate=planets-living-sky --root=sample --vis=planets --test-shell=record --ui-scale=1 --tier=functional --test-celestial=subtle
   # PLANET-67/68: vertical look (drags up and down) on arrival, after and while walking, the overlook view, after a
   # landing, a Hazard World and the overview; every step of a sweep tilts the view; the wheel zooms during the arrival.
   journey planets-look planets-look.log 250 --automate=planets-look --root=sample --vis=planets --test-shell=record --ui-scale=1 --tier=functional
