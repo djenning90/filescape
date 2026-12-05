@@ -50,12 +50,12 @@ including the transition (places 0.000 px after a 10-minute overview stay), the 
 frame, the shared layout and true angular size, picking, occlusion, labels, rings, focus and far travel on the real layer,
 the extended screenshot instant. **Failed:** LSKY-1's forward-horizon item (0.28-0.95 px/s; every 2 s window passes) and
 LSKY-4/7's written 2.5° (2.81° measured, within the drift's 2.9° bound) — decisions for David; one check each in
-planets-near-far-sample (pad name against a drifting crown name) and planets-lookouts (instrument). **Unknown:** everything
+planets-near-far-sample (pad name against a drifting crown name); planets-lookouts' instrument check was fixed afterwards (80 / 0). **Unknown:** everything
 about how the motion looks and feels (no clip watched), the OS real-input probe (`-SkyFar`, not run), David's home tree.
 
 **Verification (final build):** WSL Core 1,378 / 0 / 23; Windows Core 1,376 / 0 / 25; smoke tier 16 of 16; behaviour baseline
 identical with main `ad66c5b` (819,177 bytes); planets-living-sky 219 / 21 (only LSKY-1), -vast 4 / 0, -celestial 209 / 0,
--screenshot 181 / 0, -selection-actions 45 / 0, -near-far-sample 18 / 1, -lookouts 79 / 1; doc coverage 773 of 775 (the 2
+-screenshot 181 / 0, -selection-actions 45 / 0, -near-far-sample 18 / 1, -lookouts 79 / 1 (80 / 0 after the instrument fix in `646a448`); doc coverage 773 of 775 (the 2
 known). Performance (`evidence\2026-12-04-sky\perf-final\README.txt`, re-measured on this build): walking within budget
 of before; far and celestial sections median 0.06-0.28 ms; single 11-20 ms section frames and the first layer of a session
 (6.9-11.4 ms) fail their budgets; 6,000 synthetic far bodies (with the pick cost now included) p95 4.9-5.0 ms, 20,000

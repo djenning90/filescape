@@ -161,7 +161,7 @@ Build: `staging-20261205-092515-3795108` (commit `fa70485`), staged with `tools/
 - **Smoke tier:** 16 of 16 (`evidence\2026-12-04-sky\review-smoke`), including planets-audio-gaps 9/0 and planets-sound 35/0.
 - **Journeys** (`evidence\2026-12-04-sky\review-final`, sim clock): planets-living-sky 219 / 21 (all 21 are LSKY-1's
   forward-horizon checks), planets-living-sky-vast 4 / 0, planets-celestial 209 / 0, planets-screenshot 181 / 0,
-  planets-selection-actions 45 / 0, planets-near-far-sample 18 / 1, planets-lookouts 79 / 1 (both below).
+  planets-selection-actions 45 / 0, planets-near-far-sample 18 / 1, planets-lookouts 79 / 1 (both below; lookouts 80 / 0 after its instrument fix).
 - **Before-fix check:** the landing part on a build with the touchdown write reverted (`review-before-fix-landing`) fails
   the new drawn-backdrop check; Core mutation runs fail the new Core tests (old tree-version stamp, member-count cap,
   Track-only arrival, a tilted spin axis, the far shader without its lean).
@@ -178,7 +178,9 @@ Build: `staging-20261205-092515-3795108` (commit `fa70485`), staged with `tools/
    changed (a choice for David whether pad names must always win).
 3. **planets-lookouts (failed, 1 of 80; instrument).** "the eye at the eyepiece: lens 50.4°": the lens eases toward a target
    clamped at 50° (`ScopeMaxFovDegrees`), so `< 50` passes only when the first framed world needs a lens under 50°; which world
-   comes first depends on the sky's motion. Pre-existing check design; bound not loosened.
+   comes first depends on the sky's motion. **Fixed in the instrument (2026-12-05, `646a448`):** the check now allows the
+   widest lens plus 1° of ease, which is what the lens can show; it passed 80 / 0 on `staging-20261205-102535-3893570`
+   (only the probe file changed from `fa70485`). The rerun of planets-near-far-sample there failed the same way (item 2).
 4. **LSKY-4 and LSKY-7 against the written 2.5°:** the world above stood 2.81° from composed after a landing; the drift
    ellipse's bound is about 1.15·a (2.9°). Fails as written; amending the figure is for David.
 5. **LSKY-22:** single 11-20 ms frames in a section; the first layer of a session 6.9-11.4 ms; vast route frames outside the
