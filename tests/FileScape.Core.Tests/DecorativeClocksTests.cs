@@ -61,6 +61,29 @@ public sealed class DecorativeClocksTests
         clocks.Read(7).Seconds.Should().BeApproximately(frozen.Seconds + 0.05 + Tuning.DecorativeEase.TotalSeconds / 2, 0.02, "the ease's area is half its length");
     }
 
+    /// <summary>
+    /// Review (LSKY-7): a flight made while surface time stands (Off, the window in the background) lands on a world whose
+    /// factor is still 1, because factors ease only with surface time. Standing there, the arrival must stop it at once, or
+    /// the world above rolls and slides for a second when the clock resumes.
+    /// </summary>
+    [Fact]
+    public void A_landing_made_while_surface_time_stood_is_still_once_the_clock_resumes()
+    {
+        var clocks = new DecorativeClocks(Tuning);
+        clocks.Track(1, 0);
+        clocks.Track(7, 0);
+        Run(clocks, 5, occupied: 1, approached: -1); // standing on 1 under Subtle; 7 hangs in the sky
+        for (var i = 0; i < 180; i++) clocks.Advance(0, 1, 7, Rates); // Off: a 3 s flight to 7, no surface time
+        clocks.Read(7).Factor.Should().Be(1, "factors ease only with surface time");
+        clocks.Occupy(7, 0); // the landing's arrival
+        var before = clocks.Read(7);
+        Run(clocks, 5, occupied: 7, approached: -1); // Subtle again, standing on 7
+        var after = clocks.Read(7);
+        after.Seconds.Should().Be(before.Seconds);
+        after.Spin.Should().Be(before.Spin);
+        after.DriftPhase.Should().Be(before.DriftPhase);
+    }
+
     [Fact]
     public void A_world_tracked_as_the_ground_or_frozen_at_once_adds_nothing()
     {

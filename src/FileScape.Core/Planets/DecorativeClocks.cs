@@ -64,6 +64,19 @@ public sealed class DecorativeClocks
         if (_worlds.TryGetValue(id, out var s)) s.Factor = 0;
     }
 
+    /// <summary>
+    /// The world you now stand on (every arrival: a landing, a warp, a direct arrival, a recompose): tracked if it was not, and
+    /// its decorative time stopped at once. A landing normally finds it already still (it was approached), but the factor eases
+    /// only with surface time: a flight made while surface time stands (Off, the window in the background) lands with the
+    /// factor still at 1, and the world above would then roll and slide for a second when the clock resumes (review, LSKY-7).
+    /// Stopping a world already still changes nothing.
+    /// </summary>
+    public void Occupy(int id, double driftPhase, double spin = 0)
+    {
+        Track(id, driftPhase, frozen: true, spin: spin);
+        Freeze(id);
+    }
+
     /// <summary>A world's state; a still default for one not tracked.</summary>
     public Reading Read(int id) => _worlds.TryGetValue(id, out var s) ? new Reading(s.Seconds, s.Factor, s.DriftPhase, s.Spin, s.LastStep) : new Reading(0, 1, 0, 0, 0);
 

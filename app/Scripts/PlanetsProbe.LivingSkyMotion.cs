@@ -460,6 +460,7 @@ public partial class PlanetsProbe
             System.Numerics.Quaternion? oBefore = null;
             Transform3D? toTarget = null;
             var reexpressed = float.NaN;
+            double? drawnAtLanding = null; // the shader's sky_turn against O in the first landed frame, degrees
             var t0 = ClockSeconds;
             while (ClockSeconds - t0 < 10 && (P.Busy || P.Transfers == transfers))
             {
@@ -472,6 +473,7 @@ public partial class PlanetsProbe
                     var predicted = System.Numerics.Quaternion.Normalize(new System.Numerics.Quaternion(q.X, q.Y, q.Z, q.W) * ob);
                     var dot = MathF.Min(1, MathF.Abs(System.Numerics.Quaternion.Dot(predicted, P.Sky.Orientation)));
                     reexpressed = Mathf.RadToDeg(2 * MathF.Acos(dot)) * 900f / P.Camera.Fov;
+                    drawnAtLanding = P.DrawnSkyTurnErrorDegrees() ?? double.NaN;
                 }
 
                 var now = Angles();
@@ -489,6 +491,10 @@ public partial class PlanetsProbe
             var turnPx = (float)(P.SkyMotionModel.DayRadiansPerSecond * 2 / 60 * App.CelestialInstrumentRate) * (180 / MathF.PI) * 900f / P.Camera.Fov; // two frames of the day's turn, px
             Check(!float.IsNaN(reexpressed) && reexpressed <= turnPx + LandingBackdropExtraPixels,
                 F($"  the backdrop does not jump at touchdown: the sky's orientation after it is the target's inverse rotation times the one before, within {reexpressed:0.000} px at the view's centre (two frames' turn {turnPx:0.000} px)"));
+            // What the shader draws in that same frame (review: the model was right while the drawn backdrop was a frame stale).
+            var drawnPx = (drawnAtLanding ?? double.NaN) * 900 / P.Camera.Fov;
+            Check(drawnAtLanding is { } dl && !double.IsNaN(dl) && drawnPx <= turnPx + LandingBackdropExtraPixels,
+                F($"  the backdrop as drawn in the landing frame (the sky material's sky_turn) is the re-expressed orientation, within {drawnPx:0.000} px at the view's centre"));
             Log(F($"  the stars' angles from the world left step {atLanding:0.00} px in the landing frame, up to {before:0.00} px in the five flight frames before it (the camera's own travel moves these)"));
             Check(P.LandingResettles == landings && P.LastLandingUpError < 2f && P.LargestRouteEndGapMetres is >= 0 and < CelestialRouteEndMetres,
                 F($"  the landing is exact: the world left hangs where it was drawn ({P.LandingResettles - landings} eases), feet first ({P.LastLandingUpError:0.00}°), the route's end {P.LargestRouteEndGapMetres * 100:0.0} cm from the touchdown point"));

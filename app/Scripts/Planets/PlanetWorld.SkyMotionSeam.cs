@@ -34,6 +34,10 @@ public partial class PlanetWorld
     {
         var q = inv.Basis.Orthonormalized().GetRotationQuaternion();
         Sky.Reexpress(new System.Numerics.Quaternion(q.X, q.Y, q.Z, q.W));
+        // The backdrop was written at the top of this frame's Tick with the orientation before the landing; this frame renders
+        // the camera already re-expressed, so the shader must get the re-expressed orientation now (review: one frame of the
+        // stars turned wrongly at every touchdown). ApplyAtmosphere writes it again into the new world's environment.
+        WriteSkyOrientation();
     }
 
     /// <summary>
@@ -49,9 +53,10 @@ public partial class PlanetWorld
     /// for what happened. A fresh orientation may be chosen only for <see cref="SkyArrival.Warped"/> and
     /// <see cref="SkyArrival.Fresh"/> (nothing of the sky is visible then).
     /// <para>
-    /// The world you now stand on is tracked frozen. After a landing it is already still (it was approached); after a warp or
-    /// a direct arrival it is frozen at once, since nothing of it was seen moving and the world above must not slide for a
-    /// second after you arrive. The orientation is kept as it is (it is arbitrary in a new world's frame, and keeping it
+    /// The world you now stand on is frozen at once (<see cref="DecorativeClocks.Occupy"/>), however you came: after a warp
+    /// or a direct arrival nothing of it was seen moving; after a landing it is usually still already (it was approached), but
+    /// not when surface time stood during the approach (Off, the window in the background), and the world above must not
+    /// roll or slide for a second when the clock resumes (LSKY-7). The orientation is kept as it is (it is arbitrary in a new world's frame, and keeping it
     /// costs nothing); choosing its roll so the far layer's densest part stands above the horizon is the far layer's (slice U)
     /// and is not done here. The belt's freedom to turn is decided against the world above as now drawn.
     /// </para>
@@ -59,8 +64,7 @@ public partial class PlanetWorld
     private void OnSkyMotionArrived(int folderId, SkyArrival how)
     {
         var motion = _parent?.Seat is { Inverse: true } up ? up.Motion : default;
-        Decorative.Track(folderId, motion.DriftPhaseRadians, frozen: true, spin: motion.SpinPhaseRadians);
-        if (how is SkyArrival.Warped or SkyArrival.Fresh) Decorative.Freeze(folderId);
+        Decorative.Occupy(folderId, motion.DriftPhaseRadians, spin: motion.SpinPhaseRadians); // still at once, however you came
         DecideCurrentBelt();
     }
 

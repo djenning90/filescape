@@ -74,6 +74,20 @@ public partial class PlanetWorld
         m.SetShaderParameter("sky_turn", new Basis(new Quaternion(-o.X, -o.Y, -o.Z, o.W)));
     }
 
+    /// <summary>
+    /// How far the backdrop as the shader will draw it (the current environment's <c>sky_turn</c>) is from this frame's sky
+    /// orientation O, degrees (probes, LSKY-10: what is drawn, not the model); null when there is no sky material.
+    /// </summary>
+    public double? DrawnSkyTurnErrorDegrees()
+    {
+        if (_worldEnv?.Environment?.Sky?.SkyMaterial is not ShaderMaterial m || m.GetShaderParameter("sky_turn").Obj is not Basis drawn) return null;
+        var o = Sky.Orientation;
+        var want = new Quaternion(-o.X, -o.Y, -o.Z, o.W);
+        var got = drawn.Orthonormalized().GetRotationQuaternion();
+        var dot = Math.Min(1.0, Math.Abs((double)want.X * got.X + (double)want.Y * got.Y + (double)want.Z * got.Z + (double)want.W * got.W));
+        return 2 * Math.Acos(dot) * (180 / Math.PI);
+    }
+
     /// <summary>Shooting stars shown so far this session (probes).</summary>
     public int MeteorsShown { get; private set; }
 

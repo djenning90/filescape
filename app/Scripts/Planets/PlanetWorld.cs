@@ -997,6 +997,9 @@ public partial class PlanetWorld : Node3D
         _character = character;
 
         _worldEnv.Environment = env;
+        // A cached environment's sky material keeps the sky_turn it last received (another world, another frame): write this
+        // frame's orientation now, or the frame that switches environments (a touchdown) draws the backdrop turned wrongly.
+        WriteSkyOrientation();
         if (_sun != null)
         {
             _sun.Visible = true;
