@@ -37,7 +37,7 @@ public enum CardTarget
 /// The selected thing, described for <see cref="SelectionActions.For"/>: its kind and display name; whether the data is
 /// live (real files: Show in folder needs a real location); whether it is the top of the tree (no parent);
 /// whether you stand on it (planet surface); and whether it can be shown from here — on this world or in its sky on a
-/// planet, drawn in the overview.
+/// planet (a neighbour, or a far world of the discovered universe drawn and not hidden: AD-107), drawn in the overview.
 /// </summary>
 public sealed record CardTargetInfo(CardTarget Kind, string Name, bool Live, bool IsTop, bool StandingOn, bool InView)
 {
@@ -202,7 +202,9 @@ public static class SelectionActions
                 ? Off("Face it (F)", $"you are standing on {t.Name}.")
                 : t.InView
                     ? new CardAction(true, "Face it (F)", "Turn to face it on this world or in its sky; F again turns back.")
-                    : Off("Face it (F)", $"{t.Name} is not on this world or in its sky. Go inside (G) or the list (J) takes you there."),
+                    // AD-107 (LSKY-18): far worlds of the discovered universe hang in the sky too, so "not in its sky" names the
+                    // reasons a world drawn there cannot be faced: hidden behind a world or the ground, or too small to see yet.
+                    : Off("Face it (F)", $"{t.Name} is not on this world or drawn in its sky (it may be behind a world or the ground, or too far away to see). Go inside (G) or the list (J) takes you there."),
         };
 
         var copy = hub
