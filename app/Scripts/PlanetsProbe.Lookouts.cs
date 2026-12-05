@@ -28,6 +28,12 @@ namespace FileScape.App;
 /// </summary>
 public partial class PlanetsProbe
 {
+    /// <summary>The telescope's widest lens, degrees (PlanetWorld.ScopeMaxFovDegrees); the eyepiece check allows this.</summary>
+    private const float EyepieceWidestFovDegrees = 50f;
+
+    /// <summary>How far above the widest lens the eased field may still be 1.6 s after E, degrees (the ease from 62° is exponential).</summary>
+    private const float EyepieceEaseMarginDegrees = 1f;
+
     private async Task LookoutsRun()
     {
         await Until(() => App.Tree is { Count: > 1 } && App.Experience == Experience.Planets && P.Composition != null, 30);
@@ -152,7 +158,10 @@ public partial class PlanetsProbe
         Check(first >= 0 && caption.Contains(here, StringComparison.Ordinal) && caption.StartsWith(Tree.DisplayName(first), StringComparison.Ordinal),
             $"it frames {(first >= 0 ? Tree.DisplayName(first) : "nothing")} and says how it relates to {here}: \"{caption.Replace("\n", " / ")}\"");
         Check(P.TelescopeAimErrorDegrees is >= 0 and < 4f, F($"the view has swung onto it ({P.TelescopeAimErrorDegrees:0.0}° off its centre) through a narrower lens ({P.Camera.Fov:0.#}°)"));
-        Check(P.Camera.Fov < 50f && !P.Avatar.Visible, F($"the eye at the eyepiece: lens {P.Camera.Fov:0.#}° (walking 62°), the traveller out of the view"));
+        // The lens frames the world but is never wider than its widest setting (50°); it eases there from the walking 62°, so
+        // a large world framed at the widest reads just over 50° after 1.6 s. Since the sky drifts (AD-107) the first world
+        // framed here can be such a one (Garden Photos at 50.4°), so the bound is the widest lens plus that ease, not 50°.
+        Check(P.Camera.Fov < EyepieceWidestFovDegrees + EyepieceEaseMarginDegrees && !P.Avatar.Visible, F($"the eye at the eyepiece: lens {P.Camera.Fov:0.#}° (walking 62°, widest lens 50°), the traveller out of the view"));
         Check(App.Selection.Selected == first, "the framed world is the selection (its card shows it)");
         Check(P.MusicExperience == Synth.MusicExperience.Overlook, "the Lydian overlook plays on through the telescope");
         await Shot("lookouts-telescope-view");
