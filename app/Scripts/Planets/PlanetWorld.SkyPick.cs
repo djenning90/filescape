@@ -321,7 +321,7 @@ public partial class PlanetWorld
     private Dictionary<string, List<int>>? _farNamesakes;
 
     /// <summary>The far layer's pins last sent (<see cref="FarPin"/> replaces the set; sent only when it changes).</summary>
-    private readonly HashSet<int> _farPinned = [];
+    private readonly HashSet<int> _farPinsSent = [];
 
     /// <summary>The departure role a G to a far body would take, per folder, for the world it was asked on (cleared on a new world).</summary>
     private readonly Dictionary<int, string> _farVia = [];
@@ -384,17 +384,17 @@ public partial class PlanetWorld
         {
             if (id < 0) continue;
             count++;
-            if (!_farPinned.Contains(id)) same = false;
+            if (!_farPinsSent.Contains(id)) same = false;
         }
 
-        if (same && count == _farPinned.Count) return;
-        _farPinned.Clear();
+        if (same && count == _farPinsSent.Count) return;
+        _farPinsSent.Clear();
         foreach (var id in want)
         {
-            if (id >= 0) _farPinned.Add(id);
+            if (id >= 0) _farPinsSent.Add(id);
         }
 
-        FarPin(_farPinned.ToArray());
+        FarPin(_farPinsSent.ToArray());
     }
 
     /// <summary>

@@ -45,7 +45,10 @@ namespace FileScape.App.Planets;
 /// <item><b>.Celestial</b>: the one celestial time and motion model that the sky and the overview share (AD-106), with the
 /// overview's and the surface's readings of it and the sky's carried orientation (AD-107).
 /// <b>.CelestialSky</b>: where the worlds in the sky hang at that time. The living surface sky's seams (AD-107):
-/// <b>.SkyMotionSeam</b> (motion hooks), <b>.FarSkySeam</b> (the discovered universe in the sky), <b>.SkyHighlight</b> (rings).</item>
+/// <b>.SkyMotionSeam</b> (motion hooks), <b>.FarSkySeam</b> (the discovered universe in the sky: what the rest of the class
+/// asks of it) and <b>.FarSky</b> (its worker job, drawing and fades), <b>.SkyPick</b> (the one pick rule over composed and
+/// far bodies, far names, ]/[ focus), <b>.SkyHighlight</b> (hover and selection rings, both views), <b>.SkyFakeFar</b> (the
+/// probes' stand-in far layer, --test-sky-fake-far).</item>
 /// <item><b>.Bench</b>: the repository workbench (PLANET-29). <b>.Routes</b>: remembered routes. <b>.Probe</b>: what
 /// probes read.</item>
 /// <item><b>.Bell</b>: the bell tower and the telescope (PLANET-55/56/73); <b>.Telescope</b>: looking through it (AD-85). <b>.Whimsy</b>: the lighthouse and the

@@ -17,8 +17,9 @@ namespace FileScape.App;
 /// draws itself (canvas cull mask 0) and not the frame with the interface; the cull mask at acquisition was 0; the
 /// feedback was hidden while the capture was frozen and outstanding, then says saved and copied; the recorded clipboard
 /// holds the same size and PNG hash as the file. Then the camera button.</item>
-/// <item>The moving worlds (CMOT-17): with a remembered route in the sky, the celestial time, a world, its route's end and its
-/// place in the overview are bit-equal at the request and at the read, on the surface and in the overview.</item>
+/// <item>The moving worlds (CMOT-17, LSKY-17): with a remembered route in the sky, both celestial times, the sky's orientation,
+/// a crown world's seat (drift and spin), its route's end, its place in the overview, a far globe as uploaded and a belt moon
+/// are bit-equal at the request and at the read, on the surface and in the overview.</item>
 /// <item>Walking with W held: the feet, camera heading and camera position at the clean frame equal those at the request
 /// (the freeze), the held W walks on after it, music keeps rendering (the synth's frame counter advances) with no new
 /// skips and the same piece.</item>
@@ -91,8 +92,14 @@ public partial class PlanetsProbe
     /// <summary>The world at one of a capture's two moments (Main.ScreenshotProbePhase); Buffered: input held for the replay then.</summary>
     private sealed record ShotPhase(long Seq, bool Acquired, NVector3 Feet, float Heading, Vector3 Camera, long AudioFrames, bool FeedbackVisible, uint CullMask, ulong Frame, int Buffered, ShotSky? Sky);
 
-    /// <summary>The moving worlds at that moment (CMOT-17): celestial time, the followed world's place in the surface's sky, a route's last bead, and that world's place in the overview; null where there is none.</summary>
-    private sealed record ShotSky(double Seconds, Transform3D? World, Transform3D? Bead, Vector3? InOverview);
+    /// <summary>
+    /// The moving worlds at that moment (CMOT-17, extended by LSKY-17 for AD-107): the overview's celestial time and the
+    /// surface's own, the sky's carried orientation O (backdrop and the far beyond halo), the followed crown world's seat in
+    /// the surface's sky (rest × drift × tidal spin), a route's last bead, that world's place in the overview, the first far
+    /// globe's instance transform as uploaded for drawing, and one belt moon of the world you stand on as drawn; null where
+    /// there is none.
+    /// </summary>
+    private sealed record ShotSky(double Seconds, double SurfaceSeconds, System.Numerics.Quaternion Orientation, Transform3D? World, Transform3D? Bead, Vector3? InOverview, Transform3D? Far, Vector3? Belt);
 
     /// <summary>The folder whose world <see cref="ShotSky"/> follows; −1: none is followed.</summary>
     private int _shotWorld = -1;
@@ -112,7 +119,13 @@ public partial class PlanetsProbe
         }
     }
 
-    private ShotSky ShotSkyNow() => new(P.CelestialNow, P.SkyTransform(_shotWorld), P.LastBeadDrawn, P.UniverseOpen ? P.UniverseLocal(_shotWorld) : null);
+    private ShotSky ShotSkyNow()
+    {
+        var here = App.Navigator.Current;
+        var moon = P.Composition?.SkyBodies.FirstOrDefault(k => k.InBelt && k.TargetId >= 0);
+        var belt = moon != null ? P.BeltMoonDrawn(here, moon.TargetId) : null;
+        return new(P.CelestialNow, P.SurfaceNow, P.Sky.Orientation, P.SkyTransform(_shotWorld), P.LastBeadDrawn, P.UniverseOpen ? P.UniverseLocal(_shotWorld) : null, P.FarGlobeInstanceForProbe(), belt);
+    }
 
     /// <summary>
     /// CMOT-17: a picture of the moving worlds is one instant. With a remembered route in the sky, on the surface and then in
@@ -131,11 +144,11 @@ public partial class PlanetsProbe
         await Fly(Godot.Key.Backspace, root, "the Starter Sky");
         await CelestialStand(); // PlanetsProbe.CelestialSurface.cs: the meadow again, for the checks after this one
         _shotWorld = target;
-        await MovingWorldsPicture("on the surface", s => s is { World: not null, Bead: not null }, "the world's place and its route's last bead");
+        await MovingWorldsPicture("on the surface", s => s is { World: not null, Bead: not null, Far: not null }, "the surface time, the sky's orientation, the crown world's seat (drift and spin), its route's last bead, a far globe as drawn and a belt moon");
         await Key(Godot.Key.T);
         await Until(() => P.UniverseOpen && !P.Busy, 10);
         await Seconds(2);
-        await MovingWorldsPicture("in the overview", s => s is { World: not null, InOverview: not null }, "the world's places in the sky and in the overview");
+        await MovingWorldsPicture("in the overview", s => s is { World: not null, InOverview: not null }, "both times, the sky's orientation and the world's places in the sky and in the overview");
         _shotWorld = -1;
         await Key(Godot.Key.Escape);
         await Until(() => !P.UniverseOpen && !P.Busy, 10);
@@ -151,7 +164,14 @@ public partial class PlanetsProbe
         var later = ShotSkyNow();
         // Records compare their members for equality, and those compare every component exactly.
         Check(files.Count == 1 && begin != null && complete(begin) && begin == read, F($"F12 {where} while the worlds move: celestial time {begin?.Seconds:0.000000} s at the request and {read?.Seconds:0.000000} s at the read; {what} are the same bits"));
-        Check(begin != null && later.Seconds > begin.Seconds && later.World != begin.World && (begin.InOverview == null || later.InOverview != begin.InOverview), F($"…and {later.Seconds - begin?.Seconds:0.00} s later they have moved on"));
+        Check(begin != null && later.Seconds > begin.Seconds && (begin.InOverview == null || later.InOverview != begin.InOverview), F($"…and {later.Seconds - begin?.Seconds:0.00} s later the overview's time has moved on"));
+        // On the surface the surface's time, the sky and the crown world's seat move on too; in the overview the surface's
+        // time holds (AD-107: it pauses while the overview is open), so its sky has nothing to move on.
+        if (begin is { InOverview: null })
+            Check(later.SurfaceSeconds > begin.SurfaceSeconds && later.World != begin.World && later.Orientation != begin.Orientation,
+                F($"…and on the surface its own time ({later.SurfaceSeconds - begin.SurfaceSeconds:0.00} s), the sky's orientation and the crown world's seat have moved on"));
+        else if (begin != null)
+            Check(later.SurfaceSeconds == begin.SurfaceSeconds && later.Orientation == begin.Orientation, F($"…and in the overview the surface's time holds ({later.SurfaceSeconds - begin.SurfaceSeconds:0.000} s) with its sky"));
     }
 
     private ShotPhase? PhaseOf(long seq, bool acquired) => _shotPhases.LastOrDefault(p => p.Seq == seq && p.Acquired == acquired);

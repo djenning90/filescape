@@ -45,13 +45,15 @@ public partial class PlanetsProbe
         // CMOT-10: a long stay, then down again: where you stood, and the surface's first frames without a step.
         P.SelectInUniverse(home); // [direct]
         await Seconds(1.5);
-        P.AdvanceCelestial(TimeSpan.FromMinutes(10)); // [direct]
+        var surfaceHeld = P.SurfaceNow;
+        P.AdvanceCelestial(TimeSpan.FromMinutes(10), surface: false); // [direct] a stay in the overview, which the surface does not see (AD-107)
         await Frames(2);
         var t = P.CelestialTime.Seconds;
         if (P.DiscoveryScheduler.Paused) await Key(Godot.Key.X); // as OverviewGrown found it
         await Key(Godot.Key.Escape);
         await Until(() => !P.UniverseOpen, 10);
         var first = P.WorldsInView().ToDictionary(id => id, id => P.WorldOnScreen(id).Centre);
+        var surfaceBack = P.SurfaceNow;
         await Frames(1);
         var height = App.GetViewport().GetVisibleRect().Size.Y;
         var step = first.Count == 0 ? 0 : first.Max(w => P.WorldOnScreen(w.Key).Centre.DistanceTo(w.Value)) / height;
@@ -59,6 +61,9 @@ public partial class PlanetsProbe
         var moved = (P.Walker.Feet - feet).Length();
         Check(App.Navigator.Current == home && moved < 1e-3f && P.CelestialTime.Seconds >= t, F($"back from a ten-minute stay: you stand where you stood ({moved * 1000:0.00} mm away) and the time went on"));
         Check(step < 0.01f, F($"the first two surface frames differ by {step * 100:0.00} % of the height at most ({first.Count} worlds in view)"));
+        // At most the one frame's step the surface may already have taken when the probe looks (the frame-exact return is
+        // planets-living-sky's clock and transition parts).
+        Check(surfaceBack >= surfaceHeld && surfaceBack - surfaceHeld <= P.CelestialTuning.LongestStep.TotalSeconds, F($"LSKY-6: the surface comes back at the time it was left ({surfaceBack - surfaceHeld:0.000000} s on): the ten minutes passed in the overview only"));
     }
 
     /// <summary>Waits until discovery has nothing left to grow and the opening's pull-back and the last glide are over.</summary>

@@ -125,14 +125,13 @@ public partial class PlanetWorld
     }
 
     /// <summary>
-    /// [direct] Moves celestial time and the stars' turn on by the same amount (probes: "five minutes later" as a player
+    /// [direct] Moves celestial time on (the sky, the stars included, follows it) (probes: "five minutes later" as a player
     /// would see it, also while Off). The worlds follow in the next frame. <paramref name="surface"/> false moves only the
     /// overview's time (a stay in the overview, which the surface does not see: AD-107).
     /// </summary>
     public void AdvanceCelestial(TimeSpan by, bool surface = true)
     {
-        _celestialClock.Skip(by, surface);
-        AdvanceSkyTurn((float)by.TotalMinutes);
+        _celestialClock.Skip(by, surface); // the stars turn by the surface clock's own step, so they follow in the next frame too
     }
 
     /// <summary>Advances the clock by this frame and takes the frame's two readings (the overview's and the surface's).</summary>

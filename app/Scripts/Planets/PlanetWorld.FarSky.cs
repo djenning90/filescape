@@ -139,6 +139,18 @@ public partial class PlanetWorld
     /// <summary>[direct] Asks for an append-only merge now (probes: discovery without waiting for the interval).</summary>
     public void FarRelayoutNowForProbe() => _farMergeWanted = true;
 
+    /// <summary>
+    /// [probe] The first far globe's instance transform as uploaded for drawing (read back from its buffer, not worked out
+    /// again; LSKY-17: a screenshot is one instant), or null when no globe is drawn. The buffer is rewritten only by the
+    /// frame's far update, so while a capture holds play it keeps the captured frame's bits.
+    /// </summary>
+    public Transform3D? FarGlobeInstanceForProbe()
+    {
+        if (_farGlobes is not { Live: > 0 } g || _farNode is not { Visible: true }) return null;
+        var b = g.Buffer;
+        return new Transform3D(new Basis(new Vector3(b[0], b[4], b[8]), new Vector3(b[1], b[5], b[9]), new Vector3(b[2], b[6], b[10])), new Vector3(b[3], b[7], b[11]));
+    }
+
     /// <summary>[probe] This frame's drawn far bodies (not hazes): id, drawn radius px, true angular radius px (unclamped), place.</summary>
     public IEnumerable<(int Id, float Pixels, float TruePixels, Vector3 At)> FarDrawnSample()
     {
@@ -613,7 +625,8 @@ public partial class PlanetWorld
     {
         _farOccluders.Clear();
         if (_current == null) return;
-        _farOccluders.Add(new SkySphere(Nv(GroundTransform.Origin), _current.Comp.Shape.Radius, _current.FolderId));
+        // The ground slightly inset, as the names' and the pick's own test (PlanetWorld.SkyPick.SkyOccluders), so one far body is hidden or not by one rule.
+        _farOccluders.Add(new SkySphere(Nv(GroundTransform.Origin), _current.Comp.Shape.Radius - OcclusionInsetMetres, _current.FolderId));
         foreach (var b in _children.Values.Append(_parent).OfType<Body>())
         {
             if (!GodotObject.IsInstanceValid(b.Node)) continue;

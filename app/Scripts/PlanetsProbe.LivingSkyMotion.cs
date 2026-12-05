@@ -572,7 +572,8 @@ public partial class PlanetsProbe
         var root = App.Navigator.Current;
         var name = Arg("clip") ?? "horizon";
         var path = Arg("clip-world") ?? "";
-        if (!Check(name is "horizon" or "above" or "crown" or "overview", $"--clip={name} is horizon, above, crown or overview")) return;
+        if (await LivingSkyFilm(name)) return; // slice I's six recordings (PlanetsProbe.LivingSkyIntegration.cs)
+        if (!Check(name is "horizon" or "above" or "crown" or "overview", $"--clip={name} is horizon, above, crown or overview (or one of the six recordings: {string.Join(", ", LivingSkyFilms)})")) return;
         if (!await LivingSkyScene(root, path)) return;
         var m = P.CelestialTuning.Surface.Motion;
         Log(F($"clip {name} on {SceneName(path)}: day {m.DayDegreesPerMinute}°/min, drift {m.DriftAzimuth.Value}° over {m.FastestDrift.TotalMinutes:0.#}–{m.SlowestDrift.TotalMinutes:0.#} min, spin {m.FastestSpin.TotalMinutes:0.#}–{m.SlowestSpin.TotalMinutes:0.#} min, belt {m.BeltDegreesPerMinute}°/min, overview spin {P.CelestialTuning.FastestSpin.TotalMinutes:0.#}–{P.CelestialTuning.SlowestSpin.TotalMinutes:0.#} min; instrument rate {App.CelestialInstrumentRate} (1: normal speed)"));

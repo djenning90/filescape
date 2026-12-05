@@ -309,9 +309,13 @@ if [[ "$LEVEL" == full || "$LEVEL" == release ]]; then
     # nothing is listed ahead), then six landings: no frame over 250 ms, and no world in the sky composed on the main
     # thread. Wall-clock frames, so it runs alone (REALTIME_JOURNEYS); with --measure the distributions are the record.
     journey planets-stalls planets-stalls.log 200 --automate=planets-stalls "--root=$(wslpath -w "$VAST")" --test-broad --stalls-route=walk,land --stalls-walk-seconds=20 --vis=planets --test-shell=record --ui-scale=1 "${F[@]}"
+    # LSKY-12 (AD-107): the surface sky at the Vast root once its visit has listed it: at least 600 far bodies drawn one by
+    # one, the nebula kept, a later merge taken in (planets-living-sky --part=vast).
+    journey planets-living-sky-vast planets-living-sky.log 300 --automate=planets-living-sky --part=vast "--root=$(wslpath -w "$VAST")" --vis=planets --test-shell=record --ui-scale=1 --tier=functional --test-celestial=subtle
   else
     skip_step planets-overview-attention "no vast fixture under $FIX (FileScape.Fixtures create-vast)"
     skip_step planets-stalls "no vast fixture under $FIX (FileScape.Fixtures create-vast)"
+    skip_step planets-living-sky-vast "no vast fixture under $FIX (FileScape.Fixtures create-vast)"
   fi
   # Finding "home" on the WSL distribution's root from the arrival (lists only the root's own entries; never enters home;
   # --test-play-discovery=off: a real root, so nothing is listed in the background while the probe stands there).
@@ -331,10 +335,11 @@ if [[ "$LEVEL" == full || "$LEVEL" == release ]]; then
   # CMOT-1..21 (AD-106): the worlds' slow motion: its Settings row by mouse and keys, the clock through Off, a background
   # window, the overview and a skip; then the surface's and the overview's own checks.
   journey planets-celestial planets-celestial.log 300 --automate=planets-celestial --root=sample --vis=planets --test-shell=record --ui-scale=1 --tier=functional
-  # LSKY-1..23 (AD-107): the living surface sky, --part=all (PlanetsProbe.LivingSky.cs). Slice F's part "clock": the surface's
-  # time holds while the overview is open (its flash and pull-back show the universe, never the frozen surface) and resumes
-  # exactly; the slices add their parts to "all". Subtle is fixed so a system asking for less motion cannot stop the clock.
-  journey planets-living-sky planets-living-sky.log 400 --automate=planets-living-sky --root=sample --vis=planets --test-shell=record --ui-scale=1 --tier=functional --test-celestial=subtle
+  # LSKY-1..23 (AD-107): the living surface sky, --part=all (PlanetsProbe.LivingSky*.cs): the clock (F); pace, calm, rest,
+  # pads, tidal, landing, off (M); field, discovery (U); pick, occlusion, labels, rings, focus, doubleclick, travel-far (N);
+  # transition (I). Subtle is fixed so a system asking for less motion cannot stop the clock. The parts vast (VAST block
+  # below), stress (--test-sky-population, the performance runner) and clip (recordings) run only when named.
+  journey planets-living-sky planets-living-sky.log 700 --automate=planets-living-sky --root=sample --vis=planets --test-shell=record --ui-scale=1 --tier=functional --test-celestial=subtle
   # PLANET-67/68: vertical look (drags up and down) on arrival, after and while walking, the overlook view, after a
   # landing, a Hazard World and the overview; every step of a sweep tilts the view; the wheel zooms during the arrival.
   journey planets-look planets-look.log 250 --automate=planets-look --root=sample --vis=planets --test-shell=record --ui-scale=1 --tier=functional

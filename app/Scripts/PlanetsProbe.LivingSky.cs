@@ -6,7 +6,7 @@ namespace FileScape.App;
 /// <summary>
 /// <c>--automate=planets-living-sky --root=sample [--part=all|NAME[,NAME…]]</c> (AD-107, LSKY-1..23): the living surface sky
 /// in the running game. This file owns the dispatch and slice F's own part; each build slice adds its parts in its own file
-/// (<c>PlanetsProbe.LivingSkyMotion.cs</c> for slice M, <c>.LivingSkyField.cs</c> for U, <c>.LivingSkyPick.cs</c> for N), so the
+/// (<c>PlanetsProbe.LivingSkyMotion.cs</c> for slice M, <c>.LivingSkyField.cs</c> for U, <c>.LivingSkyPick.cs</c> for N, <c>.LivingSkyIntegration.cs</c> for I), so the
 /// slices never edit the same probe file. <c>all</c> (the default) runs <c>clock</c> and every part a slice lists in its
 /// <c>LivingSky…Parts</c>; parts a slice handles but does not list (a recording clip) run only when named.
 /// <para>
@@ -51,13 +51,13 @@ public partial class PlanetsProbe
         await Until(() => P.CameraSettled, 8);
         await Seconds(1.0);
         var c = P.CelestialTime;
-        string[] all = [.. LivingSkyFoundationParts, .. LivingSkyMotionParts, .. LivingSkyFieldParts, .. LivingSkyPickParts];
+        string[] all = [.. LivingSkyFoundationParts, .. LivingSkyMotionParts, .. LivingSkyFieldParts, .. LivingSkyPickParts, .. LivingSkyIntegrationParts];
         Log(F($"living sky: {CelestialMotionSettings.Key(c.Setting)}, overview t {c.Seconds:0.00} s, surface t {c.SurfaceSeconds:0.00} s, rate {c.Rate:0.00}; parts {part} (all: {string.Join(",", all)})"));
         foreach (var p in part == "all" ? all : part.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             Log($"-- part {p}");
             if (p == "clock") await LivingSkyClock();
-            else if (await LivingSkyMotionPart(p) || await LivingSkyFieldPart(p) || await LivingSkyPickPart(p)) { }
+            else if (await LivingSkyMotionPart(p) || await LivingSkyFieldPart(p) || await LivingSkyPickPart(p) || await LivingSkyIntegrationPart(p)) { }
             else Check(false, $"--part={p} is a part of planets-living-sky (parts: {string.Join(", ", all)}, or a slice's clip)");
         }
     }
@@ -65,6 +65,7 @@ public partial class PlanetsProbe
     /// <summary>Called every frame by <see cref="_Process"/>: one sample while the clock trace runs.</summary>
     private void TrackLivingSkyFrame()
     {
+        TrackTransitionFrame(); // slice I's transition part (PlanetsProbe.LivingSkyIntegration.cs)
         if (_skyClockTrace == null || !P.Active) return;
         var cam = P.Camera;
         var radius = P.Composition?.Shape.Radius ?? 0f;

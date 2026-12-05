@@ -9,8 +9,8 @@ namespace FileScape.Core.Planets;
 /// accepted overview (<see cref="CelestialTuning"/>'s orbit and spin values), which this record never touches.
 /// <para>
 /// Slice F (foundation) created this record with the design's first defaults; slice M (motion) owns it and its consumers
-/// (SurfaceSkyMotion, DecorativeClocks, PlanetWorld.CelestialSky). The values are provisional until David has watched the
-/// normal-speed ladder clips (decision D1). Rates are in the units their names say; "px" is a viewport pixel of a 1600×900
+/// (SurfaceSkyMotion, DecorativeClocks, PlanetWorld.CelestialSky); integration set the day and drift values chosen by the
+/// ladders. The values are provisional until David has watched the normal-speed clips (decision D1). Rates are in the units their names say; "px" is a viewport pixel of a 1600×900
 /// window at the 62° field of view (749 px per radian, 13.07 px per degree at the view's centre: docs/units.md).
 /// </para>
 /// <para>
@@ -22,10 +22,13 @@ public sealed record SurfaceMotionTuning
 {
     /// <summary>
     /// The day: how fast the backdrop and the far "beyond" layer turn about the direction to the world above, degrees per
-    /// minute of surface time (8: one turn in 45 minutes; 1.74 px/s at 90° from the pole, 1.23 px/s at the forward horizon).
-    /// The trial ladder is 4, 6, 8, 12, 16. Zero holds the sky layer still.
+    /// minute of surface time (12: one turn in 30 minutes; 2.61 px/s at 90° from the pole by arithmetic, a measured mean of
+    /// 1.45 px/s over the backdrop in view from the arrival, 0.3-0.95 px/s at the forward horizon, which lies near the
+    /// anti-pole). The trial ladder was 4, 6, 8, 12, 16 (ladder A, 2026-12-04): 8 measured 0.97 px/s mean, below the 1 px/s
+    /// aim; 16 reached the 3.5 px/s cap 90° from the pole. Chosen by measurement and stills, not by watching the motion (D1).
+    /// Zero holds the sky layer still.
     /// </summary>
-    public float DayDegreesPerMinute { get; init; } = 8f;
+    public float DayDegreesPerMinute { get; init; } = 12f;
 
     /// <summary>
     /// How far a crown world's station-keeping ellipse reaches in azimuth to each side of its rest bearing (today's swing is
@@ -41,11 +44,17 @@ public sealed record SurfaceMotionTuning
     /// </summary>
     public float DriftElevationShare { get; init; } = 0.5f;
 
-    /// <summary>The shortest drift period, hashed per child id between this and <see cref="SlowestDrift"/> so the crown is not one rigid piece.</summary>
-    public TimeSpan FastestDrift { get; init; } = TimeSpan.FromMinutes(4);
+    /// <summary>
+    /// The shortest drift period, spread per child by rank between this and <see cref="SlowestDrift"/> so the crown is not one
+    /// rigid piece. 3-5 minutes (integration, 2026-12-04; the first default was 4-7): the crown keeps station under a sky that
+    /// turns at 1.5-2 px/s, and at 4-7 minutes its centres moved only 0.3-1.3 px/s while the spin was already at its rim cap,
+    /// so the drift is the one way left to give the near worlds more life of their own within LSKY-2's 2 px/s (lead's
+    /// amendment b). About 1.4 times faster: peaks near 1.8 px/s by that measurement.
+    /// </summary>
+    public TimeSpan FastestDrift { get; init; } = TimeSpan.FromMinutes(3);
 
-    /// <summary>The longest drift period (ladder 3-5, 4-7, 6-10 minutes).</summary>
-    public TimeSpan SlowestDrift { get; init; } = TimeSpan.FromMinutes(7);
+    /// <summary>The longest drift period (ladder 3-5, 4-7, 6-10 minutes; see <see cref="FastestDrift"/>).</summary>
+    public TimeSpan SlowestDrift { get; init; } = TimeSpan.FromMinutes(5);
 
     /// <summary>A crown world's drift may use at most this share of its clearance to the nearest crown sphere (a_k = min(a, share × (gap − margin) / |offset|)).</summary>
     public float DriftClearanceShare { get; init; } = 0.4f;

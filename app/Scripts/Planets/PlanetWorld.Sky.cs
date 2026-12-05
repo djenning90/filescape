@@ -150,13 +150,4 @@ public partial class PlanetWorld
 
     /// <summary>[direct] Makes the next random shooting star due now (probes: it must not show in the overview or just after a landing).</summary>
     public void MeteorDueNow() => _nextMeteorIn = 0.001f;
-
-    /// <summary>
-    /// Kept for <see cref="AdvanceCelestial"/> (PlanetWorld.Celestial, slice F's file), which calls it with every skip: it does
-    /// nothing since AD-107, because the sky now turns by the surface clock's own step, so a skip of the clock turns it in the
-    /// next frame by exactly as much. To be removed with that call at integration.
-    /// </summary>
-    public void AdvanceSkyTurn(float minutes)
-    {
-    }
 }
