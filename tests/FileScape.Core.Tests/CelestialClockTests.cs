@@ -4,7 +4,9 @@ namespace FileScape.Core.Tests;
 
 /// <summary>
 /// Celestial time (CMOT-10, CMOT-15, CMOT-16; AD-106): it starts and stops by easing, never jumps, does not catch up a
-/// long frame, waits while held and continues from the same moment, and comes out the same at any frame rate.
+/// long frame, waits while held and continues from the same moment, and comes out the same at any frame rate. Since AD-107
+/// (LSKY-5, LSKY-6) the surface's time is a second reading of the same steps, taken only while the surface is shown: the
+/// overview's time is bit for bit what it was before, and the surface resumes exactly where it was left.
 /// </summary>
 public class CelestialClockTests
 {
@@ -163,5 +165,139 @@ public class CelestialClockTests
         c.SetMoving(false, snap: false);
         Run(c, 1);
         c.Rate.Should().BeApproximately(0.5, 1e-9, "the ease is still two real seconds");
+    }
+    // ------------------------------------------------------------------ the surface's time (AD-107, LSKY-5, LSKY-6)
+
+    /// <summary>The clock's step before AD-107, verbatim: the reference the overview's time must equal bit for bit.</summary>
+    private sealed class ClockBefore(double ease, double longest, double instrument)
+    {
+        private bool _moving;
+        public double Seconds { get; private set; }
+        public double Rate { get; private set; }
+
+        public void SetMoving(bool moving, bool snap)
+        {
+            _moving = moving;
+            if (snap) Rate = moving ? 1 : 0;
+        }
+
+        public void Advance(double deltaSeconds, bool held)
+        {
+            if (!double.IsFinite(deltaSeconds) || deltaSeconds <= 0) return;
+            var dt = Math.Min(deltaSeconds, longest);
+            double target = _moving && !held ? 1 : 0;
+            var rampSeconds = Math.Min(dt, Math.Abs(target - Rate) * ease);
+            var before = Rate;
+            Rate = rampSeconds < dt || ease <= 0 ? target : Math.Clamp(Rate + Math.Sign(target - Rate) * dt / ease, 0, 1);
+            Seconds += ((before + Rate) / 2 * rampSeconds + target * (dt - rampSeconds)) * instrument;
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(60)]
+    public void The_overviews_time_is_bit_for_bit_what_it_was_before_the_surface_clock(double instrument)
+    {
+        var tuning = CelestialTuning.Default;
+        var now = new CelestialClock(tuning) { InstrumentRate = instrument };
+        var before = new ClockBefore(tuning.RateEase.TotalSeconds, tuning.LongestStep.TotalSeconds, instrument);
+        now.SetMoving(true, snap: true);
+        before.SetMoving(true, snap: true);
+        var random = new Random(107);
+        for (var i = 0; i < 20_000; i++)
+        {
+            // Uneven frames, stalls, holds, the setting switched and the overview opened and closed at random.
+            var delta = random.Next(10) == 0 ? random.NextDouble() * 0.5 : 1 / (30 + random.NextDouble() * 114);
+            var held = random.Next(50) == 0;
+            if (random.Next(400) == 0)
+            {
+                var moving = random.Next(2) == 0;
+                now.SetMoving(moving, snap: false);
+                before.SetMoving(moving, snap: false);
+            }
+
+            if (random.Next(300) == 0) now.SurfaceShown = !now.SurfaceShown;
+            now.Advance(delta, held);
+            before.Advance(delta, held);
+            if (BitConverter.DoubleToInt64Bits(now.Seconds) != BitConverter.DoubleToInt64Bits(before.Seconds) || now.Rate != before.Rate)
+            {
+                Assert.Fail($"frame {i}: {now.Seconds:R} s at rate {now.Rate:R}, before AD-107 {before.Seconds:R} s at rate {before.Rate:R}");
+            }
+        }
+    }
+
+    [Fact]
+    public void Shown_all_the_time_the_surfaces_time_is_the_overviews()
+    {
+        var c = Running();
+        Run(c, 3);
+        c.SetMoving(false, snap: false);
+        Run(c, 1);
+        Run(c, 2, held: true);
+        c.Skip(TimeSpan.FromMinutes(5));
+        c.SurfaceSeconds.Should().Be(c.Seconds, "nothing ever hid the surface");
+    }
+
+    [Fact]
+    public void While_the_overview_is_open_the_surface_holds_and_resumes_exactly_where_it_was()
+    {
+        var c = Running();
+        Run(c, 10);
+        var left = c.SurfaceSeconds;
+        c.SurfaceShown = false;
+        Run(c, 600);
+        c.SurfaceSeconds.Should().Be(left, "not a tick of surface time passed while it was not shown");
+        c.Seconds.Should().BeApproximately(610, 1e-6, "the overview ran on at real time, as before");
+        c.SurfaceShown = true;
+        var largest = 0.0;
+        for (var i = 0; i < 60; i++)
+        {
+            var b = c.SurfaceSeconds;
+            c.Advance(Frame, held: false);
+            largest = Math.Max(largest, c.SurfaceSeconds - b);
+        }
+
+        largest.Should().BeLessThanOrEqualTo(Frame + 1e-12, "it resumes with an ordinary frame's step, no catching up");
+        c.SurfaceSeconds.Should().BeApproximately(left + 1, 1e-9);
+        (c.Seconds - c.SurfaceSeconds).Should().BeApproximately(600, 1e-6, "the overview never fast-forwards to meet the surface, nor the surface the overview");
+    }
+
+    [Fact]
+    public void The_surfaces_time_shares_the_ease_the_hold_and_the_long_frame_limit()
+    {
+        var c = Running();
+        c.SetMoving(false, snap: false);
+        Run(c, 3);
+        c.SurfaceSeconds.Should().BeApproximately(1, 1e-9, "the same 2 s ease to a stop");
+        c.SetMoving(true, snap: false);
+        Run(c, 1, held: true);
+        c.SurfaceSeconds.Should().BeApproximately(1, 1e-9, "held: still");
+        c.Advance(30, held: false);
+        (c.SurfaceSeconds - 1).Should().BeLessThanOrEqualTo(0.1 + 1e-12, "a stall is not caught up");
+    }
+
+    [Fact]
+    public void Hidden_while_easing_the_surface_takes_up_the_ease_where_it_stands()
+    {
+        var c = Running();
+        c.SetMoving(false, snap: false);
+        Run(c, 0.5);
+        c.SurfaceShown = false;
+        Run(c, 1); // the rate eases on while hidden: it is one shared rate
+        c.SurfaceShown = true;
+        var b = c.SurfaceSeconds;
+        Run(c, 1);
+        c.Rate.Should().Be(0);
+        (c.SurfaceSeconds - b).Should().BeApproximately(0.0625, 1e-9, "the last half second of the ramp, from 0.25 to 0");
+    }
+
+    [Fact]
+    public void A_skip_moves_the_surface_too_unless_it_is_overview_time()
+    {
+        var c = Running();
+        c.Skip(TimeSpan.FromMinutes(7));
+        (c.Seconds, c.SurfaceSeconds).Should().Be((420.0, 420.0));
+        c.Skip(TimeSpan.FromMinutes(10), surface: false);
+        (c.Seconds, c.SurfaceSeconds).Should().Be((1020.0, 420.0));
     }
 }

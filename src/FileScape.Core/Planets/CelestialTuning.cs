@@ -61,6 +61,12 @@ public sealed record CelestialTuning
     /// <summary>The most celestial time one frame may add. A longer frame (a stall, a minimised window) is not caught up, so no world jumps after it.</summary>
     public TimeSpan LongestStep { get; init; } = TimeSpan.FromSeconds(0.1);
 
+    /// <summary>
+    /// The living surface sky's own tuning (AD-107, LSKY-1..23): day, drift, spin, belt, far layer and interaction. It is
+    /// separate from the values above so that tuning the surface can never change the accepted overview's orbits.
+    /// </summary>
+    public SurfaceSkyTuning Surface { get; init; } = SurfaceSkyTuning.Default;
+
     /// <summary>The values the game uses.</summary>
     public static readonly CelestialTuning Default = new();
 
@@ -77,5 +83,7 @@ public sealed record CelestialTuning
         Require(SkySwing.IsFinite && SkySwing.Value >= 0 && CrowdedSkySwing.IsFinite && CrowdedSkySwing.Value >= 0, "the swings must be finite and not negative");
         Require((FastestSpin == TimeSpan.Zero && SlowestSpin == TimeSpan.Zero) || (FastestSpin > TimeSpan.Zero && SlowestSpin >= FastestSpin), "the spin periods must be positive, the slowest not shorter than the fastest, or both zero (no spin)");
         Require(RateEase >= TimeSpan.Zero && LongestStep > TimeSpan.Zero, "the rate's ease must not be negative and the longest step must be positive");
+        Require(Surface is not null, "the surface sky's tuning must be given");
+        Surface!.Validate();
     }
 }
