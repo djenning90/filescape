@@ -257,4 +257,23 @@ public sealed class FarSkyTests
             if (v.LengthSquared() is > 0.01f and < 1f) return Vector3.Normalize(v);
         }
     }
+
+    /// <summary>
+    /// Review (LSKY-8): far globes spin about their vertical, so their bands and caps must lean off it as the overview's do, or
+    /// the spin shows nothing and a world looks different in the two views. The far shader carries the overview's lean: the
+    /// same uniform with the same default and the same lean lines.
+    /// </summary>
+    [Fact]
+    public void The_far_globes_lean_their_patterns_as_the_overview_does()
+    {
+        var root = PlatformBoundaryTests.RepoRoot();
+        static List<string> Lean(string text) => text.Split('\n').Select(l => l.Trim())
+            .Where(l => l.StartsWith("uniform float pattern_tilt_max", StringComparison.Ordinal) || l.StartsWith("float lean =", StringComparison.Ordinal)
+                        || l.StartsWith("float lc =", StringComparison.Ordinal) || l.StartsWith("p = vec3(p.x, lc", StringComparison.Ordinal))
+            .Select(l => l.Split("//")[0].Trim()).ToList();
+        var overview = Lean(File.ReadAllText(Path.Combine(root, "app/Shaders/overview_world.gdshader")));
+        var far = Lean(File.ReadAllText(Path.Combine(root, "app/Shaders/far_world.gdshader")));
+        overview.Should().HaveCount(4);
+        far.Should().Equal(overview);
+    }
 }

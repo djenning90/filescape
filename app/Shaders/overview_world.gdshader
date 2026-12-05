@@ -9,7 +9,8 @@
 // and caps drawn about that same axis would turn without anything visibly moving. So each world's pattern is leaned about
 // its x axis by up to pattern_tilt_max (radians), the amount and side from its phase; 0 restores the upright patterns.
 // What a change must preserve: one material for every world (one MultiMesh draw), and the tilt depends only on the
-// instance's own data, so a world looks the same in every run and in both the overview and the surface's far layer.
+// instance's own data, so a world looks the same in every run and in both the overview and the surface's far layer
+// (far_world.gdshader carries the same lean; FarSkyTests checks the two agree).
 shader_type spatial;
 render_mode cull_back, shadows_disabled;
 

@@ -94,12 +94,23 @@ public partial class PlanetWorld
         if (seat.Moves)
         {
             var d = Decorative.Read(seat.ChildId);
-            if (seat.Motion.DriftRadians > 0) place.Origin = Gd(SurfaceMotion.Drift(Nv(place.Origin), seat.Motion.DriftRadians, d.DriftPhase));
-            if (d.Spin != 0) place.Basis = place.Basis * new Basis(seat.Axis, (float)d.Spin); // the spin first, in the child's own frame
+            var centre = seat.Motion.DriftRadians > 0 ? SurfaceMotion.Drift(Nv(place.Origin), seat.Motion.DriftRadians, d.DriftPhase) : Nv(place.Origin);
+            // Core's one construction of a seat (CelestialSky.Seat: the spin first, in the child's own frame, about its tidal
+            // axis), so the Core tests of landing and of the still world above test this very transform (review).
+            if (d.Spin != 0) place = FromNumerics(CelestialSky.Seat(ToNumerics(place.Basis), centre, Nv(seat.Axis), d.Spin));
+            else place.Origin = Gd(centre);
         }
 
         return seat.Inverse ? place.AffineInverse() : place;
     }
+
+    /// <summary>A Godot basis as a System.Numerics matrix of row vectors (each Godot column, the image of an axis, is a row), no translation.</summary>
+    private static System.Numerics.Matrix4x4 ToNumerics(Basis b) =>
+        new(b.X.X, b.X.Y, b.X.Z, 0, b.Y.X, b.Y.Y, b.Y.Z, 0, b.Z.X, b.Z.Y, b.Z.Z, 0, 0, 0, 0, 1);
+
+    /// <summary>The inverse of <see cref="ToNumerics"/>, with the matrix's translation as the origin.</summary>
+    private static Transform3D FromNumerics(System.Numerics.Matrix4x4 m) =>
+        new(new Basis(new Godot.Vector3(m.M11, m.M12, m.M13), new Godot.Vector3(m.M21, m.M22, m.M23), new Godot.Vector3(m.M31, m.M32, m.M33)), new Godot.Vector3(m.M41, m.M42, m.M43));
 
     /// <summary>The seat of a child or the parent in the current world's sky; null for one it does not list (it keeps the seat it has).</summary>
     private SkySeat? SeatOf(Body body)

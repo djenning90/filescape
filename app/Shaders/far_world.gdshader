@@ -8,14 +8,18 @@
 // stars), and it fades in and out by alpha (asynchronous discovery, flights).
 // Per instance: COLOR.rgb = base colour × brightness, COLOR.a = fade (0..1); INSTANCE_CUSTOM.rgb = second colour × brightness,
 // INSTANCE_CUSTOM.a = (pattern + phase) / 8 as overview_world.gdshader packs it. The pattern lives on the unit sphere's own
-// points, so it turns with the instance's decorative spin (the instance basis).
-// What a change must preserve: the per-instance packing above (PlanetWorld.FarSky writes it); depth tested against everything
+// points, so it turns with the instance's decorative spin (the instance basis). The pattern is leaned off that spin axis
+// exactly as overview_world.gdshader leans it (the same uniform, default and expression), or bands and caps, drawn about the
+// spin axis, would turn without anything visibly moving, and a world would show different band angles in the two views.
+// What a change must preserve: the lean identical to overview_world.gdshader's (FarSkyTests checks the text); the per-instance packing above (PlanetWorld.FarSky writes it); depth tested against everything
 // composed (all of which is nearer than the shell); no depth write (fading bodies blend, and the shell is behind everything).
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled;
 
 /// The limb's darkening: the rim of a body is this share of its centre's brightness (a ball, not a flat disc).
 const float LIMB_SHARE = 0.45;
+
+uniform float pattern_tilt_max = 0.349; // 20°, radians: the most a pattern leans off the spin axis (as overview_world.gdshader)
 
 varying vec3 sphere_point;
 varying vec4 look;
@@ -44,6 +48,10 @@ void fragment() {
 	float pattern = floor(code + 0.001);
 	float phase = fract(code);
 	vec3 p = normalize(sphere_point);
+	// The lean: a fraction of the phase's own digits, so it does not follow the pattern's fineness.
+	float lean = (fract(phase * 7.31 + 0.17) * 2.0 - 1.0) * pattern_tilt_max;
+	float lc = cos(lean), ls = sin(lean);
+	p = vec3(p.x, lc * p.y - ls * p.z, ls * p.y + lc * p.z);
 	float n = value_noise(p * 3.0 + phase * 17.0);
 	float m;
 	if (pattern < 0.5) {

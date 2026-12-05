@@ -186,12 +186,21 @@ public sealed class SurfaceSkyMotionTests(SampleSkyFixture sky, ITestOutputHelpe
         pairs.Should().BeGreaterThan(10);
     }
 
-    /// <summary>LSKY-9: landing identity both ways at every spin, drift phase and time on the grid.</summary>
+    /// <summary>
+    /// LSKY-9 on the seat the app draws (PlanetWorld.CelestialSky.PlaceAt builds it with <see cref="CelestialSky.Seat"/>):
+    /// at every spin, drift phase and time on the grid the seat is a rigid placement with one scale (no shear: a landing,
+    /// which multiplies by its inverse, carries the camera into the child's frame undistorted), the arrival point on the
+    /// child's ground is drawn on the drawn sphere with its up along the drawn surface normal, and the world above as seen
+    /// from the child (the inverse seat) stands off the spin axis by exactly the drift's own offset whatever the spin (so the
+    /// spin is about the tidal axis and only the drift, within its bound, moves the world above after a landing). A landing's
+    /// re-expression by the exact inverse is algebra and is not what this tests (review: the earlier version checked only
+    /// that M⁻¹·M is the identity).
+    /// </summary>
     [Fact]
     public void A_landing_is_exact_at_any_spin_drift_and_time()
     {
         var tree = Sample();
-        var (pairs, worst, worstTurn) = (0, 0.0, 0.0);
+        var (pairs, worstShear, worstFoot, worstNormal, worstAbove) = (0, 0.0, 0.0, 0.0, 0.0);
         foreach (var parent in Worlds(tree))
         {
             var motion = Model.Crown(parent);
@@ -201,7 +210,9 @@ public sealed class SurfaceSkyMotionTests(SampleSkyFixture sky, ITestOutputHelpe
                 var w = motion.Of(k.TargetId);
                 pairs++;
                 var foot = child.Surface.PointAt(child.Arrival.Up);
-                var up = child.Arrival.Up;
+                var up = Vector3.Normalize(child.Arrival.Up);
+                var rest = Rest(k, child);
+                var scale = new Vector3(rest.M11, rest.M12, rest.M13).Length();
                 foreach (var theta in new[] { 0.0, 1, Math.PI, 5.9 })
                 {
                     foreach (var phase in new[] { 0.0, Math.PI / 2, Math.PI })
@@ -209,21 +220,33 @@ public sealed class SurfaceSkyMotionTests(SampleSkyFixture sky, ITestOutputHelpe
                         foreach (var minutes in new[] { 0.0, 7, 41, 333 })
                         {
                             var drifted = Model.Drift(k.Position, w.DriftRadians, phase + SurfaceSkyMotion.DriftRadiansPerSecond(w.DriftPeriodSeconds) * minutes * 60);
-                            var down = CelestialSky.Seat(Rest(k, child), drifted, Model.SpinAxis(k.TargetId), theta + minutes);
-                            Matrix4x4.Invert(down, out var inverse).Should().BeTrue();
-                            worst = Math.Max(worst, Vector3.Distance(Vector3.Transform(Vector3.Transform(foot, down), inverse), foot));
-                            var carried = Vector3.Normalize(Vector3.TransformNormal(Vector3.TransformNormal(up, down), inverse));
-                            worstTurn = Math.Max(worstTurn, Angle(carried, Vector3.Normalize(up)) * 180 / Math.PI);
+                            var seat = CelestialSky.Seat(rest, drifted, Model.SpinAxis(k.TargetId), theta + minutes);
+                            var (x, y, z) = (new Vector3(seat.M11, seat.M12, seat.M13), new Vector3(seat.M21, seat.M22, seat.M23), new Vector3(seat.M31, seat.M32, seat.M33));
+                            var shear = Math.Max(Math.Max(Math.Abs(Vector3.Dot(x, y)), Math.Abs(Vector3.Dot(y, z))), Math.Abs(Vector3.Dot(z, x))) / (scale * scale);
+                            var stretch = Math.Max(Math.Max(Math.Abs(x.Length() - scale), Math.Abs(y.Length() - scale)), Math.Abs(z.Length() - scale)) / scale;
+                            worstShear = Math.Max(worstShear, Math.Max(shear, stretch));
+                            seat.GetDeterminant().Should().BePositive("a seat never mirrors");
+                            var drawnFoot = Vector3.Transform(foot, seat);
+                            worstFoot = Math.Max(worstFoot, Math.Abs(Vector3.Distance(drawnFoot, drifted) - foot.Length() * scale));
+                            var drawnUp = Vector3.Normalize(Vector3.TransformNormal(up, seat));
+                            worstNormal = Math.Max(worstNormal, Math.Abs(Angle(drawnUp, Vector3.Normalize(drawnFoot - drifted)) - Angle(up, Vector3.Normalize(foot))) * 180 / Math.PI);
+                            Matrix4x4.Invert(seat, out var inverse).Should().BeTrue();
+                            // The world above from the child's centre stands off the spin axis by exactly the drift's own offset (the
+                            // spin turns it round the axis, never away from it): within the drift bound whatever the spin.
+                            var offAxis = Angle(Vector3.Normalize(inverse.Translation), SurfaceSkyMotion.TidalAxis); // the line to the parent, not the model's own axis
+                            worstAbove = Math.Max(worstAbove, Math.Abs(offAxis - Angle(drifted, k.Position)) * 180 / Math.PI);
                         }
                     }
                 }
             }
         }
 
-        output.WriteLine($"{pairs} pairs: the foot comes back within {worst * 1000:0.000} mm, its up within {worstTurn:0.0000}°");
+        output.WriteLine($"{pairs} pairs: shear or stretch {worstShear:0.0e0}, the foot off the drawn sphere {worstFoot * 1000:0.000} mm, its up off the drawn normal {worstNormal:0.0000}°, the world above off the axis by other than the drift's offset {worstAbove:0.00000}°");
         pairs.Should().BeGreaterThan(10);
-        worst.Should().BeLessThan(1e-4);
-        worstTurn.Should().BeLessThan(0.01);
+        worstShear.Should().BeLessThan(1e-5);
+        worstFoot.Should().BeLessThan(1e-4);
+        worstNormal.Should().BeLessThan(0.01);
+        worstAbove.Should().BeLessThan(1e-3);
     }
 
     [Fact]
